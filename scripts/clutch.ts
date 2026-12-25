@@ -61,7 +61,8 @@ console.log("");
 console.log("■ 선택지별 결과 — 타자/투수를 갈라서 (같은 시드에서 선택만 바꿈)");
 for (const kindGrp of [["거포"], ["교타자"], ["파워투수"], ["제구투수"]]) {
   console.log(`\n  [${kindGrp.join(" · ")}]`);
-  for (const which of [0, 1, 2]) {
+  // 축은 넷이다 — 새로 들인 축을 안 돌리면 그 축의 균형을 영영 못 본다
+  for (const which of [0, 1, 2, 3]) {
     const r = which === 0 ? base : run(which);
     const rows = r.rows.filter((x) => kindGrp.includes(x.grp));
     if (!rows.length) continue;

@@ -273,6 +273,15 @@ export interface Player {
   traitDesc: string;
   /** 완성도와 성장 여지를 모두 갖춘 특급 유망주로 태어났는가 */
   gifted?: boolean;
+  /**
+   * 지금 이 선수의 유형 (`STYLES`의 id).
+   *
+   * **생성 때 고른 것이 여기 남는다.** 예전에는 저장하지 않고 화면에서
+   * 매번 능력치로 역산해, 거포를 골랐는데 시작하자마자 철인형이 떴다
+   * (실측 30%). 유형이 커리어 중에 바뀌는 건 설계지만 0초 만에 바뀌는 건
+   * 선택을 무효로 만드는 것이다 — 바뀌는 자리는 스프링캠프 하나뿐이다.
+   */
+  styleId?: string;
 }
 
 export interface Contract {

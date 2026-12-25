@@ -1,5 +1,5 @@
 import { RNG } from "./rng";
-import { deriveStyle } from "./player";
+import { styleOf } from "./player";
 import { isFranchiseRole, isRotationRole, roleTier } from "./roles";
 import { fmtIP, isHitterLine } from "./sim";
 import type { GameState, Kind, SeasonGoal, SeasonRecord, StatLine, PitcherLine, HitterLine } from "./types";
@@ -23,7 +23,7 @@ export function makeSeasonGoal(s: GameState, rng: RNG): SeasonGoal | null {
     };
   }
 
-  const style = deriveStyle(p).id;
+  const style = styleOf(p).id;
 
   if (p.kind === "HITTER") {
     if (roleTier(role) < 3) {

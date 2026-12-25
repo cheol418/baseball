@@ -223,7 +223,7 @@ const MINOR_SCENES: Scene[] = [
 const HS_SCENES: Scene[] = [
   { eyebrow: "전국대회 8강 9회말", title: "고교 시절의 한 타석", body: "스탠드에 프로 스카우트들이 앉아 있습니다. 이 한 번이 드래프트를 바꿉니다." },
   { eyebrow: "결승 연장 승부", title: "3학년의 마지막 여름", body: "지면 여기서 끝입니다. 더 이상 다음이 없습니다." },
-  { eyebrow: "지역 예선 결승", title: "전국으로 가는 문", body: "여기서 지면 전국대회 무대를 밟지 못합니다." },
+  { eyebrow: "전국대회 1회전", title: "첫 경기부터 강팀", body: "여기서 지면 올해 여름이 그대로 끝납니다." },
   { eyebrow: "부모님이 보러 온 날", title: "스탠드의 두 사람", body: "처음으로 경기장에 오셨습니다. 3루 쪽 스탠드에 앉아 계십니다." },
   { eyebrow: "라이벌 학교와 맞대결", title: "3년을 벼른 한 번", body: "중학교 때부터 져 온 상대입니다. 마지막 기회입니다." },
   { eyebrow: "1점 차 9회말 2사", title: "마지막 공격", body: "끝내지 못하면 우리 여름이 끝납니다.", walkoff: true },
@@ -273,52 +273,344 @@ const PIT_SCENES_RP: Scene[] = [
 
 const ab = (s: GameState, k: string) => getAb(s.player.abilities, k as never);
 
-function hitterOptions(s: GameState): ClutchOption[] {
+/* ------------------------------------------------------------------ */
+/* 선택지의 말투                                                       */
+/* ------------------------------------------------------------------ */
+/**
+ * **축은 넷, 말은 장면마다 다르다.**
+ *
+ * 예전에는 타자 선택지가 평생 세 개였고 `label`·`desc`가 하드코딩이라
+ * 고교 지역예선과 프로 7월의 버튼이 **글자까지 같았다** (실제로 겪음).
+ * 장면을 178종 만들어 두고 정작 고르는 행위는 한 종류였다.
+ *
+ * 그래서 **확률식(= 밸런스)은 축에 두고, 말만 장면에 맞춰 갈아 끼운다.**
+ * 같은 `swing`이라도 만루에서는 "한 방으로 끝낸다", 큰 무대에서는
+ * "여기서 보여준다"가 된다. 기록·확률은 하나도 안 움직인다.
+ *
+ * 고르는 열쇠는 **장면 글자의 해시**다 — 난수를 쓰면 호출 순서가 바뀌어
+ * 같은 시드가 다른 커리어가 된다(`determinism.ts`). 해시면 한 장면은
+ * 언제나 같은 말을 입어, 장면과 선택지가 한 벌로 읽힌다.
+ */
+interface Framing { label: string; desc: string; leans?: string }
+
+/** 장면이 어떤 상황인가 — 우선순위대로 하나만 고른다 */
+type Mood = "만루" | "끝내기" | "세이브" | "무대" | "위기" | "기본";
+
+function moodOf(tags: readonly ClutchTag[]): Mood {
+  if (tags.includes("만루")) return "만루";
+  if (tags.includes("끝내기")) return "끝내기";
+  if (tags.includes("세이브")) return "세이브";
+  if (tags.includes("무대")) return "무대";
+  if (tags.includes("위기")) return "위기";
+  return "기본";
+}
+
+/** 장면 글자 → 안정적인 수 (난수를 쓰지 않는다) */
+function textHash(t: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0);
+}
+
+/**
+ * 축마다 **해시를 따로 돌린다.**
+ *
+ * `textHash(key) + salt * k`처럼 한 해시에 상수만 더하면 네 축의 결과가
+ * 통째로 묶여, 변형을 4·4·4·3개 써 두고도 실제 조합은 열두 가지뿐이 된다
+ * (실측 묶음 15종). 문자열에 salt를 섞어야 축끼리 독립적으로 흩어진다.
+ */
+const pickFraming = (list: Framing[], key: string, salt: number): Framing =>
+  list[textHash(`${salt}#${key}`) % list.length];
+
+/** 타자 — 네 축 × 상황별 말투 */
+const HIT_SAY: Record<string, Partial<Record<Mood, Framing[]>>> = {
+  swing: {
+    만루: [
+      { label: "한 방으로 끝낸다", desc: "밀어내기도 적시타도 필요 없다. 담장 너머 하나면 모든 게 끝난다." },
+      { label: "초구부터 돌린다", desc: "투수는 스트라이크를 넣어야 한다. 그 한 개를 노린다." },
+    ],
+    끝내기: [
+      { label: "지금 끝낸다", desc: "연장은 없다. 가장 좋은 공 하나에 모든 걸 건다." },
+      { label: "담장을 본다", desc: "안타로는 모자랄지 모른다. 넘겨버리면 생각할 것도 없다." },
+    ],
+    무대: [
+      { label: "여기서 보여준다", desc: "이런 무대에서 기억되는 건 큰 타구 하나다. 작게 가지 않는다." },
+      { label: "크게 간다", desc: "지켜보는 눈이 많다. 평범한 안타로는 아무도 기억하지 않는다." },
+      { label: "한 방을 노린다", desc: "오늘 같은 날은 안타 세 개보다 홈런 하나가 오래 남는다." },
+      { label: "제일 좋은 공을 친다", desc: "이런 자리에 또 설 수 있을지 모른다. 아끼지 않는다." },
+    ],
+    위기: [
+      { label: "선제공격한다", desc: "기다릴수록 불리해진다. 첫 스트라이크를 그대로 때린다." },
+      { label: "큰 것을 노린다", desc: "한 점씩 쌓을 상황이 아니다. 한 번에 뒤집는다." },
+      { label: "길게 때린다", desc: "주자를 한 번에 불러들이려면 외야를 넘겨야 한다." },
+      { label: "방망이를 돌린다", desc: "생각을 줄이고 팔로만 간다. 맞으면 상황이 통째로 바뀐다." },
+    ],
+    기본: [
+      { label: "초구부터 노린다", desc: "가장 좋은 공 하나를 노려 크게 휘두른다. 성공하면 경기를 끝내지만, 빗나가면 허무하게 끝난다." },
+      { label: "풀스윙한다", desc: "타이밍만 맞으면 넘어간다. 맞히는 건 그다음 문제다." },
+      { label: "실투를 노린다", desc: "한가운데로 몰리는 공은 반드시 하나 온다. 그것만 노린다." },
+      { label: "세게 간다", desc: "힘껏 돌린다. 맞으면 크고, 빗나가면 그걸로 끝이다." },
+    ],
+  },
+  contact: {
+    만루: [
+      { label: "희생플라이를 만든다", desc: "외야로만 보내면 한 점이 들어온다. 욕심내지 않는다." },
+      { label: "밀어서 보낸다", desc: "당기지 않고 그대로 민다. 빈 곳으로 떨어지면 두 점이다." },
+    ],
+    끝내기: [
+      { label: "한 점만 만든다", desc: "넘길 필요 없다. 외야로 보내면 주자가 들어온다." },
+      { label: "갖다 맞힌다", desc: "결승점은 담장 너머에만 있는 게 아니다. 떨어지기만 하면 된다." },
+    ],
+    무대: [
+      { label: "내 스윙을 한다", desc: "무대가 커도 하던 대로 한다. 정확히 맞히는 것이 가장 안전하다." },
+      { label: "짧게 끊어 친다", desc: "힘을 빼고 맞히는 데 집중한다. 큰 무대일수록 기본이 통한다." },
+      { label: "빈 곳으로 민다", desc: "수비 위치를 보고 비어 있는 쪽으로 보낸다. 요란할 필요 없다." },
+      { label: "가운데로 친다", desc: "당기지도 밀지도 않는다. 가장 넓은 곳으로 보낸다." },
+    ],
+    위기: [
+      { label: "주자를 불러들인다", desc: "크게 노리지 않고 정확히 맞힌다. 떨어지기만 하면 주자가 홈을 밟는다." },
+      { label: "진루타를 만든다", desc: "내가 죽더라도 주자를 한 베이스 보낸다. 팀이 먼저다." },
+      { label: "빈 곳에 떨군다", desc: "수비 사이로만 보내면 된다. 멀리 갈 필요가 없다." },
+      { label: "툭 갖다 맞힌다", desc: "크게 돌리지 않는다. 배트에 맞히기만 하면 뭔가 일어난다." },
+    ],
+    기본: [
+      { label: "맞혀서 내보낸다", desc: "크게 노리지 않고 정확히 맞힌다. 극적이진 않아도 주자를 불러들일 수 있다." },
+      { label: "정확히 맞힌다", desc: "힘보다 타이밍이다. 깨끗하게 맞으면 안타가 된다." },
+      { label: "밀어 친다", desc: "당기지 않고 그대로 민다. 반대쪽이 비어 있다." },
+      { label: "짧게 잡는다", desc: "배트를 짧게 쥐고 콘택트에만 집중한다." },
+    ],
+  },
+  patient: {
+    만루: [
+      { label: "볼을 골라낸다", desc: "투수는 쫓긴다. 손만 대지 않으면 밀어내기로 한 점이 들어온다." },
+      { label: "존만 본다", desc: "존에 들어온 공만 친다. 그 전에 네 개가 빠지면 그것도 한 점이다." },
+    ],
+    끝내기: [
+      { label: "기다린다", desc: "투수가 먼저 흔들린다. 손대지 않는 것도 승부다." },
+      { label: "손대지 않는다", desc: "유인구를 참으면 주자가 하나 더 쌓인다. 다음 타자가 끝낸다." },
+    ],
+    무대: [
+      { label: "침착하게 본다", desc: "분위기에 휩쓸리지 않는다. 공을 끝까지 보고 판단한다." },
+      { label: "급하지 않다", desc: "큰 무대일수록 서두른 쪽이 진다. 공을 많이 본다." },
+      { label: "상대를 흔든다", desc: "공을 길게 끌어 상대 투수의 체력을 깎는다. 내 몫이 아니어도 된다." },
+      { label: "존만 친다", desc: "들뜬 쪽이 먼저 손을 댄다. 존을 벗어난 공은 보내 준다." },
+    ],
+    위기: [
+      { label: "끝까지 골라낸다", desc: "승부를 피하는 공에 손대지 않는다. 화려하진 않지만 다음 타자에게 기회를 넘긴다." },
+      { label: "출루부터 한다", desc: "내가 해결하지 않아도 된다. 나가 있는 것만으로 압박이 된다." },
+      { label: "볼카운트를 잡는다", desc: "유리한 카운트를 만들면 투수가 던질 공이 줄어든다." },
+      { label: "참는다", desc: "지금 흔들리는 쪽은 저쪽이다. 손대지 않는 것으로 이긴다." },
+    ],
+    기본: [
+      { label: "공을 많이 본다", desc: "투수의 공을 끌어내 다음 타석까지 생각한다. 당장은 심심하다." },
+      { label: "끝까지 골라낸다", desc: "승부를 피하는 공에 손대지 않는다. 화려하진 않지만 다음 타자에게 기회를 넘긴다." },
+      { label: "존을 좁게 본다", desc: "칠 수 있는 공만 친다. 애매한 건 전부 버린다." },
+      { label: "기다려 본다", desc: "서두르지 않는다. 좋은 공은 결국 한 번 온다." },
+    ],
+  },
+  read: {
+    만루: [
+      { label: "변화구를 노린다", desc: "쫓기는 투수는 결국 떨어뜨린다. 그 하나만 기다렸다 친다." },
+    ],
+    끝내기: [
+      { label: "결정구를 읽는다", desc: "이 투수가 마지막에 뭘 던지는지 안다. 그것만 노린다." },
+    ],
+    무대: [
+      { label: "배터리를 읽는다", desc: "포수의 사인부터 되짚는다. 맞히면 무대가 내 것이 된다." },
+      { label: "승부구를 기다린다", desc: "이 투수가 큰 경기에서 무엇을 던지는지 안다. 그것만 기다린다." },
+      { label: "한 구종만 본다", desc: "다른 공은 다 버린다. 하나만 제대로 맞히면 된다." },
+    ],
+    위기: [
+      { label: "노림수를 건다", desc: "구종 하나를 정해 두고 그것만 기다린다. 오면 크고, 안 오면 아무것도 못 한다." },
+      { label: "패턴을 읽는다", desc: "여기서 이 배터리가 뭘 던질지 안다. 거기에 전부 건다." },
+      { label: "직구만 노린다", desc: "변화구는 아예 버린다. 빠른 공 하나만 기다린다." },
+    ],
+    기본: [
+      { label: "구종을 찍는다", desc: "올 공을 하나 정해 두고 기다린다. 맞으면 크고, 틀리면 손도 못 댄다." },
+      { label: "타이밍을 맞춰 둔다", desc: "미리 하나를 정해 두고 그 타이밍으로만 친다." },
+      { label: "노림수를 건다", desc: "구종 하나를 정해 두고 그것만 기다린다. 오면 크고, 안 오면 아무것도 못 한다." },
+    ],
+  },
+};
+
+/** 투수 — 네 축 × 상황별 말투 */
+const PIT_SAY: Record<string, Partial<Record<Mood, Framing[]>>> = {
+  power: {
+    만루: [
+      { label: "힘으로 누른다", desc: "도망갈 곳이 없다. 볼넷도 실점이라면 가장 좋은 공으로 간다." },
+      { label: "삼진을 잡으러 간다", desc: "공을 맞히게 두면 한 점이다. 방망이에 닿지 않게 한다." },
+    ],
+    세이브: [
+      { label: "가장 빠른 공으로", desc: "마지막 아웃은 직구로 잡는다. 흔들릴 이유가 없다." },
+      { label: "정면승부한다", desc: "피하지 않는다. 뒷문을 지키는 투수가 피하면 다음에도 피하게 된다." },
+    ],
+    무대: [
+      { label: "여기서 보여준다", desc: "이런 자리에서 기억되는 건 공 하나다. 가장 좋은 걸 던진다." },
+      { label: "가진 걸 다 쓴다", desc: "아껴 둘 다음 이닝이 없다. 지금 제일 좋은 공을 던진다." },
+      { label: "피하지 않는다", desc: "이런 무대에서 도망간 투수는 그걸로 기억된다." },
+    ],
+    위기: [
+      { label: "윽박지른다", desc: "가장 빠른 공으로 밀어붙인다. 삼진으로 끝내면 최고지만, 맞으면 크게 맞는다." },
+      { label: "높은 공으로 간다", desc: "존 위쪽 빠른 공은 알고도 못 친다. 헛스윙을 끌어낸다." },
+      { label: "피하지 않는다", desc: "주자가 쌓여도 도망가지 않는다. 가장 좋은 공으로 정면에서 붙는다." },
+    ],
+    기본: [
+      { label: "정면승부한다", desc: "가장 빠른 공으로 윽박지른다. 삼진으로 끝내면 최고지만, 맞으면 크게 맞는다." },
+      { label: "힘으로 간다", desc: "잔재주 없이 구위로 누른다. 통하면 간단히 끝난다." },
+      { label: "구위로 누른다", desc: "코스를 신경 쓰지 않는다. 공이 좋으면 못 친다." },
+    ],
+  },
+  corner: {
+    만루: [
+      { label: "존 끝을 찌른다", desc: "볼넷은 곧 실점이다. 그래도 가운데로는 못 던진다." },
+    ],
+    세이브: [
+      { label: "바깥쪽만 쓴다", desc: "정타만 피하면 끝난다. 구석으로만 던진다." },
+      { label: "코너를 노린다", desc: "스트라이크존 구석만 찌른다. 볼넷 위험을 안고 가지만 정타를 내주지 않는다." },
+    ],
+    무대: [
+      { label: "제구로 간다", desc: "큰 무대에서 흔들리는 건 힘으로 던지려 할 때다. 구석만 본다." },
+      { label: "존을 넓게 쓴다", desc: "안팎을 번갈아 쓴다. 한곳만 보면 읽힌다." },
+      { label: "바깥쪽으로만", desc: "몸쪽은 버린다. 맞아도 멀리 못 가는 곳으로만 던진다." },
+    ],
+    위기: [
+      { label: "코너를 노린다", desc: "스트라이크존 구석만 찌른다. 볼넷 위험을 안고 가지만 정타를 내주지 않는다." },
+      { label: "맞혀도 되는 곳에", desc: "가운데만 피하면 큰 것은 안 맞는다. 바깥으로 흘린다." },
+      { label: "몸쪽을 찌른다", desc: "붙여서 던진다. 방망이가 부러지든 빗맞든 정타는 아니다." },
+    ],
+    기본: [
+      { label: "코너를 노린다", desc: "스트라이크존 구석만 찌른다. 볼넷 위험을 안고 가지만 정타를 내주지 않는다." },
+      { label: "구석으로 던진다", desc: "한가운데는 없다. 존 모서리만 쓴다." },
+      { label: "낮게 붙인다", desc: "무릎 높이 바깥쪽. 쳐도 멀리 가지 않는 자리다." },
+    ],
+  },
+  ground: {
+    만루: [
+      { label: "병살을 유도한다", desc: "낮게 떨어뜨려 땅볼을 만든다. 한 번에 두 개를 잡으면 이닝이 끝난다." },
+    ],
+    세이브: [
+      { label: "땅볼로 끝낸다", desc: "삼진까지는 필요 없다. 굴러가게만 하면 경기가 끝난다." },
+    ],
+    무대: [
+      { label: "수비를 믿는다", desc: "혼자 잡으려 하지 않는다. 뒤에 아홉이 있다." },
+      { label: "굴려서 잡는다", desc: "삼진은 멋있지만 공이 많이 든다. 땅볼 하나면 똑같다." },
+      { label: "공 개수를 아낀다", desc: "길게 가야 하는 날이다. 초구부터 맞혀 잡는다." },
+    ],
+    위기: [
+      { label: "병살을 유도한다", desc: "낮게 떨어뜨려 땅볼을 만든다. 한 번에 두 개를 잡을 수도, 한 점을 내줄 수도 있다." },
+      { label: "낮게만 던진다", desc: "뜨면 넘어간다. 무릎 아래로만 던진다." },
+      { label: "땅볼을 만든다", desc: "떨어지는 공으로 방망이 위쪽을 때리게 한다. 굴러가면 수비가 잡는다." },
+    ],
+    기본: [
+      { label: "맞혀 잡는다", desc: "공 개수를 아낀다. 방망이에 맞히되 뜨지 않게 한다." },
+      { label: "병살을 유도한다", desc: "낮게 떨어뜨려 땅볼을 만든다. 한 번에 두 개를 잡을 수도, 한 점을 내줄 수도 있다." },
+      { label: "짧게 끝낸다", desc: "삼진을 노리지 않는다. 초구부터 맞혀 세 개를 잡는다." },
+    ],
+  },
+  tempo: {
+    만루: [
+      { label: "타이밍을 뺏는다", desc: "노리고 들어온 타자에게 느린 공을 준다. 통하면 방망이가 먼저 나온다." },
+    ],
+    세이브: [
+      { label: "완급으로 속인다", desc: "직구를 기다리는 타자에게 한 템포 늦은 공을 던진다." },
+    ],
+    무대: [
+      { label: "배짱으로 간다", desc: "구위로 눌리지 않는 타자다. 생각을 비틀어 잡는다." },
+      { label: "속도를 섞는다", desc: "같은 폼에서 다른 속도가 나온다. 큰 무대일수록 잘 통한다." },
+      { label: "생각을 비튼다", desc: "여기서 이 공을 던질 리 없다고 여길 때 그 공을 던진다." },
+    ],
+    위기: [
+      { label: "완급을 준다", desc: "빠른 공과 느린 공의 간격을 벌린다. 읽히면 그대로 맞는다." },
+      { label: "타이밍을 흐트러뜨린다", desc: "같은 폼에서 느린 공을 던진다. 방망이가 먼저 나오면 끝난다." },
+      { label: "한 템포 늦춘다", desc: "기다리는 타자에게 더 기다리게 한다. 조급해진 쪽이 진다." },
+    ],
+    기본: [
+      { label: "완급으로 속인다", desc: "빠른 공과 느린 공의 간격을 벌려 타이밍을 흐트러뜨린다. 읽히면 그대로 맞는다." },
+      { label: "속도를 섞는다", desc: "구속 차이로 승부한다. 공 하나하나가 다르게 보이게 한다." },
+      { label: "생각하게 만든다", desc: "무엇이 올지 모르게 한다. 망설이면 방망이가 늦는다." },
+    ],
+  },
+};
+
+function say(
+  table: Record<string, Partial<Record<Mood, Framing[]>>>,
+  axis: string, mood: Mood, key: string, salt: number, fallback: Framing,
+): Framing {
+  const list = table[axis]?.[mood] ?? table[axis]?.["기본"];
+  return list && list.length ? pickFraming(list, key, salt) : fallback;
+}
+
+function hitterOptions(s: GameState, key: string, tags: readonly ClutchTag[]): ClutchOption[] {
   const cond = s.player.condition / 100;
   const pw = n50(ab(s, "power"));
   const ct = n50(ab(s, "contact"));
   const ey = n50(ab(s, "eye"));
   const mt = n50(ab(s, "mental"));
+  const mood = moodOf(tags);
+  const f = (axis: string, salt: number, fb: Framing) => say(HIT_SAY, axis, mood, key, salt, fb);
+
+  const a = f("swing", 1, { label: "초구부터 노린다", desc: "가장 좋은 공 하나를 노려 크게 휘두른다." });
+  const b = f("contact", 2, { label: "맞혀서 내보낸다", desc: "크게 노리지 않고 정확히 맞힌다." });
+  const c = f("patient", 3, { label: "끝까지 골라낸다", desc: "승부를 피하는 공에 손대지 않는다." });
+  const d = f("read", 4, { label: "노림수를 건다", desc: "구종 하나를 정해 두고 그것만 기다린다." });
+
   return [
     {
-      id: "swing", label: "초구부터 노린다", leans: "파워 · 멘탈",
-      desc: "가장 좋은 공 하나를 노려 크게 휘두른다. 성공하면 경기를 끝내지만, 빗나가면 허무하게 끝난다.",
+      id: "swing", label: a.label, desc: a.desc, leans: a.leans ?? "파워 · 멘탈",
       odds: clamp(0.20 + pw * 0.30 + mt * 0.10 + (cond - 0.7) * 0.15, 0.08, 0.55),
     },
     {
-      id: "contact", label: "맞혀서 내보낸다", leans: "컨택",
-      desc: "크게 노리지 않고 정확히 맞힌다. 극적이진 않아도 주자를 불러들일 수 있다.",
+      id: "contact", label: b.label, desc: b.desc, leans: b.leans ?? "컨택",
       odds: clamp(0.36 + ct * 0.30 + (cond - 0.7) * 0.12, 0.18, 0.72),
     },
     {
-      id: "patient", label: "끝까지 골라낸다", leans: "선구", safe: true,
-      desc: "승부를 피하는 공에 손대지 않는다. 화려하진 않지만 다음 타자에게 기회를 넘긴다.",
+      id: "patient", label: c.label, desc: c.desc, leans: c.leans ?? "선구", safe: true,
       odds: clamp(0.46 + ey * 0.30, 0.28, 0.78),
+    },
+    /*
+     * 네 번째 축 — **읽기.**
+     * 셋이 파워·컨택·선구라 멘탈이 쓰이는 자리가 없었다. 성공률은 크게 치는 쪽과
+     * 맞히는 쪽 사이에 두고, 터질 때는 크게 터지게 둔다(`read` 풀).
+     */
+    {
+      id: "read", label: d.label, desc: d.desc, leans: d.leans ?? "멘탈 · 선구",
+      odds: clamp(0.28 + mt * 0.22 + ey * 0.16 + (cond - 0.7) * 0.10, 0.12, 0.64),
     },
   ];
 }
 
-function pitcherOptions(s: GameState): ClutchOption[] {
+function pitcherOptions(s: GameState, key: string, tags: readonly ClutchTag[]): ClutchOption[] {
   const cond = s.player.condition / 100;
   const ve = n50(ab(s, "velocity"));
   const co = n50(ab(s, "control"));
   const mv = n50(ab(s, "movement"));
+  const br = n50(ab(s, "breaking"));
   const mt = n50(ab(s, "mental"));
+  const mood = moodOf(tags);
+  const f = (axis: string, salt: number, fb: Framing) => say(PIT_SAY, axis, mood, key, salt, fb);
+
+  const a = f("power", 1, { label: "정면승부한다", desc: "가장 빠른 공으로 윽박지른다." });
+  const b = f("corner", 2, { label: "코너를 노린다", desc: "스트라이크존 구석만 찌른다." });
+  const c = f("ground", 3, { label: "병살을 유도한다", desc: "낮게 떨어뜨려 땅볼을 만든다." });
+  const d = f("tempo", 4, { label: "완급으로 속인다", desc: "빠른 공과 느린 공의 간격을 벌린다." });
+
   return [
     {
-      id: "power", label: "정면승부한다", leans: "구속 · 멘탈",
-      desc: "가장 빠른 공으로 윽박지른다. 삼진으로 끝내면 최고지만, 맞으면 크게 맞는다.",
+      id: "power", label: a.label, desc: a.desc, leans: a.leans ?? "구속 · 멘탈",
       odds: clamp(0.24 + ve * 0.30 + mt * 0.10 + (cond - 0.7) * 0.15, 0.10, 0.60),
     },
     {
-      id: "corner", label: "코너를 노린다", leans: "제구",
-      desc: "스트라이크존 구석만 찌른다. 볼넷 위험을 안고 가지만 정타를 내주지 않는다.",
+      id: "corner", label: b.label, desc: b.desc, leans: b.leans ?? "제구",
       odds: clamp(0.38 + co * 0.30 + (cond - 0.7) * 0.12, 0.18, 0.74),
     },
     {
-      id: "ground", label: "병살을 유도한다", leans: "무브먼트", safe: true,
-      desc: "낮게 떨어뜨려 땅볼을 만든다. 한 번에 두 개를 잡을 수도, 한 점을 내줄 수도 있다.",
+      id: "ground", label: c.label, desc: c.desc, leans: c.leans ?? "무브먼트", safe: true,
       odds: clamp(0.42 + mv * 0.28, 0.24, 0.76),
+    },
+    /* 네 번째 축 — **완급.** 변화구와 멘탈로 던지는 자리가 없었다 */
+    {
+      id: "tempo", label: d.label, desc: d.desc, leans: d.leans ?? "변화구 · 멘탈",
+      odds: clamp(0.30 + br * 0.22 + mt * 0.16 + (cond - 0.7) * 0.10, 0.14, 0.66),
     },
   ];
 }
@@ -364,6 +656,23 @@ const HIT_POOL: Record<string, ClutchOutcome[]> = {
     { id: "patient_out", good: false, title: "파울 끝에 범타", body: "끈질기게 버텼지만 결국 잡혔습니다.", tone: "bad",
       stat: {}, fame: 0, trust: -1, condition: -3 },
   ],
+  /*
+   * 읽기 — 맞으면 크고 빗나가면 아무것도 못 한다.
+   * 크게 치는 쪽(swing)보다 성공률이 높고, 성공했을 때의 값은 그 사이다.
+   */
+  read: [
+    { id: "read_hit", good: true, title: "노린 공을 받아쳤다", body: "기다리던 변화구가 들어왔습니다. 그대로 담장을 넘겼습니다.", tone: "epic",
+      notWalkoff: { title: "노림수 적중 · 홈런", body: "기다리던 변화구가 한가운데로 들어왔습니다. 놓치지 않았습니다." },
+      inLoss: { title: "노림수 적중 · 홈런", body: "기다리던 공을 놓치지 않았습니다. 팀은 졌지만 읽은 것은 맞았습니다." },
+      stat: { hr: 1, rbi: 2, h: 1, r: 1 }, fame: 11, trust: 7, condition: 9 },
+    { id: "read_2b", good: true, title: "읽고 친 2루타", body: "구종을 미리 알고 있었다는 듯 우중간을 갈랐습니다.", tone: "good",
+      inLoss: { title: "읽고 친 2루타", body: "구종을 미리 알고 있었다는 듯 우중간을 갈랐습니다. 거기까지였습니다." },
+      stat: { b2: 1, h: 1, rbi: 2 }, fame: 7, trust: 6, condition: 7 },
+    { id: "read_miss", good: false, title: "끝내 오지 않았다", body: "노리던 공은 한 번도 들어오지 않았습니다. 선 채로 삼진.", tone: "bad",
+      stat: { so: 1 }, fame: -3, trust: -4, condition: -7 },
+    { id: "read_late", good: false, title: "읽었지만 늦었다", body: "맞다고 생각한 순간 방망이가 따라가지 못했습니다.", tone: "bad",
+      stat: {}, fame: -1, trust: -2, condition: -4 },
+  ],
 };
 
 const PIT_POOL: Record<string, ClutchOutcome[]> = {
@@ -397,6 +706,18 @@ const PIT_POOL: Record<string, ClutchOutcome[]> = {
       stat: { h: 1, er: 1 }, fame: -2, trust: -4, condition: -6 },
     { id: "ground_bb", good: false, title: "유인구가 빠졌다", body: "낮게만 던지다 볼넷을 내줬습니다.", tone: "bad",
       stat: { bb: 1 }, fame: -1, trust: -3, condition: -4 },
+  ],
+  /* 완급 — 구위가 아니라 생각으로 잡는다 */
+  tempo: [
+    { id: "tempo_k", good: true, title: "타이밍을 완전히 뺏었다", body: "직구를 기다리던 방망이가 한참 먼저 돌았습니다.", tone: "epic",
+      stat: { so: 1 }, fame: 10, trust: 8, condition: 9 },
+    { id: "tempo_fly", good: true, title: "빗맞은 뜬공", body: "타이밍이 맞지 않은 타구가 내야 위로 힘없이 떴습니다.", tone: "good",
+      stat: {}, fame: 5, trust: 5, condition: 6 },
+    { id: "tempo_read", good: false, title: "느린 공을 기다리고 있었다", body: "노림수가 읽혔습니다. 한가운데 변화구를 그대로 받아쳤습니다.", tone: "bad",
+      inWin: { title: "적시타 허용", body: "노림수가 읽혀 한 점을 내줬습니다. 타선이 뒤에서 지워줬습니다." },
+      stat: { h: 1, er: 2 }, fame: -3, trust: -6, condition: -9 },
+    { id: "tempo_bb", good: false, title: "공이 떠서 볼넷", body: "힘을 빼려다 손에서 빠졌습니다.", tone: "bad",
+      stat: { bb: 1 }, fame: -1, trust: -3, condition: -5 },
   ],
 };
 
@@ -445,7 +766,7 @@ const STAGE_SCENES: Record<string, Scene[]> = {
 const HS_SCENES_P: Scene[] = [
   { eyebrow: "전국대회 8강 9회말", title: "고교 시절의 마지막 한 구", body: "스탠드에 프로 스카우트들이 앉아 있습니다. 이 한 구가 드래프트를 바꿉니다." },
   { eyebrow: "결승 연장 마운드", title: "3학년의 마지막 여름", body: "지면 여기서 끝입니다. 더 이상 다음이 없습니다." },
-  { eyebrow: "지역 예선 결승 등판", title: "전국으로 가는 문", body: "여기서 지면 전국대회 마운드를 밟지 못합니다." },
+  { eyebrow: "전국대회 1회전 선발", title: "첫 경기부터 강팀", body: "여기서 무너지면 올해 여름이 그대로 끝납니다." },
   { eyebrow: "부모님이 보러 온 날", title: "스탠드의 두 사람", body: "처음으로 경기장에 오셨습니다. 3루 쪽 스탠드에 앉아 계십니다." },
   { eyebrow: "라이벌 학교 4번 타자", title: "3년을 벼른 승부", body: "중학교 때부터 이 타자에게 당해 왔습니다. 마지막 기회입니다." },
   { eyebrow: "지역 라이벌 정기전 선발", title: "학교의 자존심", body: "전교생이 스탠드를 채웠습니다." },
@@ -581,8 +902,11 @@ export function rollStageClutch(
     // 큰 무대는 그 자체가 태그다 — 올스타·국대·가을야구
     tags: ["무대" as ClutchTag, ...sceneTags(scene).filter((t) => t !== "끝내기")],
     teamWon,
-    options: withPerks(s, hitter ? hitterOptions(s) : pitcherOptions(s),
-      ["무대" as ClutchTag, ...sceneTags(scene).filter((t) => t !== "끝내기")]),
+    options: (() => {
+      const tg: ClutchTag[] = ["무대" as ClutchTag, ...sceneTags(scene).filter((t) => t !== "끝내기")];
+      const key = `${scene.eyebrow}${scene.title}`;
+      return withPerks(s, hitter ? hitterOptions(s, key, tg) : pitcherOptions(s, key, tg), tg);
+    })(),
   };
 }
 
@@ -664,7 +988,11 @@ export function rollClutch(
     // 월별 중계에는 경기 결과 카드가 없다 — 장면이 허락하면 끝내기라고 말해도 된다
     walkoff: scene.walkoff ?? false,
     tags: sceneTags(scene),
-    options: withPerks(s, hitter ? hitterOptions(s) : pitcherOptions(s), sceneTags(scene)),
+    options: (() => {
+      const tg = sceneTags(scene);
+      const key = `${scene.eyebrow}${scene.title}`;
+      return withPerks(s, hitter ? hitterOptions(s, key, tg) : pitcherOptions(s, key, tg), tg);
+    })(),
   };
 }
 

@@ -21,21 +21,32 @@ const CHAR_MS = 42;
 const LINE_GAP = 420;
 
 export function Intro({ onDone }: { onDone: () => void }) {
-  const [shown, setShown] = useState<string[]>([]);
+  /*
+   * **쌓지 않고 센다.**
+   *
+   * 예전엔 `setShown(v => [...v, line])`로 줄을 밀어 넣었는데, 개발 모드의
+   * StrictMode가 effect를 두 번 돌리면서 같은 줄이 두 번 쌓였다 — 줄 글자를
+   * key로 쓰고 있어 React duplicate-key 경고가 91건 났고, 화면에는 **첫 줄이
+   * 다 끝난 뒤 한 번 더 타이핑됐다** (실제로 겪음).
+   * 몇 줄까지 왔는지만 두면 두 번 돌아도 같은 자리를 가리킨다.
+   */
+  const [done, setDone] = useState(0);
   const [typing, setTyping] = useState("");
+  const shown = LINES.slice(0, done);
 
   useEffect(() => {
     let cancelled = false;
     const timers: ReturnType<typeof setTimeout>[] = [];
     const run = async () => {
-      for (const line of LINES) {
+      for (let n = 0; n < LINES.length; n++) {
+        const line = LINES[n];
         for (let i = 1; i <= line.length; i++) {
           if (cancelled) return;
           setTyping(line.slice(0, i));
           await new Promise<void>((r) => timers.push(setTimeout(r, CHAR_MS)));
         }
         if (cancelled) return;
-        setShown((v) => [...v, line]);
+        setDone(n + 1);
         setTyping("");
         await new Promise<void>((r) => timers.push(setTimeout(r, LINE_GAP)));
       }
@@ -60,8 +71,8 @@ export function Intro({ onDone }: { onDone: () => void }) {
           Bottom of the 9th · 2 Outs
         </div>
         <div className="mt-5 min-h-[168px] space-y-2.5">
-          {shown.map((l) => (
-            <p key={l} className="rise text-[17px] font-bold leading-relaxed text-white/90">{l}</p>
+          {shown.map((l, i) => (
+            <p key={i} className="rise text-[17px] font-bold leading-relaxed text-white/90">{l}</p>
           ))}
           {typing && (
             <p className="text-[17px] font-bold leading-relaxed text-white/90">

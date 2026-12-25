@@ -196,31 +196,87 @@ export const TRAITS: TraitDef[] = [
 ];
 
 /**
- * 지금 능력치 분포에서 가장 두드러진 유형을 뽑아낸다.
+ * 유형마다 "지금 능력치가 이 유형에 얼마나 들어맞는가" 점수.
  *
- * 유형은 생성 시 고정되는 값이 아니라 **현재 능력치의 결과**다.
- * 파워피처로 시작해도 제구만 파고들면 제구형으로 바뀐다.
+ * 가중치 벡터를 단위 길이로 맞춘다 — 그러지 않으면 가중치를 크게 준 유형이
+ * 실제 선수 성향과 무관하게 항상 이긴다.
  */
-export function deriveStyle(p: Player): StyleDef {
+function styleScores(p: Player): Map<string, number> {
   const pool = STYLES.filter((st) => st.kind === p.kind);
   const keys = abilityKeys(p.kind);
   const vals = keys.map((k) => getAb(p.abilities, k));
   const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
   const sd = Math.sqrt(vals.reduce((a, b) => a + (b - mean) ** 2, 0) / vals.length) || 1;
 
-  let best = pool[0];
-  let bestScore = -Infinity;
+  const out = new Map<string, number>();
   for (const st of pool) {
-    // 가중치 벡터를 단위 길이로 맞춘다 — 그러지 않으면 가중치를 크게 준 유형이
-    // 실제 선수 성향과 무관하게 항상 이긴다
     const norm = Math.sqrt(keys.reduce((a, k) => a + (st.weights[k] ?? 0) ** 2, 0)) || 1;
     let score = 0;
     for (const k of keys) {
       score += ((st.weights[k] ?? 0) / norm) * ((getAb(p.abilities, k) - mean) / sd);
     }
-    if (score > bestScore) { bestScore = score; best = st; }
+    out.set(st.id, score);
+  }
+  return out;
+}
+
+/**
+ * 지금 능력치 분포에서 가장 두드러진 유형을 뽑아낸다.
+ *
+ * **화면에 쓰지 않는다** — 화면은 `styleOf()`를 쓴다. 이건 유형이 저장되기 전의
+ * 구버전 세이브를 메꾸는 자리와, 캠프에서 "어느 쪽으로 가고 있는가"를 볼 때만 쓴다.
+ */
+export function deriveStyle(p: Player): StyleDef {
+  const pool = STYLES.filter((st) => st.kind === p.kind);
+  const score = styleScores(p);
+  let best = pool[0];
+  for (const st of pool) {
+    if ((score.get(st.id) ?? -Infinity) > (score.get(best.id) ?? -Infinity)) best = st;
   }
   return best;
+}
+
+/**
+ * **지금 이 선수의 유형** — 화면·로그·별명이 보는 단일 소스.
+ *
+ * 저장된 값을 그대로 돌려준다. 저장이 없는 구버전 세이브만 역산으로 메꾼다
+ * (`migrate.ts`가 경계에서 채우므로 실제로는 거의 안 걸린다).
+ */
+export function styleOf(p: Player): StyleDef {
+  const saved = p.styleId ? STYLES.find((st) => st.id === p.styleId && st.kind === p.kind) : undefined;
+  return saved ?? deriveStyle(p);
+}
+
+/**
+ * 유형이 바뀔 만큼 바뀌었는가 — **스프링캠프에서만** 묻는다.
+ *
+ * 그냥 최고점을 따르면 능력치가 한 칸 움직일 때마다 이름이 바뀐다.
+ * 지금 유형보다 이 정도는 더 들어맞아야 갈아탄다는 문턱을 둔다.
+ * (문턱 없이 돌리면 생성 직후부터 30%가 다른 유형으로 뒤집혔다 — 실제로 겪음)
+ */
+/**
+ * 문턱은 **나이에 따라 내려간다.**
+ *
+ * 고른 유형은 "이렇게 자라고 싶다"는 선언이라, 스무 살 무렵에는 겨울 한 번으로
+ * 뒤집히면 안 된다. 서른이 넘으면 선언보다 몸이 먼저 말한다 — 노쇠로 발이
+ * 죽은 대도를 계속 대도라고 부르는 것도 거짓말이다.
+ *
+ * 문턱을 일정하게 두면 둘 중 하나를 잃는다: 낮으면 생성 직후부터 뒤집히고
+ * (예전 실측 30%), 높으면 유형 변화 자체가 사라진다(0.9회 → 기준선 3.0).
+ */
+const restyleMargin = (age: number) =>
+  age <= 20 ? 0.62
+    : age <= 23 ? 0.30
+      : age <= 27 ? 0.18
+        : 0.12;
+
+export function restyle(p: Player): StyleDef {
+  const now = styleOf(p);
+  const best = deriveStyle(p);
+  if (best.id === now.id) return now;
+  const score = styleScores(p);
+  const gain = (score.get(best.id) ?? 0) - (score.get(now.id) ?? 0);
+  return gain >= restyleMargin(p.age) ? best : now;
 }
 
 /** 유형별 어울리는 포지션 — 생성 화면에서 "추천"으로 안내한다 */
@@ -479,6 +535,8 @@ export function rollCandidate(opts: CreateOptions, rng: RNG): Player {
     injury: 0,
     trait: trait.id,
     traitDesc: trait.desc,
+    // 고른 유형은 **남는다** — 화면이 매번 역산하면 선택이 무효가 된다
+    styleId: style.id,
   };
 }
 

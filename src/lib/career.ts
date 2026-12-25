@@ -1,7 +1,7 @@
 import { RNG, clamp, n50 } from "./rng";
 import { TEAMS, teamById } from "./teams";
 import {
-  ABILITY_LABEL, ABILITY_MAX, abilityKeys, deriveStyle, developmentRate, getAb,
+  ABILITY_LABEL, ABILITY_MAX, abilityKeys, restyle, styleOf, developmentRate, getAb,
   grow, HELL_LIMIT, hellOdds, injuryRiskMultiplier, makeTrainingOptions, overall, reviseUpside, rollTrainGrade,
   potentialOverall, POSITION_LABEL, setAb,
 } from "./player";
@@ -2309,7 +2309,7 @@ export function advance(prev: GameState, action: Action): GameState {
     /* ---- 스프링캠프 ---- */
     case "TRAIN": {
       const opt: TrainingOption | undefined = s.pendingTraining?.find((o) => o.id === action.optionId);
-      const styleBefore = deriveStyle(s.player);
+      const styleBefore = styleOf(s.player);
       let campInjury = 0;
       // 캠프 훈련 "전" 값을 기록한다 — 지난 시즌 종료 시점과 같다
       s.ovrAtSeasonStart = overall(s.player);
@@ -2447,9 +2447,16 @@ export function advance(prev: GameState, action: Action): GameState {
           });
         }
       }
-      // 훈련을 거듭하면 선수 유형 자체가 바뀐다
-      const styleAfter = deriveStyle(s.player);
+      /*
+       * 훈련을 거듭하면 선수 유형 자체가 바뀐다.
+       *
+       * **여기가 유형이 바뀌는 유일한 자리다.** 화면은 `styleOf`로 저장된 값만
+       * 읽으므로, 여기서 갈아 끼우지 않는 한 고른 유형이 그대로 간다.
+       * `restyle`은 지금 유형보다 뚜렷하게 더 들어맞을 때만 갈아탄다.
+       */
+      const styleAfter = restyle(s.player);
       if (styleAfter.id !== styleBefore.id) {
+        s.player.styleId = styleAfter.id;
         log(s, {
           icon: "🔀", title: "유형 변화", tone: "good",
           body: `${styleBefore.name} → ${styleAfter.name}. ${styleAfter.desc}`,

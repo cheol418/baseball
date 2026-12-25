@@ -20,7 +20,7 @@ import { HOF_CUT, HOF_WAIT, legacyContext, secondLifeOptions } from "@/lib/legac
 import { allTimeRanks, nickname } from "@/lib/records";
 import { isAgeEligible, TOURNAMENTS } from "@/lib/national";
 import {
-  abilityKeys, armSlotById, deriveStyle, DEV_RATE_LABEL, developmentRate, gradeOf,
+  abilityKeys, armSlotById, DEV_RATE_LABEL, developmentRate, gradeOf, styleOf,
   HELL_LIMIT, hellOdds,
   HAND_LABEL, overall, platoonProfile, POSITION_LABEL, scoutedOverall,
   scoutedPotential, traitById,
@@ -160,8 +160,23 @@ function PlayScreen() {
    * 지금 보는 것과도 부딪힌다. (실제로 겪음)
    * 지금 어디 있는지는 중계 안의 Live 배지가 달별로 말해준다.
    */
-  const levelNow = retired || anim ? null : g.seasonLevel ?? last?.level ?? null;
-  const roleNow = retired || anim ? null : g.seasonRole ?? last?.role ?? g.contract?.role ?? null;
+  /**
+   * **프로 계약을 맺었으면 고교 시절 배지는 내린다.**
+   *
+   * 아직 시즌이 열리지 않은 사이(`seasonLevel`이 비어 있는 입단 직후)에는
+   * 지난 시즌으로 되짚는데, 그 지난 시즌이 고교·대학이면 구단 이름 옆에
+   * **"고교 주전"**이 붙는다 — 서울 트윈스 소속인데 고교 주전이라고 적혀
+   * 스프링캠프 내내 남아 있었다 (실제로 겪음).
+   * 보직은 계약이 알고 있으므로 그걸 쓰고, 소속은 비워 둔다.
+   */
+  const lastWasAmateur = last?.level === "HS" || last?.level === "COLLEGE";
+  const stale = !g.seasonLevel && !!g.contract && lastWasAmateur;
+  const levelNow = retired || anim || stale ? null : g.seasonLevel ?? last?.level ?? null;
+  const roleNow = retired || anim
+    ? null
+    : stale
+      ? (g.contract?.role ?? null)
+      : g.seasonRole ?? last?.role ?? g.contract?.role ?? null;
   // 프로 연차 — 1군·2군을 가리지 않고 프로에서 보낸 시즌 수 (진행 중인 시즌 포함)
   const proSeasons = g.seasons.filter((r) => r.level === "KBO" || r.level === "MINOR" || r.level === "ARMY").length;
   const proYears = retired ? proSeasons : g.contract ? proSeasons + (g.seasonLevel ? 1 : 0) : 0;
@@ -214,7 +229,7 @@ function PlayScreen() {
             </div>
             <div className="mt-0.5 text-[11.5px] opacity-85">
               {team ? team.name : g.phase === "COLLEGE_SEASON" ? "대학 야구부" : g.military === "SANGMU" || g.military === "ACTIVE" ? "군 복무" : "고교 야구부"} ·{" "}
-              {POSITION_LABEL[p.position]} · {deriveStyle(p).name} · {p.age}세 ·{" "}
+              {POSITION_LABEL[p.position]} · {styleOf(p).name} · {p.age}세 ·{" "}
               {HAND_LABEL[p.throws]}투{HAND_LABEL[p.bats]}타
               {proYears > 0 && <> · 프로 {proYears}년차</>}
             </div>
@@ -451,14 +466,24 @@ function SeasonReview({ g }: { g: GameState }) {
         </div>
 
         <div className="mt-3 border-t border-[var(--line)] pt-3">
-          <div className="eyebrow mb-2">Fan Feed · 팬 반응</div>
-          <ul className="flex flex-col gap-1.5">
-            {fanFeed(last, g.seed).map((c, i) => (
-              <li key={i} className="flex gap-2 text-[11.5px] leading-relaxed text-[var(--ink-2)]">
-                <span className="text-[var(--danger)]">♥</span>{c}
-              </li>
-            ))}
-          </ul>
+          {/* 아마추어에겐 아직 팬이 없다 — 보고 있는 건 스카우트와 동네다 */}
+          {(() => {
+            const amateur = last.level === "HS" || last.level === "COLLEGE";
+            return (
+              <>
+                <div className="eyebrow mb-2">
+                  {amateur ? "Scout Buzz · 주변의 평가" : "Fan Feed · 팬 반응"}
+                </div>
+                <ul className="flex flex-col gap-1.5">
+                  {fanFeed(last, g.seed).map((c, i) => (
+                    <li key={i} className="flex gap-2 text-[11.5px] leading-relaxed text-[var(--ink-2)]">
+                      <span className="text-[var(--danger)]">{amateur ? "▸" : "♥"}</span>{c}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            );
+          })()}
         </div>
       </div>
     </Section>
@@ -2053,7 +2078,7 @@ function PlayerTab({ g }: { g: GameState }) {
   const proYears = g.seasons.filter((r) => r.level === "KBO" || r.level === "MINOR").length;
   const scout = scoutedOverall(p, proYears, g.createdAt);
   const trait = traitById(p.trait);
-  const style = deriveStyle(p);
+  const style = styleOf(p);
   const nick2 = nickname(g);
   const team = g.contract ? teamById(g.contract.teamId) : null;
   const ab = p.abilities as unknown as Record<string, number>;

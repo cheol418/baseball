@@ -1,4 +1,4 @@
-import { makeTrainingOptions, overall } from "./player";
+import { deriveStyle, makeTrainingOptions, overall } from "./player";
 import { RNG } from "./rng";
 import { emptyLine } from "./sim";
 import { TEAM_ID_ALIAS } from "./teams";
@@ -79,6 +79,12 @@ export function migrateSave(raw: unknown): GameState | null {
 
   // 투구폼 (예전 세이브의 투수는 스리쿼터로 본다)
   if (g.player.kind === "PITCHER" && !g.player.armSlot) g.player.armSlot = "THREE_QUARTER";
+  /*
+   * 유형은 예전에 저장하지 않고 화면에서 매번 역산했다. 구버전 세이브는
+   * **그때 보이던 유형**을 그대로 굳혀 준다 — 업데이트하자마자 이름이
+   * 바뀌면 그게 또 한 번의 배신이다.
+   */
+  if (!g.player.styleId) g.player.styleId = deriveStyle(g.player).id;
 
   // 관계
   if (typeof g.trust !== "number") g.trust = 55;

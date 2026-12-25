@@ -1,6 +1,6 @@
 /** 선수 유형 — 유형마다 실제로 다른 커리어가 나오는지 */
 import { RNG } from "../src/lib/rng";
-import { rollCandidate, STYLES, deriveStyle } from "../src/lib/player";
+import { rollCandidate, STYLES, styleOf } from "../src/lib/player";
 import { newGame, careerTotals } from "../src/lib/career";
 import { autoPlay } from "./autoplay";
 
@@ -18,7 +18,7 @@ for (const kind of ["HITTER", "PITCHER"] as const) {
       const p = rollCandidate({ name: "샘플", number: 1, kind, position: pos as never, bats: "R", throws: "R", styleId: st.id }, rng);
       const g = autoPlay(newGame(p, "DAG", rng.int(1, 2 ** 30)));
       rows.push(careerTotals(g.seasons, kind, "KBO") as Record<string, number>);
-      if (deriveStyle(g.player).id === st.id) kept++;
+      if (styleOf(g.player).id === st.id) kept++;
     }
     const m = (k: string) => rows.reduce((a, r) => a + (r[k] ?? 0), 0) / rows.length;
     const line = kind === "HITTER"

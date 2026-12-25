@@ -6,7 +6,7 @@
  * **얼마나 크는지 · 얼마나 나가는지**에서 갈리는 것이다.
  */
 import { RNG } from "../src/lib/rng";
-import { overall, rollCandidate, STYLES, deriveStyle } from "../src/lib/player";
+import { overall, rollCandidate, STYLES, styleOf } from "../src/lib/player";
 import { newGame } from "../src/lib/career";
 import { autoPlay } from "./autoplay";
 import type { GameState, HitterLine, SeasonRecord } from "../src/lib/types";
@@ -24,7 +24,7 @@ for (const st of STYLES.filter((x) => x.kind === "HITTER")) {
       onStep: (s: GameState) => { hi = Math.max(hi, overall(s.player)); },
     });
     peak += hi; n++;
-    if (deriveStyle(g.player).id === st.id) kept++;
+    if (styleOf(g.player).id === st.id) kept++;
     for (const rec of g.seasons as SeasonRecord[]) {
       if (rec.level !== "KBO") continue;
       seasons++; pa += (rec.line as HitterLine).pa; war += rec.line.war;
