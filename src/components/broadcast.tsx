@@ -10,6 +10,7 @@ import { RNG } from "@/lib/rng";
 import type { Clutch, ClutchResult } from "@/lib/clutch";
 import { ClutchCard, ClutchReveal } from "@/components/clutch";
 import { FORM_STYLE, formNote, judgeMonthForm, type MonthForm } from "@/lib/form";
+import { buzzOf, type Buzz } from "@/lib/buzz";
 import { teamById } from "@/lib/teams";
 import type {
   AmateurTournament, GameState, HitterLine, IntlGame, MonthLine, PitcherLine, StatLine, TournamentSlot,
@@ -23,6 +24,8 @@ type Step =
   | {
       kind: "month"; label: string; line: StatLine; cume: StatLine; form: MonthForm; note: string;
       potm?: boolean; level?: MonthLine["level"]; role?: string;
+      /** 그달의 기사와 댓글 — 반응이 시즌 끝이 아니라 달마다 돌아온다 */
+      buzz?: Buzz;
     }
   /** 승부처 — 중계가 그 달에 닿으면 멈춰서 선택을 받고, 그 자리에서 결과가 열린다 */
   | {
@@ -44,6 +47,18 @@ type Step =
 
 const MONTH_MS = 1500;
 const CARD_MS = 2000;
+
+/**
+ * 한 단계가 화면에 머무는 시간.
+ *
+ * 기사와 댓글이 붙은 달은 조금 더 머문다 — **1.5초에 기사 제목과 댓글 세 줄을
+ * 읽을 수는 없다.** 그렇다고 넉넉히 주면 한 시즌 중계가 늘어지므로, 댓글
+ * 한 줄당 250ms만 얹고 **읽고 싶은 사람은 멈출 수 있게** 했다(일시정지).
+ */
+function stepDuration(st: Step): number {
+  if (st.kind !== "month") return CARD_MS;
+  return MONTH_MS + (st.buzz?.comments.length ?? 0) * 250;
+}
 
 /* ------------------------------------------------------------------ */
 
@@ -169,9 +184,11 @@ function buildSteps(g: GameState, kind: BroadcastKind): Step[] {
       ? `${teamName} · ${g.seasonLevel === "KBO" ? "1군" : "2군"} ${g.seasonRole}(으)로 한 해를 시작합니다.`
       : "짧은 휴식을 마치고 순위 싸움에 들어갑니다.",
   });
+  const team = g.contract ? teamById(g.contract.teamId) : null;
   for (let i = 0; i < months.length; i++) {
     const m = months[i];
     const form = judgeMonthForm(m.line, m.level);
+    const cume = mergeLines([...base, ...months.slice(0, i + 1).map((x) => x.line)]);
     // 승부처는 그 달 기록을 만든 사건이므로 월 카드보다 먼저 온다
     if (m.clutchSituation) {
       steps.push({ kind: "clutch", situation: m.clutchSituation, r: m.clutch, level: m.level, role: m.role });
@@ -180,12 +197,24 @@ function buildSteps(g: GameState, kind: BroadcastKind): Step[] {
       kind: "month",
       label: m.label,
       line: m.line,
-      cume: mergeLines([...base, ...months.slice(0, i + 1).map((x) => x.line)]),
+      cume,
       form,
       note: formNote(m.line, form, g.seed + i),
       potm: m.potm,
       level: m.level,
       role: m.role,
+      /**
+       * 기사·댓글은 **아마추어 단계에는 붙지 않는다** — 고교·대학은 월 카드가
+       * 아니라 전국대회 카드(`hs`)로 흘러가고, 거기에 프로의 말을 붙이면
+       * `flavor.ts`에서 이미 한 번 겪은 사고가 되풀이된다.
+       */
+      buzz: team && (m.level === "KBO" || m.level === "MINOR")
+        ? buzzOf({
+            line: m.line, cume, month: m.label, level: m.level, role: m.role,
+            teamId: team.id, teamShort: team.short, player: g.player, year: g.year,
+            potm: !!m.potm, clutchWon: m.clutch?.success, seed: g.seed + i * 977 + g.year,
+          })
+        : undefined,
     });
     // 그 달이 끝나고 엔트리가 바뀌었다면 바로 이어서 통보한다
     if (m.move) {
@@ -471,6 +500,14 @@ export function Broadcast({ g, kind, onDone, onAction, busy = false }: {
 }) {
   const steps = useMemo(() => buildSteps(g, kind), [g, kind]);
   const [i, setI] = useState(0);
+  /**
+   * 중계를 멈춰 두고 읽는다.
+   *
+   * 기사와 댓글이 붙으면서 월 카드에 **읽을 것**이 생겼다. 기본 속도는
+   * 그대로 두고(늘리면 한 시즌 중계가 늘어진다), 읽고 싶은 사람만
+   * 멈출 수 있게 한다. 멈춘 동안에는 진행 바도 같이 선다.
+   */
+  const [paused, setPaused] = useState(false);
   const loading = useMemo(() => loadingOf(g, kind), [g, kind]);
   // 로딩 화면을 먼저 보여주고 중계로 넘어간다
   const [warmup, setWarmup] = useState(() => !!loading);
@@ -483,7 +520,7 @@ export function Broadcast({ g, kind, onDone, onAction, busy = false }: {
   const accent = team?.color ?? "#0e2a4d";
 
   useEffect(() => {
-    if (warmup) return;
+    if (warmup || paused) return;
     if (i >= steps.length) {
       const t = setTimeout(onDone, 450);
       return () => clearTimeout(t);
@@ -499,10 +536,10 @@ export function Broadcast({ g, kind, onDone, onAction, busy = false }: {
     const st = steps[i];
     if (st.kind === "clutch") return;
     if (st.kind === "move" && st.move.type === "ROLE") return;
-    const dur = steps[i].kind === "month" ? MONTH_MS : CARD_MS;
+    const dur = stepDuration(steps[i]);
     const t = setTimeout(() => setI((v) => v + 1), dur);
     return () => clearTimeout(t);
-  }, [i, steps, onDone, warmup]);
+  }, [i, steps, onDone, warmup, paused]);
 
   const amateurLabel = (g.lastSeasonIndex !== null && g.seasons[g.lastSeasonIndex]?.level === "COLLEGE") ? "대학" : "고교";
   const intlOfYear = g.intlResults.find((r) => r.year === g.year);
@@ -542,7 +579,7 @@ export function Broadcast({ g, kind, onDone, onAction, busy = false }: {
   const flushing = i >= steps.length;
   const step = steps[cur];
   if (!step) return null;
-  const stepMs = step.kind === "month" ? MONTH_MS : CARD_MS;
+  const stepMs = stepDuration(step);
 
   return (
     <div className="flex min-h-[62vh] flex-col justify-center px-4 py-6">
@@ -561,9 +598,20 @@ export function Broadcast({ g, kind, onDone, onAction, busy = false }: {
               )}
             </div>
           </div>
-          <button onClick={onDone} className="rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold hover:bg-white/25">
-            건너뛰기
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {!warmup && (
+              <button
+                onClick={() => setPaused((v) => !v)}
+                aria-label={paused ? "중계 재생" : "중계 일시정지"}
+                className="rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold hover:bg-white/25"
+              >
+                {paused ? "▶ 재생" : "❚❚ 멈춤"}
+              </button>
+            )}
+            <button onClick={onDone} className="rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold hover:bg-white/25">
+              건너뛰기
+            </button>
+          </div>
         </div>
 
         {/* 진행 표시 — 국제대회는 남은 경기 수가 결과를 알려주므로 칸을 나누지 않는다 */}
@@ -582,7 +630,8 @@ export function Broadcast({ g, kind, onDone, onAction, busy = false }: {
                   style={
                     idx < cur || flushing ? { width: "100%", opacity: 0.55 }
                     : active && step.kind !== "move" && step.kind !== "clutch"
-                      ? { animation: `fillBar ${stepMs}ms linear forwards` }
+                      // 멈춘 동안에는 칸도 같이 선다 — 바만 계속 차면 화면이 거짓말을 한다
+                      ? { animation: `fillBar ${stepMs}ms linear forwards`, animationPlayState: paused ? "paused" : "running" }
                     : active ? { width: "100%" }
                     : { width: 0 }
                   }
@@ -736,6 +785,48 @@ function MonthPanel({ step }: { step: Extract<Step, { kind: "month" }> }) {
           ))}
         </div>
       </div>
+
+      {step.buzz && <BuzzPanel buzz={step.buzz} />}
+    </div>
+  );
+}
+
+/**
+ * 그달의 기사와 댓글.
+ *
+ * 반응이 시즌 끝에 네 줄 몰려 있던 것을 **달마다** 내린 자리다.
+ * 댓글은 그달 기록을 읽고 말하므로(`buzz.ts`), 무홈런인 달에 홈런
+ * 이야기가 달리지 않는다.
+ */
+function BuzzPanel({ buzz }: { buzz: Buzz }) {
+  return (
+    <div className="mt-2.5 rounded-xl px-3 py-2.5"
+      style={{ background: "rgba(0,0,0,0.26)", boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.09)" }}>
+      <div className="text-[8.5px] font-black uppercase tracking-[0.18em] opacity-50">{buzz.outlet}</div>
+      <div className="mt-0.5 text-[12.5px] font-extrabold leading-snug">{buzz.headline}</div>
+
+      {buzz.comments.length > 0 && (
+        <div className="mt-2 space-y-1 border-t border-white/10 pt-2">
+          {buzz.comments.map((c, idx) => (
+            <div key={idx}>
+              <div className="flex gap-1.5 text-[10.5px] leading-snug">
+                <span className="shrink-0 font-bold opacity-45">{c.nick}</span>
+                <span className={c.hint ? "font-semibold" : "opacity-85"}
+                  style={c.hint ? { color: "#e3c07a" } : undefined}>
+                  {c.text}
+                </span>
+              </div>
+              {/* 시비를 거는 댓글에는 반박이 달린다 — 실제 커뮤니티가 그렇다 */}
+              {c.reply && (
+                <div className="mt-0.5 flex gap-1.5 pl-3 text-[10px] leading-snug opacity-55">
+                  <span className="shrink-0">↳</span>
+                  <span>{c.reply}</span>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
