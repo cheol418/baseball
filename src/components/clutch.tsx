@@ -44,7 +44,7 @@ export function ClutchCard({ clutch, onPick, busy, dark = false }: {
     return (
       <div className="pop">
         <div className="text-[10px] font-black uppercase tracking-[0.2em] opacity-60">
-          Clutch · {clutch.monthLabel} · vs {clutch.opponent}
+          Clutch · {clutch.monthLabel}{clutch.opponent ? ` · vs ${clutch.opponent}` : ""}
         </div>
         <div className="mt-1 text-[12px] font-bold opacity-80">{clutch.eyebrow}</div>
         <div className="text-[22px] font-black leading-tight">{clutch.title}</div>
@@ -89,7 +89,7 @@ export function ClutchCard({ clutch, onPick, busy, dark = false }: {
     <div className="card mb-3 overflow-hidden">
       <div className="bg-[var(--brand)] px-4 py-3 text-white">
         <div className="text-[9.5px] font-black uppercase tracking-[0.18em] opacity-70">
-          Clutch · {clutch.monthLabel} · vs {clutch.opponent}
+          Clutch · {clutch.monthLabel}{clutch.opponent ? ` · vs ${clutch.opponent}` : ""}
         </div>
         <div className="mt-1 text-[11px] font-bold opacity-85">{clutch.eyebrow}</div>
         <div className="text-[18px] font-black">{clutch.title}</div>

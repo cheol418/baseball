@@ -1,5 +1,5 @@
 import { judgeMonthForm, type MonthForm } from "./form";
-import { isRotationRole } from "./roles";
+import { isRotationRole, roleTier } from "./roles";
 import { RNG } from "./rng";
 import { isHitterLine } from "./sim";
 import type { HitterLine, LevelTag, PitcherLine, Player, Position, StatLine } from "./types";
@@ -186,7 +186,27 @@ function headlineOf(f: Facts, c: BuzzCtx): string {
         ? `${who}, 퓨처스에서 ${m} 타율 ${fmtAvg(f.avg)}… 콜업 목소리`
         : `${who}, 퓨처스 ${m} 평균자책 ${f.era.toFixed(2)}… 1군이 지켜본다`;
     }
-    return `${who}, ${m}을 2군에서 보내`;
+    if (f.form === "slump" || f.form === "cold") {
+      return f.hitter
+        ? `${who}, 퓨처스 ${m} 타율 ${fmtAvg(f.avg)}… 숨 고르는 시간`
+        : `${who}, 퓨처스 ${m} 평균자책 ${f.era.toFixed(2)}… 숨 고르는 시간`;
+    }
+    /*
+     * 평범한 달은 제목이 하나뿐이면 매달 같은 기사가 된다 — 기록을 섞어 쓴다.
+     * 씨앗은 달마다 다르므로 같은 시드면 같은 제목이 나온다.
+     */
+    const plain = f.hitter
+      ? [
+          `${who}, 퓨처스 ${m} 타율 ${fmtAvg(f.avg)} ${f.hr}홈런`,
+          `${who}, ${m} 2군에서 ${f.pa}타석`,
+          `${who}, ${m}을 2군에서 보내`,
+        ]
+      : [
+          `${who}, 퓨처스 ${m} ${fmtIp(f.ip)}이닝 평균자책 ${f.era.toFixed(2)}`,
+          `${who}, ${m} 2군에서 ${f.so}탈삼진`,
+          `${who}, ${m}을 2군에서 보내`,
+        ];
+    return plain[Math.abs(c.seed) % plain.length];
   }
 
   if (!f.played) return `${who}, ${m} 한 달 통째로 결장`;
@@ -218,8 +238,10 @@ function headlineOf(f: Facts, c: BuzzCtx): string {
 const fmtAvg = (v: number) => v.toFixed(3).replace(/^0/, "");
 /** 이닝은 3분의 1 단위로 적는다 — `161.7이닝`은 야구에 없는 숫자다 */
 function fmtIp(ip: number): string {
-  const whole = Math.floor(ip);
-  const rest = Math.round((ip - whole) * 3);
+  // 아웃 수로 먼저 바꾼다 — 소수부만 올리면 15.97이 "15.3이닝"이 된다 (실제로 겪음)
+  const outs = Math.round(ip * 3);
+  const whole = Math.floor(outs / 3);
+  const rest = outs % 3;
   return rest === 0 ? `${whole}` : `${whole}.${rest}`;
 }
 
@@ -243,7 +265,7 @@ const HIT_SAY: Say[] = [
   { id: "h_peak3", text: "상대 벤치가 승부를 피하는 게 보인다", when: (f) => f.form === "peak" },
   { id: "h_hot1", text: "요즘 타격감 미쳤다 진짜", when: (f) => f.form === "hot" || f.form === "peak" },
   { id: "h_hot2", text: "이 페이스만 유지해줘라 제발", when: (f) => f.form === "hot" },
-  { id: "h_hot3", text: "타순 올려야 하는 거 아니냐", when: (f) => f.form === "hot" && !f.starter },
+  { id: "h_hot3", text: "타순 올려야 하는 거 아니냐", when: (f) => f.form === "hot" && roleTier(f.role) <= 3 },
 
   // --- 홈런 (친 달에만) ---
   { id: "h_hr1", text: "넘어가는 순간 소리부터 다름", when: (f) => f.hr >= 1 },
@@ -268,6 +290,12 @@ const HIT_SAY: Say[] = [
   { id: "h_sb1", text: "1루만 나가면 2루는 간 거나 마찬가지", when: (f) => f.sb >= 6 },
   { id: "h_sb2", text: "도루 실패가 좀 아쉽긴 하다", when: (f) => f.cs >= 2 },
 
+  // --- 평범한 달 ---
+  { id: "h_norm1", text: "튀진 않아도 제 몫은 한다", when: (f) => f.form === "normal" },
+  { id: "h_norm2", text: "하나만 터지면 확 올라갈 것 같은데", when: (f) => f.form === "normal" },
+  { id: "h_norm3", text: "안 보이는 데서 하나씩 해주는 선수다", when: (f) => f.form === "normal" },
+  { id: "h_norm4", text: "잘 친 날과 아닌 날이 반반인 듯", when: (f) => f.form === "normal" },
+
   // --- 못한 달 ---
   { id: "h_cold1", text: "방망이가 좀 식었네", when: (f) => f.form === "cold" },
   { id: "h_cold2", text: "타이밍이 계속 늦는다", when: (f) => f.form === "cold" || f.form === "slump" },
@@ -278,6 +306,10 @@ const HIT_SAY: Say[] = [
 
   // --- 결장 ---
   { id: "h_out1", text: "몸 상태가 걱정이다 무리하지 마라", when: (f) => !f.played },
+  { id: "h_out3", text: "급하게 돌아오지 말고 제대로 낫고 와라", when: (f) => !f.played },
+  { id: "h_out4", text: "타순에 구멍이 난 게 보인다", when: (f) => !f.played },
+  { id: "h_out5", text: "복귀 소식만 기다리는 중", when: (f) => !f.played },
+  { id: "h_out6", text: "한 달이 이렇게 길었나", when: (f) => !f.played },
   { id: "h_out2", text: "라인업에 이름이 없으니까 허전하네", when: (f) => !f.played && f.fame >= 55 },
 
   // --- 인지도 ---
@@ -295,7 +327,7 @@ const HIT_SAY: Say[] = [
     when: (f) => f.defense <= 62 && ["SS", "2B", "3B", "CF", "C"].includes(f.pos) },
   { id: "hint_speed", hint: true, text: "한 베이스 더 못 가는 게 눈에 보인다",
     when: (f) => f.speed <= 58 && f.h >= 15 },
-  { id: "hint_dur", hint: true, text: "매년 어디 한 군데씩 아픈 게 제일 걱정이다",
+  { id: "hint_dur", hint: true, text: "실력보다 몸이 버텨줄지가 제일 걱정이다",
     when: (f) => f.durability <= 58 },
   { id: "hint_oldeye", hint: true, text: "나이 먹어도 눈은 안 늙는다더니 진짜네",
     when: (f) => f.age >= 34 && f.eye >= 80 && f.obp >= 0.37 },
@@ -332,7 +364,22 @@ const PIT_SAY: Say[] = [
   { id: "p_clutch2", text: "위기에서 흔들리지 않는 게 제일 크다", when: (f) => f.clutchWon === true },
   { id: "p_clutch3", text: "그 상황만 막았어도 분위기가 달랐을 텐데", when: (f) => f.clutchWon === false },
 
+  // --- 평범한 달 ---
+  { id: "p_norm1", text: "크게 무너지지 않은 것만 해도 됐다", when: (f) => f.form === "normal" },
+  { id: "p_norm2", text: "잘 던진 날과 아닌 날이 반반인 듯", when: (f) => f.form === "normal" },
+  { id: "p_norm3", text: "이 정도면 제 몫은 한 거지", when: (f) => f.form === "normal" },
+  { id: "p_norm4", text: "한 경기 한 경기 버티는 맛으로 본다", when: (f) => f.form === "normal" },
+  { id: "p_norm5", text: "한 끗만 더 올라오면 좋겠는데", when: (f) => f.form === "normal" },
+  { id: "p_norm6", text: "맞을 때 몰아서 맞는 것만 줄이자", when: (f) => f.form === "normal" && f.era >= 3.8 },
+  { id: "p_norm7", text: "점수는 줘도 볼넷을 안 주니 볼 만하다", when: (f) => f.form === "normal" && f.bb9 <= 2.5 && f.ip >= 8 },
+  { id: "p_norm8", text: "승운이 이렇게 없을 수가 있나", when: (f) => f.starter && f.w === 0 && f.era <= 4.2 && f.ip >= 15 },
+  { id: "p_norm9", text: "선발이 자기 차례 지켜주는 게 어디냐", when: (f) => f.form === "normal" && f.starter && f.ip >= 18 },
+  { id: "p_norm10", text: "티는 안 나도 불펜에서 할 일은 하고 있다", when: (f) => f.form === "normal" && !f.starter },
+  { id: "p_norm11", text: "삼진 하나 필요할 때 잡아주면 더 바랄 게 없다", when: (f) => f.form === "normal" && f.k9 < 7 },
+
   // --- 못한 달 ---
+  { id: "p_cold3", text: "다음 달에는 다른 모습 보여주겠지", when: (f) => f.form === "cold" || f.form === "slump" },
+  { id: "p_cold4", text: "점수 주는 게 너무 쉬워 보인다", when: (f) => f.form === "cold" || f.form === "slump" },
   { id: "p_cold1", text: "공이 가운데로 몰린다", when: (f) => f.form === "cold" },
   { id: "p_cold2", text: "구속은 나오는데 맞아 나가네", when: (f) => f.form === "cold" && f.velocity >= 75 },
   { id: "p_slump1", text: "보직을 좀 바꿔주는 게 낫지 않나", when: (f) => f.form === "slump" },
@@ -341,7 +388,11 @@ const PIT_SAY: Say[] = [
   { id: "p_hr1", text: "맞으면 꼭 솔로가 아니라 투런이다", when: (f) => f.hrAllowed >= 4 },
 
   // --- 결장 ---
-  { id: "p_out1", text: "어깨 상태가 걱정된다 쉬어가는 것도 방법", when: (f) => !f.played },
+  { id: "p_out1", text: "몸 상태가 걱정된다 쉬어가는 것도 방법", when: (f) => !f.played },
+  { id: "p_out3", text: "급하게 돌아오지 말고 제대로 낫고 와라", when: (f) => !f.played },
+  { id: "p_out4", text: "마운드에 없으니까 빈자리가 보인다", when: (f) => !f.played },
+  { id: "p_out5", text: "복귀 소식만 기다리는 중", when: (f) => !f.played },
+  { id: "p_out6", text: "한 달이 이렇게 길었나", when: (f) => !f.played },
   { id: "p_out2", text: "로테이션에 이름이 없으니 불안하네", when: (f) => !f.played && f.fame >= 55 },
 
   // --- 인지도 ---
@@ -359,7 +410,7 @@ const PIT_SAY: Say[] = [
     when: (f) => f.velocity <= 62 && f.breaking >= 78 },
   { id: "hint_mov", hint: true, text: "공이 너무 밋밋하게 들어간다 가운데면 바로 맞는다",
     when: (f) => f.movement <= 62 },
-  { id: "hint_pdur", hint: true, text: "매년 어깨 팔꿈치 번갈아 아프다 관리가 급하다",
+  { id: "hint_pdur", hint: true, text: "공은 좋은데 몸이 오래 버텨줄지가 걱정이다",
     when: (f) => f.durability <= 58 },
   { id: "hint_oldctrl", hint: true, text: "구속은 떨어졌는데 제구로 버틴다 이게 연차지",
     when: (f) => f.age >= 34 && f.control >= 80 && f.era <= 4.0 },
@@ -380,11 +431,38 @@ const MINOR_SAY: Say[] = [
   { id: "m_cold1", text: "2군에서도 이러면 좀 곤란한데", when: (f) => f.form === "cold" || f.form === "slump" },
   { id: "m_cold2", text: "올라갈 기회는 계속 오니까 버텨라", when: (f) => f.form === "cold" || f.form === "slump" },
   { id: "m_out1", text: "경기를 못 뛰면 아무것도 안 쌓인다 몸부터 만들자", when: (f) => !f.played },
+  { id: "m_out2", text: "퓨처스 명단에도 이름이 없네", when: (f) => !f.played },
+  { id: "m_out3", text: "조용할 때 준비 잘해서 돌아오면 된다", when: (f) => !f.played },
+  { id: "m_out4", text: "언제 다시 볼 수 있으려나", when: (f) => !f.played },
+  { id: "m_out5", text: "급하게 나올 필요 없다", when: (f) => !f.played },
   { id: "m_young", text: "어린 선수니까 이런 시간도 필요하다", when: (f) => f.age <= 22 },
   { id: "m_old", text: "이 나이에 2군은 마음이 급할 수밖에 없다", when: (f) => f.age >= 30 },
   { id: "m_hr", text: "퓨처스 담장은 넘겼다 1군 담장도 넘겨보자", when: (f) => f.hitter && f.hr >= 3 },
   { id: "m_era", text: "2군 타자는 잡는다 문제는 그다음이지", when: (f) => !f.hitter && f.era <= 2.5 && f.ip >= 10 },
   { id: "hint_m_dur", hint: true, text: "몸이 버텨주질 않으니 자리를 못 잡는다", when: (f) => f.durability <= 58 },
+
+  /*
+   * 아래는 **평범한 달을 메우려고** 더 둔 것이다.
+   *
+   * 처음엔 2군 풀이 13종이었는데, 평범한 달을 보내는 스무 살에게 조건을 다 걸고 나면
+   * 남는 후보가 **셋뿐**이었다 — 카드가 셋을 보여주므로 4월과 8월의 댓글이
+   * 순서만 다르고 글자까지 똑같이 나왔다 (실제로 겪음).
+   * 커리어 전체의 다양성(41.9종)만 재고 **연속한 달**을 안 봐서 놓쳤다.
+   */
+  { id: "m_norm3", text: "퓨처스 중계 챙겨보는 사람 나뿐인가", when: (f) => f.played },
+  { id: "m_norm4", text: "1군에서 자리 하나 비면 바로 올라갈 것 같은데", when: (f) => f.form === "normal" || f.form === "hot" || f.form === "peak" },
+  { id: "m_norm5", text: "숫자만 보면 나쁘지 않다 문제는 상대 수준이지", when: (f) => f.form === "normal" || f.form === "hot" },
+  { id: "m_norm6", text: "경기 수를 채우는 것도 실력이다", when: (f) => f.played },
+  { id: "m_norm7", text: "여기서 뭘 더 배우고 있는지가 중요하다", when: (f) => f.played },
+  { id: "m_sp", text: "선발로 꾸준히 돌고 있는 건 좋은 신호다", when: (f) => f.starter && f.ip >= 15 },
+  { id: "m_rp", text: "짧게 끊어 던지면서 자신감부터 찾는 것도 방법", when: (f) => !f.hitter && !f.starter && f.ip >= 5 },
+  { id: "m_bat", text: "타석은 충분히 받고 있다 이제 결과만 내면 된다", when: (f) => f.hitter && f.pa >= 40 },
+  { id: "m_k", text: "삼진을 이만큼 잡으면 공은 되는 거다", when: (f) => !f.hitter && f.k9 >= 8 && f.ip >= 10 },
+  { id: "m_bb", text: "볼넷이 많은 건 2군에서 고쳐 와야 한다", when: (f) => !f.hitter && f.bb9 >= 4.0 && f.ip >= 10 },
+  { id: "m_mid", text: "스무 살 넘어가면 시간이 생각보다 빨리 간다", when: (f) => f.age >= 23 && f.age <= 27 },
+  { id: "m_fame", text: "이름값 있는 선수가 2군에 있으면 눈에 띈다", when: (f) => f.fame >= 50 },
+  { id: "m_clutch", text: "그 상황을 넘긴 건 퓨처스라도 값지다", when: (f) => f.clutchWon === true },
+  { id: "m_clutchno", text: "결정적인 순간에 흔들리는 건 경험이 쌓여야 한다", when: (f) => f.clutchWon === false },
 ];
 
 /** 구단별 — 그 팀 사람들끼리만 통하는 말 */
@@ -415,7 +493,7 @@ const TEAM_SAY: Record<string, Say[]> = {
   ],
   DAG: [
     { id: "t_dag1", text: "왕조 시절 생각나는 선수다", when: (f) => f.form === "peak" },
-    { id: "t_dag2", text: "우리 팀은 투수를 이렇게 쓰면 안 된다", when: (f) => !f.hitter && f.ip >= 35 },
+    { id: "t_dag2", text: "우리 팀은 투수를 이렇게 쓰면 안 된다", when: (f) => !f.hitter && f.ip >= 28 },
   ],
   BUS: [
     { id: "t_bus1", text: "오늘 같은 날은 노래 부를 맛 난다", when: (f) => f.form === "peak" || f.form === "hot" },
@@ -463,7 +541,8 @@ export function buzzOf(c: BuzzCtx): Buzz {
   const pool = [...base, ...team].filter((s) => s.when(f));
 
   const plain = pool.filter((s) => !s.hint && !s.aggro);
-  const hints = pool.filter((s) => s.hint);
+  // 한 달을 쉰 사람에게 "5회만 되면 힘이 떨어진다"고 하지 않는다
+  const hints = f.played ? pool.filter((s) => s.hint) : [];
   const aggros = pool.filter((s) => s.aggro);
 
   const picked: Say[] = [];

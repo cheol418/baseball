@@ -5,7 +5,7 @@ import {
   grow, HELL_LIMIT, hellOdds, injuryRiskMultiplier, makeTrainingOptions, overall, reviseUpside, rollTrainGrade,
   potentialOverall, POSITION_LABEL, setAb,
 } from "./player";
-import {
+import { fitScore,
   emptyLine, HALF_SHARE, isHitterLine, judgeAllStar, judgeAwards, LEVEL_GAMES, leagueLeaders, MAJOR_TITLES, mergeLines, TITLE_STAT,
   simAllStarGame, simHitter, simPitcher,
 } from "./sim";
@@ -21,6 +21,7 @@ import { ABILITIES, abilityById, mergeEffects, type AbilityContext } from "./abi
 import { advanceSquad, blockerOf, competeAdjust, makeSquad, type Mate } from "./squad";
 import { makeManager, managerFit, managerStyle, managerView, shouldReplace, trustOnChange } from "./manager";
 import { advanceLeague, newLeague, powerOf, projectedRanks, teamPhase } from "./league";
+import { josa } from "./josa";
 import { applyInterview, INTERVIEWS, mediaContext, pickInterview } from "./media";
 import { advanceRivals, makeRivals, settleTitles } from "./rivals";
 import { PS_CUT, simPostseason } from "./postseason";
@@ -62,11 +63,17 @@ const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
 /** 유저가 반드시 확인하고 넘어가야 하는 통보를 큐에 쌓는다 */
 function notify(s: GameState, n: Omit<Notice, "id">) {
-  s.notices = [...(s.notices ?? []), { id: `${s.year}-${(s.notices?.length ?? 0)}-${n.title}`, ...n }];
+  // 신뢰·동료는 소수로 쌓인다 — "30.9800000"이 그대로 떴다 (실제로 겪음)
+  const tidy = (v: string) => (/^-?\d+\.\d{2,}$/.test(v) ? `${Math.round(Number(v))}` : v);
+  s.notices = [...(s.notices ?? []), {
+    id: `${s.year}-${(s.notices?.length ?? 0)}-${n.title}`, ...n,
+    title: josa(n.title), body: josa(n.body),
+    change: n.change?.map((c) => ({ ...c, from: tidy(c.from), to: tidy(c.to) })),
+  }];
 }
 
 function log(s: GameState, e: Omit<LogEntry, "year">) {
-  s.logs.unshift({ year: s.year, ...e });
+  s.logs.unshift({ year: s.year, ...e, title: josa(e.title), body: josa(e.body) });
   if (s.logs.length > 240) s.logs.pop();
 }
 
@@ -82,7 +89,7 @@ function logAllStarGame(s: GameState, ag: NonNullable<GameState["allStarGame"]>)
   } else {
     log(s, {
       icon: "🎪", title: `올스타전 ${ag.won ? "승리" : "패배"}`, tone: "neutral",
-      body: `${ag.side} 소속으로 ${ag.opponent}와 맞붙어 ${ag.score}로 ${ag.won ? "이겼습니다" : "졌습니다"}.`,
+      body: `${ag.side} 소속으로 ${ag.opponent}와(과) 맞붙어 ${ag.score}로 ${ag.won ? "이겼습니다" : "졌습니다"}.`,
     });
   }
 }
@@ -914,13 +921,18 @@ function runTournament(s: GameState, rng: RNG, slot: TournamentSlot) {
   if (t.slot !== slot) return;
 
   const res = simTournament(s, t, rng);
+  // 이미 병역을 마쳤거나 면제받았으면 또 면제되지 않는다
+  if (s.military !== "PENDING") res.exempted = false;
   /**
    * 승부처는 **실제로 나간 마지막 경기**에 건다 — 나가지도 않은 경기의 9회는 없다.
    * 중계는 그 경기 카드 직전에 끼워 넣으므로, 같은 경기의 승패를 같이 넘겨
    * "역전 투런" 밑에 "패" 카드가 붙지 않게 한다.
    */
   const clutchGame = res.games[clutchGameIndex(res.games)];
-  if (clutchGame) res.clutchSituation = rollStageClutch("INTL", s, rng, t.name, clutchGame.won);
+  if (clutchGame) res.clutchSituation = rollStageClutch("INTL", s, rng, t.name, clutchGame.won, clutchGame.opponent, [], {
+    round: clutchGame.round,
+    lastGroup: clutchGame.stage === "GROUP" && !res.games.slice(res.games.indexOf(clutchGame) + 1).some((x) => x.stage === "GROUP"),
+  });
   s.intlResults.push(res);
   s.player.fame = clamp(s.player.fame + (res.medal ? 9 : 4), 0, 100);
   if (res.exempted && s.military === "PENDING") {
@@ -1071,7 +1083,7 @@ function refreshManager(s: GameState, rng: RNG, teamId: string, years = 1) {
   log(s, {
     icon: "🧢", title: `${next.name} 감독 부임`, tone: "neutral",
     body: `${st.name} — ${st.desc}. ${managerView(next, s)}.`
-      + (fired ? ` 구단 신뢰 ${before} → ${s.trust}.` : ""),
+      + (fired ? ` 구단 신뢰 ${Math.round(before)} → ${Math.round(s.trust)}.` : ""),
   });
   if (fired) {
     notify(s, {
@@ -1131,19 +1143,19 @@ function refreshSquad(s: GameState, rng: RNG, teamId: string, years = 1) {
     if (!after) {
       notify(s, {
         icon: "🚪", eyebrow: "Clubhouse", title: "자리가 비었다", tone: "epic",
-        body: `${before?.name ?? "경쟁자"}가 떠나며 ${POSITION_LABEL[s.player.position] ?? s.player.position} 자리를 다투는 사람이 없어졌습니다.`,
+        body: `${before?.name ?? "경쟁자"}이(가) 떠나며 ${POSITION_LABEL[s.player.position] ?? s.player.position} 자리를 다투는 사람이 없어졌습니다.`,
         change: [{ label: "경쟁자", from: before?.name ?? "—", to: "없음" }],
       });
     } else if (before && overall(after.player) < overall(before.player)) {
       notify(s, {
         icon: "🚪", eyebrow: "Clubhouse", title: "앞사람이 비켰다", tone: "good",
-        body: `${before.name}가 빠지고 ${after.name}(${overall(after.player)})가 그 자리에 섰습니다. 전보다 넘기 쉬운 상대입니다.`,
+        body: `${before.name}이(가) 빠지고 ${after.name}(${overall(after.player)})이(가) 그 자리에 섰습니다. 전보다 넘기 쉬운 상대입니다.`,
         change: [{ label: "경쟁자", from: `${before.name} ${overall(before.player)}`, to: `${after.name} ${overall(after.player)}` }],
       });
     } else if (overall(after.player) > myOvr) {
       notify(s, {
         icon: "🧱", eyebrow: "Clubhouse", title: "새 경쟁자", tone: "bad",
-        body: `${after.name}(${after.player.age}세 · OVR ${overall(after.player)})가 ${POSITION_LABEL[s.player.position] ?? s.player.position} 자리를 보고 있습니다. 지금 나보다 앞섭니다.`,
+        body: `${after.name}(${after.player.age}세 · OVR ${overall(after.player)})이(가) ${POSITION_LABEL[s.player.position] ?? s.player.position} 자리를 보고 있습니다. 지금 나보다 앞섭니다.`,
         change: [{ label: "경쟁자", from: before?.name ?? "없음", to: after.name }, { label: "기량 차", from: `내 ${myOvr}`, to: `상대 ${overall(after.player)}` }],
       });
     }
@@ -1501,6 +1513,8 @@ function monthlyForm(line: StatLine, level: LevelTag): number {
  */
 function reviewRoster(
   s: GameState, rng: RNG, form: number,
+  /** 상승세였던 달 — 이달의 선수를 "부진으로 말소"하지 않는다 */
+  hot = false,
 ): { type: "UP" | "DOWN" | "ROLE"; role: string } | null {
   if (!s.contract || s.seasonLevel === "ARMY") return null;
   const team = teamById(s.contract.teamId);
@@ -1530,7 +1544,7 @@ function reviewRoster(
     // 주전·선발급은 자리 조정으로 끝난다 (아래 ROLE 분기가 받는다)
     : tier >= 4 ? 0
       : clamp(0.03 - form * 0.06, 0, 0.08);
-  if (rng.chance(demote)) return { type: "DOWN", role: minorRoleOf(s.player) };
+  if (rng.chance(hot ? 0 : demote)) return { type: "DOWN", role: minorRoleOf(s.player) };
 
   // 1군에 남는다면 자리는 그 달 활약에 따라 오르내린다
   const now = s.seasonRole ?? defaultRole(s.player);
@@ -1615,9 +1629,11 @@ function playHalf(
       // 4월은 개막, 10월은 최종전 — 개막전·시즌 최종전 장면은 그 달에만 쓴다
       const when = m.key === H1_MONTHS[0].key ? "OPENER"
         : m.key === H2_MONTHS[H2_MONTHS.length - 1].key ? "FINALE"
-          : null;
+          : m.key === "7" || m.key === "8" ? "SUMMER"
+            : null;
       entry.clutchSituation = fitClutchScene(
         { ...s.pendingClutch!, monthIndex: mi, monthLabel: m.label }, s, rng, level, role, when,
+        mergeLines([isFinalHalf ? s.halfLine : null, ...out.map((x) => x.line), line]),
       );
       s.pendingClutch = null;
     }
@@ -1634,7 +1650,8 @@ function playHalf(
       bucket[level] = bucket[level] ? mergeLines([bucket[level], line]) : line;
       s.seasonByLevel = bucket;
     }
-    const move = lastMonth ? null : reviewRoster(s, rng, monthlyForm(line, level));
+    // 한 경기도 못 뛴 달에는 올리지도 내리지도 않는다 — 재활 중에 "콜업"이 떴다
+    const move = lastMonth || !played ? null : reviewRoster(s, rng, monthlyForm(line, level), form === "peak" || form === "hot");
     if (move) {
       const fromLabel = `${level === "KBO" ? "1군" : "2군"} ${role}`;
       if (move.type !== "ROLE") s.seasonLevel = move.type === "UP" ? "KBO" : "MINOR";
@@ -1656,6 +1673,8 @@ function playHalf(
 
       // 보직이 어느 쪽으로 갔는지는 `roles.ts`가 혼자 말한다 — 같은 티어는 "옆으로"다
       const shift = roleShift(role, move.role);
+      const downWhy = form === "cold" || form === "slump"
+        ? `${m.label} 부진으로` : `${m.label}을 마치고 엔트리가 조정되면서`;
       const promoted = move.type === "UP" || (move.type === "ROLE" && shift === "UP");
       /**
        * 1군↔2군은 **중계를 건너뛰면 놓친다.**
@@ -1670,7 +1689,7 @@ function playHalf(
           tone: move.type === "UP" ? "epic" : "bad",
           body: move.type === "UP"
             ? `${m.label}을 마치고 1군에 올라갑니다. ${move.role}(으)로 출발합니다.`
-            : `${m.label}까지의 부진으로 1군 엔트리에서 말소되었습니다.`,
+            : `${downWhy} 1군 엔트리에서 말소되었습니다.`,
           change: [{
             label: "소속",
             from: `${level === "KBO" ? "1군" : "2군"} ${role}`,
@@ -1684,7 +1703,7 @@ function playHalf(
       const body = move.type === "UP"
         ? `${m.label}을 마치고 1군 엔트리에 등록되었습니다. ${move.role}(으)로 출발합니다.`
         : move.type === "DOWN"
-          ? `${m.label}까지의 부진으로 1군 엔트리에서 말소되었습니다.`
+          ? `${downWhy} 1군 엔트리에서 말소되었습니다.`
           : shift === "UP"
             ? `${m.label} 활약을 인정받아 ${move.role}(으)로 올라섰습니다.`
             : shift === "SIDE"
@@ -1716,7 +1735,7 @@ function runAmateurSeason(s: GameState, rng: RNG, level: LevelTag) {
   const am = simAmateurSeason(p, rng, inj.availability, level, schoolOf(s.schoolName ?? "", level));
   // 고교·대학에도 승부처를 하나 — 여기서의 한 타석이 드래프트를 바꾼다
   const amClutch = rollStageClutch(level === "COLLEGE" ? "COLLEGE" : "HS", s, rng,
-    level === "COLLEGE" ? "대학 전국대회" : "고교 전국대회");
+    level === "COLLEGE" ? "대학 전국대회" : "고교 전국대회", undefined, "", am.tournaments);
   const line: StatLine = am.line;
   const awards = am.awards;
   const tournaments: AmateurTournament[] = am.tournaments;
@@ -1931,7 +1950,8 @@ function closeSeason(s: GameState, rng: RNG) {
       : undefined,
     note: [
       s.seasonNote ?? "",
-      s.kboShare > 0 && s.kboShare < 1
+      // 전역한 해는 전반기가 부대다 — 없던 "2군 86경기"를 적지 않는다
+      s.kboShare > 0 && s.kboShare < 1 && s.seasonByLevel?.KBO && s.seasonByLevel?.MINOR
         /**
          * `kboShare`는 **1군에 등록돼 있던 기간**이지 출장 경기 수가 아니다.
          * "뛰었습니다"라고 쓰면 바로 윗줄의 "113경기 결장"과 정면으로
@@ -1960,7 +1980,7 @@ function closeSeason(s: GameState, rng: RNG) {
     for (const r of revised) {
       log(s, {
         icon: "🔭", title: "스카우팅 리포트 수정", tone: "good",
-        body: `${ABILITY_LABEL[r.key] ?? r.key} 잠재력 평가가 ${r.from} → ${r.to}으로 올라갔습니다. `
+        body: `${ABILITY_LABEL[r.key] ?? r.key} 잠재력 평가가 ${r.from} → ${r.to}(으)로 올라갔습니다. `
           + "기대를 넘는 시즌이 스카우트의 추정을 바꿨습니다.",
       });
     }
@@ -2054,7 +2074,7 @@ function closeSeason(s: GameState, rng: RNG) {
     s.trust = clamp(s.trust + rec.awards.length * 3, 0, 100);
   }
   if (rec.champion) {
-    log(s, { icon: "🎊", title: "한국시리즈 우승", tone: "epic", body: `${team?.name ?? ""}가 정상에 올랐습니다!` });
+    log(s, { icon: "🎊", title: "한국시리즈 우승", tone: "epic", body: `${team?.name ?? ""}이(가) 정상에 올랐습니다!` });
     s.teammate = clamp(s.teammate + 8, 0, 100);
   }
   // FA 계약 옵션 달성 판정
@@ -2244,6 +2264,9 @@ export function advance(prev: GameState, action: Action): GameState {
         const span = done >= 2 ? 1 : 2; // 4학년을 마치면 졸업까지 한 해
         s.player.age += span;
         s.year += span;
+        // 두 해를 치른 기록이다 — 끝난 해로 적는다 (2028년 대회가 "2026 시즌 결과"로 떴다)
+        const rec = s.seasons[s.seasons.length - 1];
+        rec.year = s.year; rec.age = s.player.age;
         // 마지막 한 해분은 아래 훈련으로 대신한다 — 안 그러면 성장이 이중으로 들어가
         // 대학 경로가 프로(매년 캠프 1회)보다 일방적으로 유리해진다
         const collegeRate = developmentRate("COLLEGE", "주전", s.player.age) * amateurDevBonus(s);
@@ -2267,6 +2290,10 @@ export function advance(prev: GameState, action: Action): GameState {
           icon: "🪶", title: "육성선수 입단", tone: "neutral",
           body: `${team.name}에 육성선수(신고선수)로 입단합니다. 등록조차 되지 않은 바닥에서 시작합니다.`,
         });
+        // 지명받은 선수와 똑같이 이듬해 봄에 합류한다 — 안 넘기면 한 해에 고교와 프로를 다 뛴다
+        s.player.age += 1;
+        s.year += 1;
+        grow(s.player, rng, null, developmentRate("HS", "주전", s.player.age) * amateurDevBonus(s));
         s.pendingTraining = makeTrainingOptions(s.player, rng);
         s.phase = "SPRING_CAMP";
         bump();
@@ -2468,7 +2495,7 @@ export function advance(prev: GameState, action: Action): GameState {
          */
         notify(s, {
           icon: "🔀", eyebrow: "Style", title: "유형 변화", tone: "epic",
-          body: `${styleAfter.desc} 겨울을 거듭하며 몸이 다른 선수가 됐습니다.`,
+          body: `${styleAfter.desc}. 겨울을 거듭하며 몸이 다른 선수가 됐습니다.`,
           change: [{ label: "선수 유형", from: styleBefore.name, to: styleAfter.name }],
         });
       }
@@ -2505,7 +2532,7 @@ export function advance(prev: GameState, action: Action): GameState {
           icon: tourney.icon, eyebrow: "National Team", title: `${tourney.name} 대표팀 발탁`,
           tone: "epic",
           body: `${s.year}년 ${tourney.month}에 열리는 ${tourney.name} 예비 명단에 이름을 올렸습니다.`
-            + (tourney.exemption ? ` ${tourney.exemption}.` : ""),
+            + (tourney.exemption && s.military === "PENDING" ? ` ${tourney.exemption}.` : ""),
         });
         s.phase = "INTERNATIONAL";
       } else {
@@ -2576,7 +2603,7 @@ export function advance(prev: GameState, action: Action): GameState {
               const { role } = assignRole(s.player, to, s.serviceYears, 55, rng, proYears, 0, powerOf(s, to.id));
               s.pendingTrade = {
                 teamId: to.id, role,
-                note: `${to.name}가 우승에 도전하기 위해 ${s.player.name} 선수를 원합니다.`,
+                note: josa(`${to.name}이(가) 우승에 도전하기 위해 ${s.player.name} 선수를 원합니다.`),
               };
               log(s, {
                 icon: "📞", title: "트레이드 제안", tone: "neutral",
@@ -2664,6 +2691,7 @@ export function advance(prev: GameState, action: Action): GameState {
         return settle(ag.clutchSituation, (r) => {
           ag.clutch = r;
           ag.line = applyClutchToLine(ag.line, r);
+          ag.score = fitScore(ag.score, ag.won, ag.line);
           logAllStarGame(s, ag);
         }, 1.6) ?? s;
       }
@@ -2705,7 +2733,10 @@ export function advance(prev: GameState, action: Action): GameState {
           // 승부처는 실제로 나간 마지막 경기의 한 타석이다 —
           // 경기별 기록에 얹고, 대회 합계는 경기들을 다시 합해서 낸다
           const target = intl.games[clutchGameIndex(intl.games)];
-          if (target) target.line = applyClutchToLine(target.line, r);
+          if (target) {
+            target.line = applyClutchToLine(target.line, r);
+            target.score = fitScore(target.score, target.won, target.line);
+          }
           intl.line = intl.games.length
             ? mergeLines(intl.games.map((x) => x.line))
             : applyClutchToLine(intl.line, r);
@@ -2746,7 +2777,10 @@ export function advance(prev: GameState, action: Action): GameState {
         s.postseason = simPostseason(s.player, team.id, s.teamRank, s.seasonAvailability, rng, (id) => powerOf(s, id));
         const last = s.postseason.rounds[s.postseason.rounds.length - 1];
         // 승부처는 마지막 시리즈의 한 타석이다 — 그 시리즈의 결과에 말을 맞춘다
-        s.postseason.clutchSituation = rollStageClutch("PS", s, rng, "가을야구", last?.win);
+        s.postseason.clutchSituation = rollStageClutch("PS", s, rng, "가을야구", last?.win, "", [], (() => {
+          const [w, l] = (last?.score.match(/\d+/g) ?? ["0", "0"]).map(Number);
+          return { round: last?.name, games: w + l, losses: l, nth: s.postseason.rounds.length };
+        })());
         log(s, {
           icon: s.postseason.champion ? "🏆" : "🍁",
           title: s.postseason.champion ? "한국시리즈 제패" : `${last?.name ?? "가을야구"} 탈락`,
@@ -2981,6 +3015,9 @@ export function advance(prev: GameState, action: Action): GameState {
       s.halfLine = emptyLine(p.kind);
       // 스프링캠프를 건너뛰고 곧바로 시즌에 합류한다 (후반기만 뛸 수 있다)
       openSeason(s, rng, 0, 0.8);
+      // 반 시즌만 뛰는 해에 "1군 잔류 70%"는 채울 수 없는 목표다 (실제로 겪음)
+      s.seasonGoal = null;
+      s.logs = s.logs.filter((l) => !(l.year === s.year && l.title === "구단이 제시한 목표"));
       s.phase = "ALL_STAR";
 
       log(s, {
@@ -3086,7 +3123,7 @@ export function advance(prev: GameState, action: Action): GameState {
           notify(s, {
             icon: "🔁", eyebrow: "Transfer", title: "이적 성사", tone: "epic",
             accent: to.color,
-            body: `${to.name}가 영입을 받아들였습니다. 새 유니폼을 입고 다음 시즌을 시작합니다.`,
+            body: `${to.name}이(가) 영입을 받아들였습니다. 새 유니폼을 입고 다음 시즌을 시작합니다.`,
             change: [
               { label: "소속", from: from.name, to: to.name },
               { label: "예상 보직", from: s.contract.role === target.role ? "—" : s.contract.role, to: target.role },
@@ -3105,7 +3142,7 @@ export function advance(prev: GameState, action: Action): GameState {
            */
           log(s, {
             icon: "🚫", title: "이적 무산", tone: "bad",
-            body: `${to.name}가 영입을 포기했습니다. 신청 사실이 알려져 원소속팀과의 관계가 나빠졌습니다.`
+            body: `${to.name}이(가) 영입을 포기했습니다. 신청 사실이 알려져 원소속팀과의 관계가 나빠졌습니다.`
               + ` 구단 신뢰 ${Math.round(before)} → ${Math.round(s.trust)}.`,
           });
         }
@@ -3137,7 +3174,7 @@ export function advance(prev: GameState, action: Action): GameState {
         if (moved) { s.trust = 55; s.teammate = clamp(s.teammate - 10, 0, 100); leaveTeam(s); }
         log(s, {
           icon: "✍️", title: "FA 계약", tone: "epic",
-          body: `${teamById(offer.teamId).name}와 ${offer.years}년 총액 ${formatMoney(offer.total)} 계약 체결! `
+          body: `${teamById(offer.teamId).name}와(과) ${offer.years}년 총액 ${formatMoney(offer.total)} 계약 체결! `
             + `(계약금 ${formatMoney(offer.signingBonus)} · 연봉 ${formatMoney(offer.salary)} · 옵션 ${formatMoney(offer.incentive)})`,
         });
       }
@@ -3244,7 +3281,7 @@ export function advance(prev: GameState, action: Action): GameState {
           tone: "epic",
           body: honor.kind === "영구결번"
             ? `${t.name}에서 ${honor.years}시즌을 뛴 공로로 등번호 ${s.player.number}번이 영구결번으로 지정되었습니다.`
-            : `${t.name}이 홈 경기에서 ${s.player.name} 선수의 은퇴식을 열었습니다.`,
+            : `${t.name}이(가) 홈 경기에서 ${s.player.name} 선수의 은퇴식을 열었습니다.`,
         });
       }
       if (!s.retireReason) s.retireReason = "스스로 유니폼을 벗기로 결정했습니다.";

@@ -14,6 +14,7 @@ import { rollCandidate } from "../src/lib/player";
 import { newGame } from "../src/lib/career";
 import { isRotationRole } from "../src/lib/roles";
 import { sceneContext } from "../src/lib/clutch";
+import { teamById } from "../src/lib/teams";
 import { autoPlay } from "./autoplay";
 import type { GameState } from "../src/lib/types";
 
@@ -35,6 +36,12 @@ type Row = {
   hasKbo: boolean; hasFormerTeam: boolean; injured: boolean;
 };
 const rows: Row[] = [];
+/** 장면과 버튼·태그·상대가 한 벌인가 — 글자만 읽고 판정한다 */
+const setBad: string[] = [];
+const sumOf = (g: GameState, k: "w" | "sv" | "hr", upto: number) => {
+  const h = g.liveHalf === "H2" && g.halfLine ? (g.halfLine as unknown as Record<string, number>)[k] ?? 0 : 0;
+  return h + (g.monthLines ?? []).slice(0, upto + 1).reduce((a, x) => a + ((x.line as unknown as Record<string, number>)[k] ?? 0), 0);
+};
 
 for (let i = 0; i < 120; i++) {
   const rng = new RNG(6200 + i * 17);
@@ -48,6 +55,20 @@ for (let i = 0; i < 120; i++) {
         const key = `${g.year}${m.label}`;
         if (seen.has(key)) continue;
         seen.add(key);
+        const c = m.clutchSituation;
+        const text = `${c.eyebrow} ${c.title} ${c.body}`;
+        const says = c.options.map((o) => `${o.label} ${o.desc}`).join(" ");
+        const loaded = text.includes("만루");
+        if (!loaded && /만루|밀어내/.test(says)) setBad.push(`만루가 아닌데 만루 버튼: ${c.eyebrow}`);
+        if (loaded !== !!c.tags?.includes("만루")) setBad.push(`만루 태그 불일치: ${c.eyebrow}`);
+        if (g.contract && c.opponent === teamById(g.contract.teamId).name) setBad.push(`상대가 내 팀: ${c.opponent}`);
+        const at = g.monthLines!.indexOf(m);
+        if (/20승/.test(text) && sumOf(g, "w", at) < 17) setBad.push("20승 도전인데 승수가 모자라다");
+        if (/40세이브/.test(text) && sumOf(g, "sv", at) < 36) setBad.push("40세이브 도전인데 세이브가 모자라다");
+        if (m.role === "마무리" && /7회|조기 강판/.test(text)) setBad.push(`마무리에게 남의 이닝: ${c.eyebrow}`);
+        if (m.move && (m.line as { g: number }).g === 0) setBad.push("한 경기도 안 뛴 달의 엔트리 이동");
+        if (/친정팀/.test(text) && !g.seasons.some((r) => r.teamName === c.opponent)) setBad.push(`뛴 적 없는 친정팀: ${c.opponent}`);
+        if (!c.opponent) setBad.push(`상대가 비었다: ${c.eyebrow}`);
         const from = ORIGIN.get(m.clutchSituation.eyebrow);
         const ctx = sceneContext(g);
         if (from) {
@@ -85,7 +106,11 @@ const HISTORY: { mark: string; ok: (r: Row) => boolean; why: string }[] = [
   { mark: "친정팀", ok: (r) => r.hasFormerTeam, why: "한 팀에서만 뛰었다" },
   { mark: "재활", ok: (r) => r.injured, why: "올해 다친 적이 없다" },
   { mark: "부상 복귀", ok: (r) => r.injured, why: "올해 다친 적이 없다" },
+  { mark: "무더위", ok: (r) => r.month === "7월" || r.month === "8월", why: "한여름이 아니다" },
+  { mark: "100번째", ok: (r) => r.month === "7월" || r.month === "8월", why: "100경기째가 아니다" },
   { mark: "개막전", ok: (r) => r.month === "4월", why: "개막 달이 아니다" },
+  { mark: "시즌 마지막", ok: (r) => r.month === "10월", why: "마지막 달이 아니다" },
+  { mark: "올해 마지막", ok: (r) => r.month === "10월", why: "마지막 달이 아니다" },
   { mark: "최종전", ok: (r) => r.month === "10월", why: "마지막 달이 아니다" },
   { mark: "20승 도전", ok: (r) => r.month === "10월", why: "마지막 달이 아니다" },
   { mark: "40세이브 도전", ok: (r) => r.month === "10월", why: "마지막 달이 아니다" },
@@ -99,8 +124,12 @@ histBad.slice(0, 6).forEach((r) => {
 
 // 조건을 붙인 장면이 **아예 안 나오게** 되진 않았는지 — 걸러내다 지워버리면 모른다
 console.log("■ 조건이 붙은 장면이 실제로 나오는가");
-for (const mark of ["개막전", "최종전", "20승 도전", "40세이브 도전", "강등 첫", "친정팀", "재활", "부상 복귀"]) {
+for (const mark of ["무더위", "100번째", "시즌 마지막", "올해 마지막", "개막전", "최종전", "20승 도전", "40세이브 도전", "강등 첫", "친정팀", "재활", "부상 복귀"]) {
   const hit = rows.filter((r) => r.eyebrow.includes(mark));
   const months = [...new Set(hit.map((r) => r.month))].sort().join(",");
   console.log(`  ${mark.padEnd(8)} ${String(hit.length).padStart(4)}건${hit.length ? ` · ${months}` : " ← 한 번도 안 나온다"}`);
 }
+
+console.log(`■ 장면과 버튼·태그·상대가 어긋난 곳 ${setBad.length}건 (0이어야 한다)`);
+[...new Set(setBad)].slice(0, 8).forEach((x) => console.log(`  ${x}`));
+process.exitCode = levelBad.length || roleBad.length || histBad.length || setBad.length ? 1 : 0;

@@ -18,6 +18,7 @@
  *   ③ 타자/투수 누수 (0건)
  *   ④ 빈칸 — null·undefined·NaN이 문구에 박히는가 (0건)
  *   ⑤ 다양성 — 커리어당 서로 다른 댓글 수, 가장 흔한 댓글의 비중
+ *   ⑦ 연속한 두 달의 댓글이 글자까지 같은 비율 (5% 이하)
  *   ⑥ 죽은 댓글 — 한 번도 안 뜨는 항목 (조건이 너무 빡빡하다는 뜻)
  */
 import { RNG } from "../src/lib/rng";
@@ -53,7 +54,7 @@ const RULES: Rule[] = [
   { what: "세이브 이야기", hit: /세이브|9회에 나오면|뒷문/, ok: (f) => f.sv >= 1 },
   { what: "홀드·필승조 이야기", hit: /홀드|필승조/, ok: (f) => f.hld >= 1 },
   { what: "선발 이야기", hit: /선발이 길게|이닝을 먹어주|타순 한 바퀴|5회만 되면|선발 예고/, ok: (f) => f.starter },
-  { what: "결장 이야기", hit: /라인업에 이름이 없|로테이션에 이름이 없|경기를 못 뛰면/, ok: (f) => !f.played },
+  { what: "결장 이야기", hit: /이름이 없|경기를 못 뛰면|복귀 소식|제대로 낫고|빈자리가 보인|타순에 구멍/, ok: (f) => !f.played },
   { what: "탈삼진 이야기", hit: /삼진 잡는/, ok: (f) => !f.hitter && f.k9 > 0 },
   { what: "볼넷 이야기", hit: /볼넷만 줄이/, ok: (f) => !f.hitter && f.bb9 > 0 },
   { what: "헛스윙 이야기", hit: /헛스윙이 너무/, ok: (f) => f.hitter && f.so >= 1 },
@@ -84,8 +85,11 @@ for (const list of Object.values(ALL_SAY.TEAM_SAY)) for (const s of list) textBy
 const idByText = new Map([...textById].map(([id, t]) => [t, id]));
 
 const MINOR_TEXT = new Set(ALL_SAY.MINOR_SAY.map((s) => s.text));
-const HIT_TEXT = new Set(ALL_SAY.HIT_SAY.map((s) => s.text));
-const PIT_TEXT = new Set(ALL_SAY.PIT_SAY.map((s) => s.text));
+/** 결장한 달처럼 타자·투수가 **일부러 같이 쓰는 말**은 누수가 아니다 */
+const hitAll = new Set(ALL_SAY.HIT_SAY.map((s) => s.text));
+const pitAll = new Set(ALL_SAY.PIT_SAY.map((s) => s.text));
+const HIT_TEXT = new Set([...hitAll].filter((t) => !pitAll.has(t)));
+const PIT_TEXT = new Set([...pitAll].filter((t) => !hitAll.has(t)));
 
 /* ------------------------------------------------------------------ */
 
@@ -95,6 +99,11 @@ const push = (what: string, text: string, detail: string) => {
   if (bad.length < 4000) bad.push({ what, text, detail });
 };
 
+const pairs = { KBO: 0, MINOR: 0 };
+/** 한 시즌 안에서 이미 본 묶음을 또 본 비율 — 전체 평균은 얇은 칸을 가린다 */
+const again = new Map<string, { n: number; dup: number }>();
+const staleBy = new Map<string, number>();
+const same = { KBO: 0, MINOR: 0 };
 let cards = 0;
 let withComments = 0;
 let commentCount = 0;
@@ -122,30 +131,58 @@ for (let i = 0; i < N; i++) {
   }, rng);
 
   const mine = new Set<string>();
-  const done = new Set<string>();
+  /**
+   * 달마다 **마지막 상태로 한 번만** 센다. 같은 반기를 여러 번 훑는데,
+   * 처음 본 상태에는 승부처 결과가 아직 없어 그 댓글을 못 재고,
+   * 상태마다 세면 카드 수가 부풀려진다.
+   */
+  const cards1 = new Map<string, BuzzCtx>();
 
   autoPlay(newGame(p, ["SEO", "JAM", "KHO", "INC", "SUW", "DAJ", "DAG", "BUS", "GWJ", "CHW"][i % 10], i * 37), {
     clutchPick: i % 4, transferChance: 0.3, secondLife: i % 7,
     onStep: (g: GameState) => {
       const months = g.monthLines;
-      if (!months || !g.contract) return;
-      // 같은 상태를 여러 번 훑으므로 반기 하나를 한 번만 센다
-      const key = `${g.year}:${g.liveHalf}:${months.length}:${months[0]?.key ?? ""}`;
-      if (done.has(key)) return;
-      done.add(key);
-
+      if (!months || !g.contract || !g.liveHalf) return;
       const base: StatLine[] = g.liveHalf === "H2" && g.halfLine ? [g.halfLine] : [];
-      for (let m = 0; m < months.length; m++) {
-        const ml = months[m];
-        if (ml.level !== "KBO" && ml.level !== "MINOR") continue;
-        const cume = mergeLines([...base, ...months.slice(0, m + 1).map((x) => x.line)]);
-        const ctx: BuzzCtx = {
-          line: ml.line, cume, month: ml.label, level: ml.level, role: ml.role,
-          teamId: g.contract!.teamId, teamShort: "", player: g.player, year: g.year,
+      months.forEach((ml, m) => {
+        if (ml.level !== "KBO" && ml.level !== "MINOR") return;
+        cards1.set(`${g.year}:${ml.key}`, {
+          line: ml.line, cume: mergeLines([...base, ...months.slice(0, m + 1).map((x) => x.line)]),
+          month: ml.label, level: ml.level, role: ml.role,
+          teamId: g.contract!.teamId, teamShort: "", player: structuredClone(g.player), year: g.year,
           potm: !!ml.potm, clutchWon: ml.clutch?.success, seed: g.seed + m * 977 + g.year,
-        };
+        });
+      });
+    },
+  });
+
+  const yearSets = new Map<string, Set<string>>();
+  let prev: { year: number; set: string } | null = null;
+  {
+      for (const ctx of cards1.values()) {
         const f = factsOf(ctx);
         const b = buzzOf(ctx);
+        /* ⑦ 바로 앞 달과 댓글 묶음이 같은가 */
+        const set = b.comments.map((c) => c.text).sort().join("|");
+        const yk = `${ctx.year}`;
+        if (!yearSets.has(yk)) yearSets.set(yk, new Set());
+        const fk = `${f.level === "KBO" ? "1군" : "2군"} ${f.hitter ? "타자" : "투수"} ${f.form}`;
+        const row = again.get(fk) ?? { n: 0, dup: 0 };
+        row.n++;
+        if (yearSets.get(yk)!.has(set)) row.dup++;
+        yearSets.get(yk)!.add(set);
+        again.set(fk, row);
+        if (!f.played && b.comments.some((c) => c.hint)) push("안 뛴 달의 힌트", set, describe(f));
+        if (prev && prev.year === ctx.year && set) {
+          const lv = f.level as "KBO" | "MINOR";
+          pairs[lv]++;
+          if (prev.set === set) {
+            same[lv]++;
+            const k = `${lv} ${f.form}`;
+            staleBy.set(k, (staleBy.get(k) ?? 0) + 1);
+          }
+        }
+        prev = { year: ctx.year, set };
 
         cards++;
         if (b.comments.length) withComments++;
@@ -153,6 +190,7 @@ for (let i = 0; i < N; i++) {
 
         /* ④ 빈칸 */
         if (BLANK.test(b.headline)) push("빈칸(기사)", b.headline, describe(f));
+        if (/\d\.[3-9]\d*이닝/.test(b.headline)) push("없는 이닝 표기", b.headline, describe(f));
         if (!b.outlet) push("빈칸(매체)", "(매체 없음)", describe(f));
 
         /* 기사 제목도 기록을 읽는다 — 같은 잣대로 본다 */
@@ -182,7 +220,7 @@ for (let i = 0; i < N; i++) {
 
           /* ② 레벨 누수 */
           if (f.level === "KBO" && MINOR_TEXT.has(c.text)) push("2군 말이 1군에", c.text, describe(f));
-          if (f.level === "MINOR" && (HIT_TEXT.has(c.text) || PIT_TEXT.has(c.text))) {
+          if (f.level === "MINOR" && (hitAll.has(c.text) || pitAll.has(c.text))) {
             push("1군 말이 2군에", c.text, describe(f));
           }
 
@@ -196,8 +234,7 @@ for (let i = 0; i < N; i++) {
           if (hr && !hr.ok(f)) push("힌트 ↔ 능력치", c.text, `${id} / 나이 ${f.age}`);
         }
       }
-    },
-  });
+  }
   perCareerUnique.push(mine.size);
 }
 
@@ -216,6 +253,13 @@ console.log(`힌트 댓글             ${((hintCount / Math.max(1, commentCount)
 console.log(`시비 댓글             ${((aggroCount / Math.max(1, commentCount)) * 100).toFixed(1)}%`);
 console.log();
 console.log(`커리어당 서로 다른 댓글 ${avg(perCareerUnique).toFixed(1)}개 (전체 풀 ${textById.size})`);
+for (const lv of ["KBO", "MINOR"] as const) {
+  console.log(`앞 달과 댓글이 똑같은 달 ${lv === "KBO" ? "1군" : "2군"} ${((same[lv] / Math.max(1, pairs[lv])) * 100).toFixed(1)}% (${same[lv]}/${pairs[lv]})`);
+}
+console.log(`  어디서 겹치나: ${[...staleBy].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(" · ")}`);
+const worst = [...again].filter(([, r]) => r.n >= 50).map(([k, r]) => [k, r.dup / r.n, r.n] as const).sort((a, b) => b[1] - a[1]);
+console.log("한 시즌 안에서 같은 묶음을 또 본 비율 (가장 얇은 칸부터)");
+for (const [k, v, n] of worst.slice(0, 5)) console.log(`  ${k.padEnd(14)} ${(v * 100).toFixed(1)}% (n=${n})`);
 console.log(`서로 다른 기사 제목     ${seenHeadline.size}`);
 console.log(`가장 흔한 댓글          ${((top[0]?.[1] ?? 0) / Math.max(1, commentCount) * 100).toFixed(1)}% "${top[0]?.[0] ?? ""}"`);
 console.log();
@@ -242,4 +286,5 @@ if (!bad.length) console.log("  모순 0건");
  * 죽은 댓글은 실패로 보지 않는다 — 조건이 빡빡한 항목(서른넷 넘은 선구형 등)은
  * 표본을 늘려야 보인다. 모순만 실패다.
  */
-process.exitCode = bad.length ? 1 : 0;
+const stale = (["KBO", "MINOR"] as const).some((lv) => same[lv] / Math.max(1, pairs[lv]) > 0.05) || (worst[0]?.[1] ?? 0) > 0.1;
+process.exitCode = bad.length || stale ? 1 : 0;

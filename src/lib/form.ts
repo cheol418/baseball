@@ -71,8 +71,8 @@ export const FORM_STYLE: Record<MonthForm, { badge: string; color: string; rank:
 
 const NOTE: Record<MonthForm, { hitter: string[]; pitcher: string[] }> = {
   peak: {
-    hitter: ["리그를 씹어먹은 달", "상대 배터리가 승부를 피했다", "月間 MVP가 유력하다", "매 경기 중계 화면에 잡혔다"],
-    pitcher: ["누구도 공략하지 못했다", "이 달의 마운드는 그의 것이었다", "月間 MVP가 유력하다", "타자들이 방망이를 헛돌렸다"],
+    hitter: ["리그를 씹어먹은 달", "상대 배터리가 승부를 피했다", "월간 MVP가 유력하다", "매 경기 중계 화면에 잡혔다"],
+    pitcher: ["누구도 공략하지 못했다", "이 달의 마운드는 그의 것이었다", "월간 MVP가 유력하다", "타자들이 방망이를 헛돌렸다"],
   },
   hot: {
     hitter: ["미친 타격감", "손대는 족족 안타", "타선을 이끌었다", "담장을 계속 넘겼다"],
@@ -101,8 +101,12 @@ const NOTE: Record<MonthForm, { hitter: string[]; pitcher: string[] }> = {
 };
 
 /** 그 달을 한 줄로 */
-export function formNote(line: StatLine, form: MonthForm, seed: number): string {
-  const pool = isHitterLine(line) ? NOTE[form].hitter : NOTE[form].pitcher;
+export function formNote(line: StatLine, form: MonthForm, seed: number, starter = true): string {
+  // 불펜에게 "로테이션을 지켰다"·"조기 강판이 잦았다"고 하지 않는다
+  // 홈런 한 개로 "담장을 계속 넘겼다"고 하지 않는다
+  const hr = isHitterLine(line) ? line.hr : 0;
+  const pool = isHitterLine(line) ? NOTE[form].hitter.filter((t) => hr >= 3 || !t.includes("담장"))
+    : NOTE[form].pitcher.filter((t) => starter || !/로테이션|조기 강판/.test(t));
   return pool[Math.abs(seed) % pool.length];
 }
 

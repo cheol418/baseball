@@ -38,12 +38,16 @@ function tierOf(rec: SeasonRecord): Tier {
   const war = l.war;
   const starter = isEverydayRole(rec.role);
   if (rec.level !== "KBO") return "fringe";
-  if (rec.champion || rec.awards.some((a) => a.includes("MVP")) || war >= 4.5) return "star";
+  // 우승했다고 2홈런짜리 백업이 "리그 최고 타자"가 되지는 않는다
+  if ((rec.champion && war >= 2.2) || rec.awards.some((a) => a.includes("MVP")) || war >= 4.5) return "star";
   if (war >= 2.2) return "good";
   if (starter && war >= 1.0) return "solid";
   if (!starter) return "fringe";
   return "bad";
 }
+
+/** 그해 다쳤는가 — `note`에는 1군·2군을 오간 안내도 들어가므로 글자를 본다 */
+const wasHurt = (rec: SeasonRecord) => !!rec.note?.includes("결장");
 
 /** 시즌 총평 한 줄 */
 export function seasonHeadline(rec: SeasonRecord): string {
@@ -68,13 +72,17 @@ export function seasonHeadline(rec: SeasonRecord): string {
     if (ts.length === 0) return college ? "전국대회를 밟지 못한 시즌" : "전국 무대를 밟지 못한 시즌";
     return college ? "다음을 준비한 시즌" : "아직 보여줄 게 남은 시즌";
   }
-  if (rec.level === "MINOR") return "1군 콜업을 준비한 시즌";
+  if (rec.level === "MINOR") {
+    // 다쳐서 한 해를 비운 간판타자는 콜업을 준비한 게 아니다
+    const few = isHitterLine(l) ? l.pa < 150 : l.ip < 40;
+    return wasHurt(rec) && few ? "재활에 매달린 시즌" : "1군 콜업을 준비한 시즌";
+  }
   if (rec.level === "ARMY") return rec.role === "복무" ? "야구를 잠시 떠난 시즌" : "실전 감각을 지킨 시즌";
-  if (rec.note && l.war < 2) return "부상과 싸운 시즌";
+  if (wasHurt(rec) && l.war < 2) return "부상과 싸운 시즌";
 
   if (isHitterLine(l)) {
     if (l.pa < 150) return "기회를 기다린 시즌";
-    if (rec.note) return "부상을 딛고 버틴 시즌";
+    if (wasHurt(rec)) return "부상을 딛고 버틴 시즌";
     if (l.ops >= 0.95) return "타선의 중심에 선 시즌";
     if (l.hr >= 25) return "한 방으로 말한 시즌";
     if (l.avg >= 0.31) return "꾸준함이 빛난 시즌";
@@ -83,7 +91,7 @@ export function seasonHeadline(rec: SeasonRecord): string {
     return "제 몫을 해낸 시즌";
   }
   if (l.ip < 40 && l.sv + l.hld < 10) return "등판 기회가 적었던 시즌";
-  if (rec.note) return "부상을 딛고 버틴 시즌";
+  if (wasHurt(rec)) return "부상을 딛고 버틴 시즌";
   if (l.era <= 2.8) return "마운드를 지배한 시즌";
   if (l.sv >= 30) return "뒷문을 걸어 잠근 시즌";
   if (l.w >= 15) return "승수를 쌓아 올린 시즌";
@@ -182,7 +190,7 @@ const AM_FEED: Record<AmTier, { hit: string[]; pit: string[] }> = {
       "상위 지명은 떼어 놓은 당상이라는 말이 돈다.",
     ],
     pit: [
-      "스카우트들이 단체로 스피드건을 들고 왔다.",
+      "스카우트들이 단체로 포수 뒤에 자리를 잡았다.",
       "이번 세대 투수 중에선 단연 눈에 띈다.",
       "이 공을 고교에서 치라는 건 무리다.",
       "상위 지명은 떼어 놓은 당상이라는 말이 돈다.",
@@ -218,6 +226,48 @@ const AM_FEED: Record<AmTier, { hit: string[]; pit: string[] }> = {
   },
 };
 
+/**
+ * 2군에서 보낸 한 해.
+ *
+ * `tierOf`가 1군이 아니면 전부 `fringe`를 돌려줘, 퓨처스에서 165이닝을 던진
+ * 선발에게 "이닝이 적어 평가하기 이르다"가 붙었다 (실제로 겪음).
+ * 뛴 양과 성적을 따로 본다.
+ */
+function minorFeed(l: StatLine): string[] {
+  const hit = isHitterLine(l);
+  if (hit ? l.pa < 150 : l.ip < 40) return [
+    "뛴 경기가 적어 아직은 뭐라 말하기 어렵다.",
+    "내년에는 경기에 더 자주 나왔으면.",
+    "몸부터 만들고 차근차근 가자.",
+    "퓨처스에서 자리부터 잡아야 한다.",
+  ];
+  if (hit ? l.ops >= 0.85 : l.era <= 3.5) return [
+    "2군에서 보여줄 건 다 보여줬다.",
+    "내년에는 1군에서 보고 싶다.",
+    "이 성적이면 기회 한 번은 줘야 한다.",
+    "퓨처스 기록을 챙겨보게 만드는 선수다.",
+  ];
+  if (hit ? l.ops < 0.68 : l.era >= 5.2) return [
+    "2군에서도 쉽지 않은 한 해였다.",
+    "겨울에 하나는 확실히 바꿔 와야 한다.",
+    "급할 것 없다. 기본부터 다시 가자.",
+    "경험은 쌓였으니 이제 결과가 필요하다.",
+  ];
+  return [
+    hit ? "한 해 내내 타석에 선 것만으로 큰 공부다." : "한 해 내내 마운드에 오른 것만으로 큰 공부다.",
+    "꾸준히 뛰었으니 이제 한 단계 올라설 차례다.",
+    "나쁘지 않은데 콜업까지는 한 끗이 모자랐다.",
+    "올겨울이 중요하다.",
+  ];
+}
+
+const ARMY_FEED = [
+  "건강하게만 다녀와라.",
+  "돌아오면 자리는 있을 거다.",
+  "전역 날짜 세고 있는 팬 여기 있다.",
+  "다녀와서 더 잘하는 선수도 많다.",
+];
+
 export function fanFeed(rec: SeasonRecord, seed: number, count = 4): string[] {
   const rng = new RNG(seed);
   const l: StatLine = rec.line;
@@ -232,19 +282,39 @@ export function fanFeed(rec: SeasonRecord, seed: number, count = 4): string[] {
     const award = ts.find((t) => t.award);
     if (award) head.push(`${award.name} ${award.award} — 이름을 제대로 알렸다.`);
     else if (won) head.push(`${won.name} 우승. 학교가 뒤집혔다.`);
-    if (rec.note) head.push("몸만 성했으면 더 보여줬을 텐데.");
+    if (wasHurt(rec)) head.push("몸만 성했으면 더 보여줬을 텐데.");
     return [...rng.shuffle(head).slice(0, 1), ...rng.shuffle(pool)].slice(0, count);
   }
 
+  if (rec.level === "ARMY") return rng.shuffle([...ARMY_FEED]).slice(0, count);
+  if (rec.level === "MINOR") {
+    if (wasHurt(rec) && (isHitterLine(l) ? l.pa < 150 : l.ip < 40)) {
+      return rng.shuffle([
+        "성적은 됐고 건강하게만 돌아와라.", "없으니까 빈자리가 더 크게 보인 한 해였다.",
+        "급하게 돌아오지 말고 제대로 낫자.", "내년에는 1군에서 보고 싶다.",
+      ]).slice(0, count);
+    }
+    const head = wasHurt(rec) ? ["부상만 없었으면 더 뛰었을 텐데."] : [];
+    return [...head, ...rng.shuffle(minorFeed(l))].slice(0, count);
+  }
+
   const tier = tierOf(rec);
-  const pool = [...(isHitterLine(l) ? FEED[tier].hit : FEED[tier].pit)];
+  // 충분히 뛴 사람에게 "이닝이 적다"고 하지 않는다
+  const few = isHitterLine(l) ? l.pa < 200 : l.ip < 40;
+  const pool = (isHitterLine(l) ? FEED[tier].hit : FEED[tier].pit)
+    .filter((t) => few || !/적어 평가|기회를 더 받/.test(t))
+    // 서른 넘은 선수에게 "이제 증명할 차례"라고 하지 않는다
+    .filter((t) => rec.age < 30 || !/증명할 차례|풀타임을|로테이션에 자리/.test(t));
+  if (tier === "fringe" && rec.age >= 30) {
+    pool.push("백업이 든든해야 팀이 버틴다.", "나올 때마다 제 몫을 하려는 게 보인다.", "이런 선수가 더그아웃에 있는 게 크다.");
+  }
 
   // 상황에 맞는 한 줄을 앞에 얹는다
   const extra: string[] = [];
   if (rec.champion) extra.push("우승 순간을 함께해줘서 고맙다.");
   if (rec.allStar) extra.push("올스타에서 보니 확실히 급이 다르더라.");
-  if (rec.note) extra.push("부상만 없었으면 숫자가 더 좋았을 텐데.");
-  if (rec.teamRank && rec.teamRank <= 3 && tier !== "bad") extra.push("팀 순위가 이만큼 오른 데는 이 선수 지분이 크다.");
+  if (wasHurt(rec)) extra.push("부상만 없었으면 숫자가 더 좋았을 텐데.");
+  if (rec.teamRank && rec.teamRank <= 3 && l.war >= 1.5) extra.push("팀 순위가 이만큼 오른 데는 이 선수 지분이 크다.");
 
   return [...rng.shuffle(extra).slice(0, 1), ...rng.shuffle(pool)].slice(0, count);
 }

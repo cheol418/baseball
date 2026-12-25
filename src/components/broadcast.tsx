@@ -5,10 +5,11 @@ import { fmt2, fmt3, fmtIP } from "./stats";
 import { isHitterLine, mergeLines } from "@/lib/sim";
 import { TOURNAMENTS, clutchGameIndex } from "@/lib/national";
 
-import { roleShift, roleTier } from "@/lib/roles";
+import { isRotationRole, roleShift, roleTier } from "@/lib/roles";
 import { RNG } from "@/lib/rng";
-import type { Clutch, ClutchResult } from "@/lib/clutch";
+import { amateurSlot, type Clutch, type ClutchResult } from "@/lib/clutch";
 import { ClutchCard, ClutchReveal } from "@/components/clutch";
+import { josa } from "@/lib/josa";
 import { FORM_STYLE, formNote, judgeMonthForm, type MonthForm } from "@/lib/form";
 import { buzzOf, type Buzz } from "@/lib/buzz";
 import { teamById } from "@/lib/teams";
@@ -120,7 +121,7 @@ function buildSteps(g: GameState, kind: BroadcastKind): Step[] {
       {
         kind: "card", icon: t.icon, title: `${t.name} 개막`, tone: "epic",
         body: `${g.year}년 ${t.month}. 태극마크를 달고 ${intl.games.length}개국과 맞섭니다.`
-          + (t.exemption ? ` ${t.exemption}.` : ""),
+          + (t.exemption && (g.military === "PENDING" || intl.exempted) ? ` ${t.exemption}.` : ""),
       },
       ...intlSteps(g, t.slot),
     ];
@@ -130,9 +131,9 @@ function buildSteps(g: GameState, kind: BroadcastKind): Step[] {
     const rec = g.lastSeasonIndex !== null ? g.seasons[g.lastSeasonIndex] : null;
     const list = rec?.tournaments ?? [];
     const steps: Step[] = list.map((t) => ({ kind: "hs" as const, t }));
-    // 아마추어 승부처는 대회들을 다 치른 뒤, 총평 직전에 온다
+    // 아마추어 승부처는 **그 경기가 있던 대회 카드 바로 앞에** 온다 — 결과를 먼저 보여주지 않는다
     if (rec?.clutchSituation) {
-      steps.push({ kind: "clutch", situation: rec.clutchSituation, r: rec.clutch, where: "AM" });
+      steps.splice(amateurSlot(rec.clutchSituation, list)?.at ?? list.length, 0, { kind: "clutch", situation: rec.clutchSituation, r: rec.clutch, where: "AM" });
     }
     const best = list.reduce((a, b) => (RANK[b.placement] > RANK[a.placement] ? b : a), list[0]);
     if (best) {
@@ -143,7 +144,7 @@ function buildSteps(g: GameState, kind: BroadcastKind): Step[] {
         title: best.placement === "우승" ? "전국 제패" : `최고 성적 ${best.placement}`,
         body: total >= 9 ? "스카우트들이 주목하는 시즌이었습니다."
           : total >= 5 ? "전국 무대에서 이름을 알렸습니다."
-          : "아쉬움이 남는 고교 마지막 시즌이었습니다.",
+          : rec?.level === "COLLEGE" ? "아쉬움이 남는 대학 시즌이었습니다." : "아쉬움이 남는 고교 마지막 시즌이었습니다.",
         tone: total >= 9 ? "epic" : total >= 5 ? "good" : "neutral",
       });
     }
@@ -165,7 +166,7 @@ function buildSteps(g: GameState, kind: BroadcastKind): Step[] {
       });
     }
     steps.push(ps.champion
-      ? { kind: "card", icon: "🏆", title: "한국시리즈 우승", body: `${teamById(g.contract?.teamId ?? "").name}가 정상에 올랐습니다!`, tone: "epic" }
+      ? { kind: "card", icon: "🏆", title: "한국시리즈 우승", body: josa(`${teamById(g.contract?.teamId ?? "").name}이(가) 정상에 올랐습니다!`), tone: "epic" }
       : { kind: "card", icon: "🍁", title: "가을야구 종료", body: "다음을 기약합니다.", tone: "neutral" });
     return steps;
   }
@@ -175,13 +176,15 @@ function buildSteps(g: GameState, kind: BroadcastKind): Step[] {
   // 3월에 열리는 대회(WBC)는 개막 전이므로 월별 기록보다 앞에 온다
   const steps: Step[] = [];
   const teamName = g.contract ? teamById(g.contract.teamId).name : "";
+  // `seasonLevel`은 반기가 끝난 뒤의 자리다 — 첫 달의 자리로 시작을 말한다
+  const start = { level: months[0]?.level ?? g.seasonLevel, role: months[0]?.role ?? g.seasonRole ?? "" };
   steps.push({
     kind: "card",
     icon: kind === "H1" ? "⚾" : "🔥",
     title: kind === "H1" ? `${g.year} 시즌 개막` : "후반기 시작",
     tone: "good",
     body: kind === "H1"
-      ? `${teamName} · ${g.seasonLevel === "KBO" ? "1군" : "2군"} ${g.seasonRole}(으)로 한 해를 시작합니다.`
+      ? josa(`${teamName} · ${start.level === "KBO" ? "1군" : "2군"} ${start.role}(으)로 한 해를 시작합니다.`)
       : "짧은 휴식을 마치고 순위 싸움에 들어갑니다.",
   });
   const team = g.contract ? teamById(g.contract.teamId) : null;
@@ -199,7 +202,7 @@ function buildSteps(g: GameState, kind: BroadcastKind): Step[] {
       line: m.line,
       cume,
       form,
-      note: formNote(m.line, form, g.seed + i),
+      note: formNote(m.line, form, g.seed + i, isRotationRole(m.role)),
       potm: m.potm,
       level: m.level,
       role: m.role,
@@ -333,7 +336,7 @@ function TourneyBoard({ games, done, current }: { games: IntlGame[]; done: numbe
       {group.length > 0 && (
         <div className="flex items-center gap-2">
           <span className="text-[9px] font-black uppercase tracking-[0.16em] opacity-55">
-            {group[0].stage === "SUPER" ? "슈퍼라운드" : "조별리그"}
+            {group[0].stage === "SUPER" ? "슈퍼라운드" : group.some((x) => x.stage === "SUPER") ? "조별·슈퍼라운드" : "조별리그"}
           </span>
           <span className="tabular text-[11.5px] font-extrabold">
             {gW}승 {gL}패
@@ -429,7 +432,7 @@ const TAIL_H2 = [
 /** 그해 일정 — 같은 시즌이면 늘 같게, 시즌이 바뀌면 다르게 */
 function scheduleRows(g: GameState, months: string[]): { when: string; what: string }[] {
   const rng = new RNG(g.seed + g.year * 977);
-  const pool = g.seasonLevel === "MINOR" ? SCHEDULE_MINOR : SCHEDULE;
+  const pool = (g.monthLines?.[0]?.level ?? g.seasonLevel) === "MINOR" ? SCHEDULE_MINOR : SCHEDULE;
   return months.map((m) => ({ when: `${m}월`, what: rng.pick(pool[m] ?? ["경기"]) }));
 }
 
@@ -437,7 +440,7 @@ function scheduleRows(g: GameState, months: string[]): { when: string; what: str
 function loadingOf(g: GameState, kind: BroadcastKind): { title: string; subtitle: string; rows: { when: string; what: string }[]; tail: string } | null {
   if (kind === "H1") {
     return {
-      subtitle: `${g.year} · ${g.seasonLevel === "MINOR" ? "퓨처스리그" : "정규시즌"}`,
+      subtitle: `${g.year} · ${(g.monthLines?.[0]?.level ?? g.seasonLevel) === "MINOR" ? "퓨처스리그" : "정규시즌"}`,
       title: "전반기 일정을 짭니다",
       rows: scheduleRows(g, ["4", "5", "6", "7"]),
       tail: new RNG(g.seed + g.year * 31).pick(TAIL_H1),
@@ -445,7 +448,7 @@ function loadingOf(g: GameState, kind: BroadcastKind): { title: string; subtitle
   }
   if (kind === "H2") {
     return {
-      subtitle: `${g.year} · ${g.seasonLevel === "MINOR" ? "퓨처스리그" : "순위 싸움"}`,
+      subtitle: `${g.year} · ${(g.monthLines?.[0]?.level ?? g.seasonLevel) === "MINOR" ? "퓨처스리그" : "순위 싸움"}`,
       title: "후반기가 시작됩니다",
       rows: scheduleRows(g, ["8", "9", "10"]),
       tail: new RNG(g.seed + g.year * 53).pick(TAIL_H2),
@@ -562,6 +565,9 @@ export function Broadcast({ g, kind, onDone, onAction, busy = false }: {
         return { level: st.level, role: st.role };
       }
     }
+    // 아직 첫 달 전이면 첫 달의 자리 — 반기 뒤의 소속을 쓰면 콜업을 미리 말한다
+    const first = steps.find((x) => x.kind === "month");
+    if (first?.kind === "month" && first.level) return { level: first.level, role: first.role };
     return { level: g.seasonLevel, role: g.seasonRole ?? undefined };
   })();
   const levelText = kind === "INTL" ? "국가대표"
@@ -725,7 +731,7 @@ function MovePanel({ step }: { step: Extract<Step, { kind: "move" }> }) {
         {title}
       </div>
       <p className="mt-1.5 text-[12.5px] leading-relaxed opacity-85">
-        {t === "UP" ? `${step.move.role}(으)로 1군에 올라갑니다.`
+        {t === "UP" ? josa(`${step.move.role}(으)로 1군에 올라갑니다.`)
           : t === "DOWN" ? "2군에서 다시 준비합니다."
             : shift === "UP" ? "한 달 활약을 인정받았습니다."
               : side ? "같은 무게의 다른 자리를 맡습니다."

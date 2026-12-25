@@ -1,5 +1,5 @@
 import { RNG, clamp } from "./rng";
-import { emptyLine, mergeLines, simHitter, simPitcher } from "./sim";
+import { fitDecisions, emptyLine, mergeLines, simHitter, simPitcher } from "./sim";
 import { TEAMS, teamById } from "./teams";
 import type { Player, PostseasonResult, PostseasonRound, StatLine } from "./types";
 
@@ -66,7 +66,7 @@ export function simPostseason(
     // 야수는 시리즈 전 경기에 나서고, 투수는 보직에 맞는 만큼만 등판한다
     const line = p.kind === "HITTER"
       ? simHitter({ ...inp, role: "주전", minGames: games })
-      : simPitcher({ ...inp, role: p.position === "SP" ? "선발" : p.position === "CP" ? "마무리" : "불펜", minGames: 1 });
+      : fitDecisions(simPitcher({ ...inp, role: p.position === "SP" ? "선발" : p.position === "CP" ? "마무리" : "불펜", minGames: 1 }), myWins, oppWins);
     lines.push(line);
 
     rounds.push({ name, opponent: opp.name, win, score: `${myWins}승 ${oppWins}패`, line });

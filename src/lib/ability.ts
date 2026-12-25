@@ -277,7 +277,7 @@ export const ABILITIES: AbilityDef[] = [
     desc: "부상 확률이 15% 높다", how: "심각한 부상 2회",
     effect: { injuryMul: 1.15 },
     gain: (c) => c.kbo.filter((r) => (r.note ?? "").includes("심각")).length >= 2,
-    lose: (c) => c.kbo.slice(-4).length === 4 && c.kbo.slice(-4).every((r) => !r.note?.includes("부상")),
+    lose: (c) => c.kbo.slice(-4).length === 4 && c.kbo.slice(-4).every((r) => !r.note?.includes("결장")),
   },
   {
     id: "fading", name: "노쇠 가속", icon: "💧", blue: true,

@@ -1,6 +1,6 @@
 import { RNG, clamp } from "./rng";
 import { overall } from "./player";
-import { emptyLine, fmtIP, isHitterLine, mergeLines, oneGameShare, simHitter, simPitcher } from "./sim";
+import { fitScore, fitDecisions, emptyLine, fmtIP, isHitterLine, mergeLines, oneGameShare, simHitter, simPitcher } from "./sim";
 import type {
   GameState, HitterLine, IntlGame, IntlResult, MilitaryStatus, PitcherLine, Player, StatLine,
   Tournament, TournamentId,
@@ -281,7 +281,7 @@ export function simTournament(
       ? emptyLine(p.kind)
       : p.kind === "HITTER"
         ? simHitter({ ...base, role: "주전" })
-        : simPitcher({ ...base, role: p.position === "SP" ? "선발" : p.position === "CP" ? "마무리" : "불펜" });
+        : fitDecisions(simPitcher({ ...base, role: p.position === "SP" ? "선발" : p.position === "CP" ? "마무리" : "불펜" }), won ? 1 : 0, won ? 0 : 1);
 
     if (appeared) lines.push(line);
 
@@ -292,7 +292,7 @@ export function simTournament(
 
     games.push({
       round: stage.name, stage: stage.kind, opponent: pool[i % pool.length], won,
-      score: won ? `${hi}-${lo}` : `${lo}-${hi}`,
+      score: fitScore(won ? `${hi}-${lo}` : `${lo}-${hi}`, won, line),
       line, appeared,
     });
   }

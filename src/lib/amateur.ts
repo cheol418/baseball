@@ -1,7 +1,7 @@
 import { RNG, clamp } from "./rng";
 import { overall } from "./player";
 import { playingShare, type School } from "./school";
-import { isHitterLine, mergeLines, simHitter, simPitcher } from "./sim";
+import { fitDecisions, isHitterLine, mergeLines, simHitter, simPitcher } from "./sim";
 import type { AmateurTournament, HsRound, LevelTag, Player, StatLine, PitcherLine } from "./types";
 
 /** 고교 3대 전국대회 */
@@ -90,7 +90,16 @@ export function simAmateurTournament(
   };
   const line: StatLine = player.kind === "HITTER"
     ? simHitter({ ...base, role: "주전" })
-    : simPitcher({ ...base, role: player.position === "CP" ? "마무리" : "선발" });
+    : fitDecisions(
+      simPitcher({ ...base, role: player.position === "CP" ? "마무리" : "선발" }),
+      rounds.filter((r) => r.won).length, rounds.filter((r) => !r.won).length,
+    );
+
+  // 대회 타점이 팀이 낸 점수를 넘을 수는 없다
+  if (isHitterLine(line)) {
+    const runs = rounds.reduce((a, r) => a + Number(r.score.split("-")[0]), 0);
+    line.rbi = Math.min(line.rbi, runs); line.r = Math.min(line.r, runs);
+  }
 
   /**
    * 개인상은 결승까지 간 팀에서만, 그리고 **그 대회에서 실제로 잘했을 때만** 나온다.

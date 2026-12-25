@@ -18,7 +18,7 @@ import { ShareCardBox } from "@/components/share";
 import { fanFeed, seasonHeadline } from "@/lib/flavor";
 import { HOF_CUT, HOF_WAIT, legacyContext, secondLifeOptions } from "@/lib/legacy";
 import { allTimeRanks, nickname } from "@/lib/records";
-import { isAgeEligible, TOURNAMENTS } from "@/lib/national";
+import { SANGMU_MAX_TRIES, isAgeEligible, TOURNAMENTS } from "@/lib/national";
 import {
   abilityKeys, armSlotById, DEV_RATE_LABEL, developmentRate, gradeOf, styleOf,
   HELL_LIMIT, hellOdds,
@@ -33,6 +33,7 @@ import { abilityById } from "@/lib/ability";
 import { blockerOf, competesWith, mateLabel, mateRole, SLOT_LABEL } from "@/lib/squad";
 import { managerFit, managerStyle, managerView } from "@/lib/manager";
 import { powerOf, powerTrend, projectedRanks, rankOf, teamPhase } from "@/lib/league";
+import { josa } from "@/lib/josa";
 import { answerOf, INTERVIEWS, mediaContext } from "@/lib/media";
 import { saveGame, useGame } from "@/lib/storage";
 import { isFranchiseRole } from "@/lib/roles";
@@ -179,7 +180,9 @@ function PlayScreen() {
       : g.seasonRole ?? last?.role ?? g.contract?.role ?? null;
   // 프로 연차 — 1군·2군을 가리지 않고 프로에서 보낸 시즌 수 (진행 중인 시즌 포함)
   const proSeasons = g.seasons.filter((r) => r.level === "KBO" || r.level === "MINOR" || r.level === "ARMY").length;
-  const proYears = retired ? proSeasons : g.contract ? proSeasons + (g.seasonLevel ? 1 : 0) : 0;
+  // 총평에서는 올해 기록이 이미 seasons에 들어 있다 — 더하면 첫해가 "2년차"가 된다
+  const thisYearDone = g.seasons.some((r) => r.year === g.year && r.level !== "HS" && r.level !== "COLLEGE");
+  const proYears = retired ? proSeasons : g.contract ? proSeasons + (g.seasonLevel && !thisYearDone ? 1 : 0) : 0;
 
   return (
     <main className="pb-10">
@@ -426,7 +429,7 @@ function SeasonReview({ g }: { g: GameState }) {
             </ul>
           </div>
         )}
-        {last.half && <SplitBox rec={last} />}
+        {last.half && last.half.g > 0 && <SplitBox rec={last} />}
         {last.ps && <PostseasonBox rec={last} />}
         {last.allStarGame && (
           <div className="mt-3 rounded-xl bg-[var(--surface-2)] px-3 py-2.5">
@@ -775,7 +778,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
     case "FIRST_HALF":
       return (
         <Wrap eyebrow="First Half" title={`${g.year} 전반기`}
-          desc={`${team?.name ?? ""} · ${g.seasonLevel === "KBO" ? "1군" : "2군"} ${g.seasonRole}(으)로 시즌을 시작합니다.`}>
+          desc={josa(`${team?.name ?? ""} · ${g.seasonLevel === "KBO" ? "1군" : "2군"} ${g.seasonRole}(으)로 시즌을 시작합니다.`)}>
           {g.seasonGoal && <GoalCard g={g} />}
           <Primary onClick={() => run({ type: "PLAY_FIRST_HALF" })} busy={busy} label="전반기 진행 중…">전반기 시작 ⚾</Primary>
         </Wrap>
@@ -835,7 +838,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
             </div>
             );
           })()}
-          {g.halfLine && <Strip label="전반기 성적" line={g.halfLine} where={whereLabel(g)} />}
+          {g.halfLine && g.halfLine.g > 0 && <Strip label="전반기 성적" line={g.halfLine} where={whereLabel(g, true)} />}
           {g.pendingTrade ? (
             <div className="card mb-3 px-4 py-3.5">
               <div className="flex items-center gap-2">
@@ -892,11 +895,11 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
       if (!t) return null;
       return (
         <Wrap eyebrow="National Team" title={`${t.icon} ${t.name} 대표팀 발탁`}
-          desc={`개막을 앞두고 국가대표 예비 명단에 이름을 올렸습니다. 대회는 ${g.year}년 ${t.month}, 시즌 중에 치러집니다.`}>
+          desc={`개막을 앞두고 국가대표 예비 명단에 이름을 올렸습니다. 대회는 ${g.year}년 ${t.month}, ${t.slot === "PRE" ? "개막 전에" : t.slot === "POST" ? "시즌이 끝난 뒤" : "시즌 중에"} 치러집니다.`}>
           <div className="card mb-3 px-4 py-3">
             <div className="flex items-center justify-between text-[12.5px]">
               <span className="text-[var(--ink-3)]">병역 혜택</span>
-              <span className="font-bold">{t.exemption ?? "없음"}</span>
+              <span className="font-bold">{!t.exemption ? "없음" : g.military === "PENDING" ? t.exemption : "해당 없음 (병역 해결)"}</span>
             </div>
             {t.id === "ASIAN_GAMES" && (
               <div className="mt-2 flex items-center justify-between text-[12.5px]">
@@ -1059,7 +1062,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
       const diff = n.offer - n.previous;
       return (
         <Wrap eyebrow="Contract" title="연봉 협상"
-          desc={`${team?.name ?? "구단"}이 내년 연봉을 제시했습니다.`}>
+          desc={josa(`${team?.name ?? "구단"}이(가) 내년 연봉을 제시했습니다.`)}>
           <div className="card mb-3 px-4 py-4 text-center">
             <div className="eyebrow">구단 제시액</div>
             <div className="tabular text-[26px] font-black">{formatMoney(n.offer)}</div>
@@ -1156,7 +1159,10 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
           )}
           {g.sangmuApplied && g.military === "PENDING" && (
             <div className="card mb-2 px-4 py-3 text-[11.5px] text-[var(--ink-3)]">
-              🎽 올해 상무 지원에서 떨어졌습니다. 내년에 다시 지원할 수 있습니다.
+              🎽 올해 상무 지원에서 떨어졌습니다.{" "}
+              {(g.sangmuTries ?? 0) < SANGMU_MAX_TRIES
+                ? "내년에 다시 지원할 수 있습니다."
+                : "지원 기회를 모두 썼습니다 — 다음은 현역 입대입니다."}
             </div>
           )}
           <Primary onClick={() => run({ type: "SKIP_STOVE" })} busy={busy}>
@@ -1547,16 +1553,16 @@ function EventModal({ ev, busy, run }: {
           <div className="mt-2 text-[9.5px] font-black uppercase tracking-[0.2em] text-[var(--ink-3)]">
             Turning Point
           </div>
-          <div className="text-[19px] font-black">{ev.title}</div>
+          <div className="text-[19px] font-black">{josa(ev.title)}</div>
         </div>
         <div className="px-5 py-4">
-          <p className="text-[12.5px] leading-relaxed text-[var(--ink-2)]">{ev.body}</p>
+          <p className="text-[12.5px] leading-relaxed text-[var(--ink-2)]">{josa(ev.body)}</p>
           <div className="mt-3 flex flex-col gap-2">
             {ev.options.map((o) => (
               <button key={o.id} onClick={() => run({ type: "CHOOSE_EVENT", optionId: o.id })} disabled={busy}
                 className="card px-4 py-3 text-left transition hover:!border-[var(--brand)] disabled:opacity-50">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[13.5px] font-extrabold">{o.label}</span>
+                  <span className="text-[13.5px] font-extrabold">{josa(o.label)}</span>
                   {o.risky && <Pill tone="danger">위험</Pill>}
                 </div>
                 <div className="mt-0.5 text-[11.5px] leading-relaxed text-[var(--ink-3)]">{o.desc}</div>
@@ -1739,8 +1745,12 @@ function HofVoteBox({ g, vote, busy, run }: {
  * 지금 소속을 그대로 쓰면, 6월까지 1군에서 뛰고 7월에 내려간 선수의
  * 전반기 기록이 통째로 "2군"으로 적힌다.
  */
-function whereLabel(g: GameState): { text: string; pro: boolean } | null {
+function whereLabel(g: GameState, half = false): { text: string; pro: boolean } | null {
   const by = g.seasonByLevel;
+  // 전반기 마지막에 콜업되면 `seasonRole`은 이미 새 자리다 — "2군 · 백업"이 된다
+  if (half && by && !(by.KBO && by.MINOR) && (by.KBO ? "KBO" : "MINOR") !== g.seasonLevel) {
+    return { text: by.KBO ? "1군" : "2군", pro: !!by.KBO };
+  }
   if (by?.KBO && by?.MINOR) return { text: "1군 · 2군", pro: true };
   if (by?.KBO) return { text: `1군 · ${g.seasonRole ?? ""}`, pro: true };
   if (by?.MINOR) return { text: `2군 · ${g.seasonRole ?? ""}`, pro: false };

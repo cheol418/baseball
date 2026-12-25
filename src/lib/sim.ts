@@ -512,6 +512,31 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
 /** 전반기 + 후반기(+ 포스트시즌) 합산. 비율 스탯은 누적값으로 다시 계산한다. */
+/**
+ * 경기 점수를 **내 기록보다 작지 않게** 맞춘다 (`내 팀-상대`).
+ * 0-2로 진 경기에 내 타점이 1이면 둘 중 하나는 거짓말이다. (실제로 겪음)
+ */
+export function fitScore(score: string, won: boolean, line: StatLine): string {
+  let [my, opp] = score.split("-").map(Number);
+  if (isHitterLine(line)) my = Math.max(my, line.rbi, line.r);
+  else opp = Math.max(opp, line.er);
+  if (won) my = Math.max(my, opp + 1);
+  else opp = Math.max(opp, my + 1);
+  return `${my}-${opp}`;
+}
+
+/**
+ * 승·패·세이브를 **팀이 실제로 이기고 진 경기 수** 안에 맞춘다.
+ *
+ * 기록은 비율로 뽑고 승패는 따로 정하므로, 3-7로 진 경기에 세이브가 붙고
+ * 두 경기 치른 대회에 세이브가 셋이 됐다. (실제로 겪음)
+ */
+export function fitDecisions(line: StatLine, wins: number, losses: number): StatLine {
+  if (isHitterLine(line)) return line;
+  const w = Math.min(line.w, wins);
+  return { ...line, w, l: Math.min(line.l, losses), sv: Math.min(line.sv, wins - w) };
+}
+
 export function mergeLines(lines: (StatLine | null | undefined)[]): StatLine {
   const rows = lines.filter(Boolean) as StatLine[];
   if (!rows.length) return emptyHitter();
@@ -688,7 +713,7 @@ export function simAllStarGame(
 
   return {
     side, opponent, won,
-    score: won ? `${Math.max(my, theirs)}-${Math.min(my, theirs)}` : `${Math.min(my, theirs)}-${Math.max(my, theirs)}`,
-    line, mvp,
+    score: fitScore(won ? `${Math.max(my, theirs)}-${Math.min(my, theirs)}` : `${Math.min(my, theirs)}-${Math.max(my, theirs)}`, won, line),
+    line: fitDecisions(line, won ? 1 : 0, won ? 0 : 1), mvp,
   };
 }
