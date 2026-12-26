@@ -46,7 +46,7 @@ export default function DerbyPage() {
     });
   const guests: Pick[] = GUESTS.map((b) => {
     const body: Body = b.power > b.contact ? "heavy" : "slim";
-    return { b, body, color: SCHOOL_COLOR, face: `${body}-prime-stance` as ArtName, joy: `${body}-prime-joy` as ArtName, down: `${body}-prime-down` as ArtName, note: "누구나" };
+    return { b, body, color: SCHOOL_COLOR, face: body === "heavy" ? "heavy-prime-stance" : "face-slim-prime", joy: `${body}-prime-joy` as ArtName, down: `${body}-prime-down` as ArtName, note: "누구나" };
   });
 
   // 타석 그림을 미리 받아 둔다 — 첫 공이 날아오는데 타자가 아직 안 서 있으면 안 된다
