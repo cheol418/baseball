@@ -1,5 +1,5 @@
 import { RNG, clamp, n50 } from "./rng";
-import { roleTier } from "./roles";
+import { isRotationRole, roleTier } from "./roles";
 import { GIVEN_YOUNG, makeName } from "./names";
 import type {
   Abilities, AbilityKey, ArmSlot, Hand, Kind, LevelTag, Player, Position, TrainingOption,
@@ -138,7 +138,7 @@ export function platoonEdge(p: Player, role: string): number {
   const { gap } = platoonProfile(p);
   const throwsR = p.throws !== "L";
   const sameHandShare = throwsR ? 1 - LEAGUE_LEFT_BATTER_SHARE : LEAGUE_LEFT_BATTER_SHARE;
-  const shelter = role.includes("선발") ? 0 : 0.18; // 불펜·마무리는 상대를 고를 수 있다
+  const shelter = isRotationRole(role) ? 0 : 0.18; // 불펜·마무리는 상대를 고를 수 있다
   const share = clamp(sameHandShare + shelter, 0, 0.85);
   return (share - 0.5) * gap * 2;
 }
