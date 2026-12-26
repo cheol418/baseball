@@ -19,7 +19,19 @@ const EMPTY: GameState[] = [];
 
 const listeners = new Set<() => void>();
 let cachedRaw = "";
+let cachedStored: GameState[] = EMPTY;
 let cachedList: GameState[] = EMPTY;
+
+/**
+ * **아직 저장소에 못 쓴 선수들.**
+ *
+ * 저장소가 가득 차면 `setItem`이 예외를 던진다. 받아주는 곳이 없어서
+ * "시즌 진행 중…"에서 영영 멈췄다 (실제로 겪음). 못 쓴 것은 여기 들고 있으면서
+ * 게임을 잇고, 자리가 나는 대로 쓴다. 저장소에는 마지막으로 저장된 모습이 남아 있다.
+ */
+const unsaved = new Map<string, GameState>();
+let unsavedRev = 0;
+let cachedRev = 0;
 
 function emit() {
   listeners.forEach((l) => l());
@@ -34,41 +46,98 @@ export function subscribe(cb: () => void) {
   };
 }
 
-/** localStorage 내용을 캐시된 배열로 반환 (참조 안정성 보장) */
-export function getSnapshot(): GameState[] {
-  if (typeof window === "undefined") return EMPTY;
+const newestFirst = (a: GameState, b: GameState) => b.createdAt - a.createdAt;
+
+/** 저장소에 실제로 들어 있는 것 */
+function readStored(): GameState[] {
   const raw = localStorage.getItem(KEY) ?? "{}";
   if (raw !== cachedRaw) {
     cachedRaw = raw;
     try {
       const all = JSON.parse(raw) as Record<string, unknown>;
       // 예전 버전 세이브도 여기서 현재 구조로 맞춘다
-      cachedList = Object.values(all)
+      cachedStored = Object.values(all)
         .map(migrateSave)
         .filter((g): g is GameState => g !== null)
-        .sort((a, b) => b.createdAt - a.createdAt);
+        .sort(newestFirst);
     } catch {
-      cachedList = EMPTY;
+      cachedStored = EMPTY;
     }
+    cachedRev = -1;
+  }
+  return cachedStored;
+}
+
+/** 저장된 것에 아직 못 쓴 것을 얹은 목록 (참조 안정성 보장) */
+export function getSnapshot(): GameState[] {
+  if (typeof window === "undefined") return EMPTY;
+  const stored = readStored();
+  if (cachedRev !== unsavedRev) {
+    cachedRev = unsavedRev;
+    cachedList = unsaved.size
+      ? [...unsaved.values(), ...stored.filter((g) => !unsaved.has(g.id))].sort(newestFirst)
+      : stored;
   }
   return cachedList;
 }
 
 const getServerSnapshot = () => EMPTY;
 
-function writeAll(list: GameState[]) {
+/** 쓰기에 성공했는지 돌려준다 — 실패해도 저장소의 예전 내용은 그대로다 */
+function tryWrite(list: GameState[]): boolean {
   const all: Record<string, GameState> = {};
   for (const g of list) all[g.id] = g;
-  localStorage.setItem(KEY, JSON.stringify(all));
-  emit();
+  try {
+    localStorage.setItem(KEY, JSON.stringify(all));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 못 쓴 것을 다시 써 본다. 다 같이 안 들어가면 들어가는 것부터 하나씩 */
+function flush() {
+  const put = (games: GameState[]) => {
+    const ids = new Set(games.map((g) => g.id));
+    if (!tryWrite([...games, ...readStored().filter((g) => !ids.has(g.id))])) return false;
+    for (const id of ids) unsaved.delete(id);
+    return true;
+  };
+  const waiting = [...unsaved.values()];
+  if (waiting.length && !put(waiting) && waiting.length > 1) for (const g of waiting) put([g]);
+  unsavedRev++;
+  // 처음 막혔을 때 한 번만 안내를 연다 — 누를 때마다 다시 열면 게임을 할 수가 없다
+  const stuck = unsaved.size > 0;
+  if (stuck !== trouble.stuck) trouble = { stuck, ask: stuck };
 }
 
 export function saveGame(s: GameState) {
-  const list = getSnapshot().filter((g) => g.id !== s.id);
   // 저장할 때마다 시각을 찍는다 — 기기 간 최신 판정의 기준
-  writeAll([{ ...s, savedAt: Date.now() }, ...list]);
+  // 저장소를 거친 것과 같은 모양으로 들고 있는다 (참조를 나누지 않는다)
+  unsaved.set(s.id, JSON.parse(JSON.stringify({ ...s, savedAt: Date.now() })));
+  flush();
+  emit();
   recordCodex(s);
 }
+
+/** 저장이 막혔는가 · 안내를 띄울 차례인가 */
+export interface SaveTrouble { stuck: boolean; ask: boolean }
+const NO_TROUBLE: SaveTrouble = { stuck: false, ask: false };
+let trouble: SaveTrouble = NO_TROUBLE;
+
+export function useSaveTrouble(): SaveTrouble {
+  return useSyncExternalStore(subscribe, () => trouble, () => NO_TROUBLE);
+}
+
+/** 안내를 열고 닫는다 — 닫아도 막힌 상태는 그대로다 */
+export function askCleanup(ask: boolean) {
+  if (trouble.ask === ask || (ask && !trouble.stuck)) return;
+  trouble = { ...trouble, ask };
+  emit();
+}
+
+/** 아직 저장소에 못 쓴 선수인가 */
+export const isUnsaved = (id: string) => unsaved.has(id);
 
 /* ------------------------------------------------------------------ */
 /* 도감 — 세이브를 지워도 남는다                                         */
@@ -78,6 +147,8 @@ export interface Codex { ids: string[]; careers: CareerStamp[] }
 const EMPTY_CODEX: Codex = { ids: [], careers: [] };
 let codexRaw = "";
 let codexCache: Codex = EMPTY_CODEX;
+/** 저장소가 가득 차 도감에 못 올린 선수 — 자리가 나면 다시 올린다 */
+const codexMissed = new Map<string, GameState>();
 
 export function readCodex(): Codex {
   if (typeof window === "undefined") return EMPTY_CODEX;
@@ -125,7 +196,8 @@ function recordCodex(s: GameState) {
   if (!changed) return;
   try {
     localStorage.setItem(CODEX_KEY, JSON.stringify({ ids: [...ids], careers }));
-  } catch { /* 저장소가 가득 차도 게임은 계속된다 */ }
+    codexMissed.delete(s.id);
+  } catch { codexMissed.set(s.id, s); /* 저장소가 가득 차도 게임은 계속된다 */ }
   emit();
 }
 
@@ -134,7 +206,23 @@ export function useCodex(): Codex {
 }
 
 export function deleteGame(id: string) {
-  writeAll(getSnapshot().filter((g) => g.id !== id));
+  deleteGames([id]);
+}
+
+/**
+ * 여럿을 한 번에 지우고, 비운 자리에 못 쓴 것을 쓴다. 다 저장됐으면 true.
+ *
+ * 순서가 중요하다 — **지운 목록부터** 써야 자리가 나고, 도감이 그다음이다.
+ * 못 쓴 세이브를 먼저 밀어 넣으면 도감에 못 올린 것이 영영 사라질 수 있다.
+ */
+export function deleteGames(ids: string[]): boolean {
+  const gone = new Set(ids);
+  for (const id of ids) unsaved.delete(id);
+  tryWrite(readStored().filter((g) => !gone.has(g.id)));
+  for (const g of [...codexMissed.values()]) recordCodex(g);
+  flush();
+  emit();
+  return unsaved.size === 0;
 }
 
 /** 지금 가진 것 전부를 백업 파일 모양으로 */
@@ -145,10 +233,14 @@ export function exportGames() {
 /**
  * 들여온 세이브를 합쳐 저장한다.
  * 합치는 규칙 자체는 `backup.ts`에 있다 — 클라우드도 같은 규칙을 쓴다.
+ * 자리가 모자라면 **아무것도 바꾸지 않고** null을 준다.
  */
-export function importGames(incoming: GameState[], mode: MergeMode = "newer"): MergePlan {
+export function importGames(incoming: GameState[], mode: MergeMode = "newer"): MergePlan | null {
   const plan = mergeSaves(getSnapshot(), incoming, mode);
-  writeAll(plan.result);
+  if (!tryWrite(plan.result)) return null;
+  unsaved.clear();
+  flush();
+  emit();
   return plan;
 }
 

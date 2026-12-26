@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
+import { SaveChip } from "@/components/savefull";
 import { SoundButton } from "@/components/sound";
 import { ABILITY_LABEL, ABILITY_MAX } from "@/lib/player";
 
@@ -35,6 +36,7 @@ export function AppBar({ title, back, right }: { title: string; back?: string; r
           <span className="rounded-sm bg-[var(--danger)] px-2 py-1 text-[10px] font-black tracking-widest">2 OUT</span>
         )}
         <h1 className="flex-1 truncate text-[15px] font-extrabold">{title}</h1>
+        <SaveChip />
         {right}
         <SoundButton className="-my-2 -mr-2" />
       </Container>

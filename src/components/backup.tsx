@@ -5,6 +5,17 @@ import { backupFilename, buildBackup, IMPORT_MESSAGE, parseBackup, type MergeMod
 import { exportGames, importGames, useGames } from "@/lib/storage";
 import type { GameState } from "@/lib/types";
 
+/** 가진 선수 전부를 파일로 내려받는다 — 저장이 막혔을 때의 안내도 이것을 쓴다 */
+export function downloadBackup() {
+  const blob = new Blob([JSON.stringify(exportGames(), null, 1)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = backupFilename();
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 /**
  * 기록 옮기기.
  *
@@ -23,13 +34,7 @@ export function BackupPanel() {
   const [mode, setMode] = useState<MergeMode>("newer");
 
   const download = () => {
-    const blob = new Blob([JSON.stringify(exportGames(), null, 1)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = backupFilename();
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadBackup();
     setDone(`${games.length}명을 파일로 내보냈습니다.`);
     setError(null);
   };
@@ -61,6 +66,7 @@ export function BackupPanel() {
     if (!pending) return;
     const p = importGames(pending, mode);
     setPending(null);
+    if (!p) { setError("저장 공간이 모자라 가져오지 못했습니다. 안 하는 선수를 지운 뒤 다시 시도하세요."); return; }
     setDone(`가져왔습니다 — 새로 ${p.added.length}명 · 교체 ${p.updated.length}명 · 유지 ${p.kept.length}명.`);
   };
 

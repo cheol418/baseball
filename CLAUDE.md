@@ -101,6 +101,11 @@ npx tsx scripts/debut.ts       # 1군 데뷔·주전 정착 나이
 localStorage 한도(5MB 안팎)로는 30개 남짓이 상한이고, 클라우드로 올릴 때도
 이 크기가 기준이 된다.
 
+**저장은 실패할 수 있다.** 가득 차면 `setItem`이 던지는데 받아주는 곳이 없어
+"시즌 진행 중…"에서 영영 멈췄다 (실제로 겪음). 세이브를 쓰는 길은 `storage.ts`의
+`tryWrite` 하나뿐이다. 못 쓴 선수는 메모리(`unsaved`)에 들고 게임을 잇고, 안내와 정리는
+`components/savefull.tsx`가 맡는다(중계 중에는 미룬다). `scripts/savefull.ts` 어긋남 0건.
+
 ### 5. UI 스케일 · 한 열 레이아웃
 
 화면 폭은 `globals.css`의 `.app-shell`(460px) 하나로 잡는다.
@@ -592,7 +597,7 @@ Vercel 기본 주소(`baseball-<해시>-levilee-s-projects`)도 쓰지 않는다
 `rookiestat`(신인 성적·훈련 상승폭), `sangmu`(상무 지원), `notices`(통보 발생),
 `hellcheck`(지옥 훈련 도박 균형), `transferodds`(표기 확률 ↔ 실제 성사율),
 `service`(복무 기간·복귀 시점), `school`(학교 전력 효과),
-`titles`(성적 대비 수상), `titlebar`(부문별 기준선·수상률), `nego`(협상 도박 균형), `negotext`(협상 통보 문구), `integrity`(기록 불변식), `valuecheck`(값의 범위), `goaltext`(목표 표기↔판정), `campreport`(훈련 몫 ↔ 나이 몫), `logic`(칸 사이의 모순), `ceiling`(천장·훈련 몫), `headroom`(성장 여지), `traincover`(훈련 방향의 덮개), `injurybal`(부상 빈도·무게), `earlygame`(초반 여덟 시즌), `rolebar`(OVR ↔ 보직), `fair`(자리만 바꿨을 때의 격차), `stylewar`(같은 OVR에서 유형의 값), `styledrift`(유형 격차가 어디서 오는가), `stylestart`(고른 유형 ↔ 생성 능력치), `styletrain`(훈련 방향 ↔ 유형 변화), `roleswitch`(보직·포지션 전환), `traingrade`(훈련 성과 분포), `agency`(선택의 무게), `decisions`(결정 밀도), `repeat`(장면 반복), `oddscheck`(표기 확률 검수), `rivals`(동기 분포·타이틀 중복), `fame`(인지도 눈금), `leagueavg`(리그 평균 기준), `injurymonth`(부상의 달력 배치), `wish`(희망 구단의 무게), `park`(구장 효과 크기), `scenefit`(장면↔자리 일치), `service2`(복무 방침의 값), `ability`(특수능력 보유·상실), `abilitysim`(구현 전 드라이런), `media`(인터뷰의 무게), `backup`(내보내기 왕복·합치기 규칙), `squad`(동료 교체·자리 경쟁), `squadsim`(구현 전 드라이런), `manager`(재임·성향 중립성), `league`(판도 변화·평균 고정), `powerfit`(전력 ↔ 보직), `worldcheck`(동료·감독·리그의 상태 모순), `wl`(투수 승패), `randomcreate`(랜덤 조합 정합성), `agelimit`(AG 연령 제한), `wl`(투수 승패), `ipfmt`(이닝 표기), `titlebar`(부문별 기준선), `asscore`(올스타 스코어↔승패), `asorder`(올스타 정보 유출), `textcheck`(문구 빈칸),
+`titles`(성적 대비 수상), `titlebar`(부문별 기준선·수상률), `nego`(협상 도박 균형), `negotext`(협상 통보 문구), `integrity`(기록 불변식), `valuecheck`(값의 범위), `goaltext`(목표 표기↔판정), `campreport`(훈련 몫 ↔ 나이 몫), `logic`(칸 사이의 모순), `ceiling`(천장·훈련 몫), `headroom`(성장 여지), `traincover`(훈련 방향의 덮개), `injurybal`(부상 빈도·무게), `earlygame`(초반 여덟 시즌), `rolebar`(OVR ↔ 보직), `fair`(자리만 바꿨을 때의 격차), `stylewar`(같은 OVR에서 유형의 값), `styledrift`(유형 격차가 어디서 오는가), `stylestart`(고른 유형 ↔ 생성 능력치), `styletrain`(훈련 방향 ↔ 유형 변화), `roleswitch`(보직·포지션 전환), `traingrade`(훈련 성과 분포), `agency`(선택의 무게), `decisions`(결정 밀도), `repeat`(장면 반복), `oddscheck`(표기 확률 검수), `rivals`(동기 분포·타이틀 중복), `fame`(인지도 눈금), `leagueavg`(리그 평균 기준), `injurymonth`(부상의 달력 배치), `wish`(희망 구단의 무게), `park`(구장 효과 크기), `scenefit`(장면↔자리 일치), `service2`(복무 방침의 값), `ability`(특수능력 보유·상실), `abilitysim`(구현 전 드라이런), `media`(인터뷰의 무게), `backup`(내보내기 왕복·합치기 규칙), `savefull`(저장소가 가득 찼을 때), `squad`(동료 교체·자리 경쟁), `squadsim`(구현 전 드라이런), `manager`(재임·성향 중립성), `league`(판도 변화·평균 고정), `powerfit`(전력 ↔ 보직), `worldcheck`(동료·감독·리그의 상태 모순), `wl`(투수 승패), `randomcreate`(랜덤 조합 정합성), `agelimit`(AG 연령 제한), `wl`(투수 승패), `ipfmt`(이닝 표기), `titlebar`(부문별 기준선), `asscore`(올스타 스코어↔승패), `asorder`(올스타 정보 유출), `textcheck`(문구 빈칸),
 `service_fa`(서비스타임 ↔ FA 도달), `titlemark`(타이틀↔기록 대응),
 `monthform`(월별 단계 분포·이달의 선수), `mvppay`(성적 대비 제시액),
 `artcheck`(그림 파일·장면이 다 보이는가), `soundcheck`(음원·이음매), `determinism`(같은 시드 ↔ 같은 커리어), `namecheck`(실존 야구인 이름), `codex`(도감이 실제로 채워지는가), `cardcheck`(은퇴 성적표의 빈칸·숫자·팀), `roleshift`(보직 이동 통보의 방향), `abilitygate`(특수능력 조건 ↔ 통보 문구), `clutch`(승부처 선택지 균형), `clutchwin`(승부처 문구 ↔ 경기 결과), `clutchgame`(승부처 ↔ 출장 기록), `clutchseat`(장면 ↔ 그 달의 자리), `clutchsay`(승부처 버튼의 가짓수), `buzz`(기사·댓글 ↔ 그달 기록), `teamname`(옛 구단명이 남았는지 · 옛 세이브 변환), `acecheck`(에이스 = 선발 계산), `voice`(투수·타자·보직에 맞는 말), `feedcheck`(시즌 총평·인터뷰 ↔ 그해 뛴 자리), `clutchbase`(승부처 장면·버튼·결과 ↔ 주자·실제 경기), `fagate`(FA를 막는 조건), `plotholes`(앞뒤로 놓은 줄거리의 구멍), `legs`(유형별 도루·타점), `draftpit`(투수 지명 순위), `absence`(빈 달의 안내 ↔ 그 달 기록), `psgame`(전광판 ↔ 시리즈 기록·승부처 문구), `cheer`(그해 이룬 것 ↔ 축하 화면 · 제안한 구종 = 익힌 구종),

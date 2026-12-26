@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Black_Han_Sans, Oswald } from "next/font/google";
+import { SaveGuard } from "@/components/savefull";
 import { SoundRoot } from "@/components/sound";
 import "./globals.css";
 
@@ -38,6 +39,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <SoundRoot />
         <div className="app-shell">{children}</div>
+        <SaveGuard />
       </body>
     </html>
   );

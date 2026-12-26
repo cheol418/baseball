@@ -43,6 +43,7 @@ import type { SfxName } from "@/lib/soundlist";
 import { teamById } from "@/lib/teams";
 import { Emblem } from "@/components/emblem";
 import { BottomBar, NavIcon } from "@/components/homenav";
+import { useHoldSaveAsk } from "@/components/savefull";
 import { SubTabs } from "@/components/ui";
 import { ClutchCard, ClutchReveal } from "@/components/clutch";
 import { Avatar, Banner, HeroArt, PlayerBanner, ShotBanner } from "@/components/art";
@@ -150,6 +151,8 @@ function PlayScreen() {
 
   // 중계의 곡은 중계가, 승부처의 곡은 승부처가 덮는다
   useBgm(!g ? null : g.phase === "RETIRED" || g.phase === "RETIRE_CHOICE" || g.phase === "SECOND_LIFE" ? "farewell" : "lounge");
+
+  useHoldSaveAsk(anim !== null);
 
   // 통보는 중계가 끝난 뒤에 띄운다 (중계 중에 덮으면 경기를 가린다)
   const notice = !anim ? g?.notices?.[0] ?? null : null;
