@@ -261,14 +261,16 @@ export function styleOf(p: Player): StyleDef {
  * 뒤집히면 안 된다. 서른이 넘으면 선언보다 몸이 먼저 말한다 — 노쇠로 발이
  * 죽은 대도를 계속 대도라고 부르는 것도 거짓말이다.
  *
- * 문턱을 일정하게 두면 둘 중 하나를 잃는다: 낮으면 생성 직후부터 뒤집히고
- * (예전 실측 30%), 높으면 유형 변화 자체가 사라진다(0.9회 → 기준선 3.0).
+ * 예전에는 스물넷부터 0.18로 뚝 떨어져, 맞는 훈련만 해도 서른까지 18%가 다른
+ * 유형이 됐다. 이름이 바뀌려면 **눈에 띄게 다른 선수**가 돼 있어야 한다.
  */
-const restyleMargin = (age: number) =>
-  age <= 20 ? 0.62
-    : age <= 23 ? 0.30
-      : age <= 27 ? 0.18
-        : 0.12;
+const restyleMargin = (age: number) => (age <= 30 ? 0.9 : 0.6);
+
+/** 이 훈련이 지금 내 유형을 지키는 길인가 — 훈련 카드의 "내 유형" 표시와 판정이 함께 쓴다 */
+export function keepsStyle(p: Player, trainingId: string): boolean {
+  const path = TRAINING_PATHS.find((t) => t.id === trainingId);
+  return !!path && path.leadsTo.includes(styleOf(p).name);
+}
 
 /**
  * 이 겨울의 훈련과 **반대로 가는 유형**인가.
@@ -297,6 +299,8 @@ export interface CampFocus {
 
 export function restyle(p: Player, camp?: CampFocus): StyleDef {
   const now = styleOf(p);
+  // 내 유형대로 훈련한 겨울에는 바뀌지 않는다 — 서른 넘어 몸이 꺾인 해만 예외다
+  if (camp?.leadsTo.includes(now.name) && !(p.age >= 30 && camp.dropped)) return now;
   const score = styleScores(p);
   const at = (st: StyleDef) => score.get(st.id) ?? -Infinity;
   let best = now;

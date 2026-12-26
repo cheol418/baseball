@@ -20,7 +20,7 @@ import { HOF_CUT, HOF_WAIT, legacyContext, secondLifeOptions } from "@/lib/legac
 import { allTimeRanks, nickname } from "@/lib/records";
 import { SANGMU_MAX_TRIES, isAgeEligible, TOURNAMENTS } from "@/lib/national";
 import {
-  abilityKeys, armSlotById, DEV_RATE_LABEL, developmentRate, gradeOf, styleOf,
+  abilityKeys, armSlotById, DEV_RATE_LABEL, developmentRate, gradeOf, keepsStyle, styleOf,
   HELL_LIMIT, hellOdds,
   HAND_LABEL, overall, platoonProfile, POSITION_LABEL, scoutedOverall,
   scoutedPotential, traitById,
@@ -752,6 +752,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
           <p className="mb-2 text-[11px] leading-relaxed text-[var(--ink-3)]">
             어떤 선수가 되고 싶은지 고릅니다. 어떤 능력이 오를지는 코칭스태프가 정합니다.
             {" "}같은 방향을 골라도 <b>겨울이 잘 풀린 해와 헛돈 해</b>가 갈립니다 — 멘탈과 몸 상태가 저울을 기울입니다.
+            {" "}<b>내 유형</b>이 붙은 훈련을 하면 지금의 {styleOf(p).name} 색깔을 지킵니다.
             {hell && <b className="text-[var(--danger)]"> 지옥 훈련이 켜져 있습니다.</b>}
           </p>
           <div className="flex flex-col gap-2">
@@ -760,6 +761,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
                 className="card px-4 py-3 text-left transition hover:!border-[var(--brand)] disabled:opacity-50">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-[14px] font-extrabold">{o.icon} {o.name}</span>
+                  {keepsStyle(p, o.id) && <Pill tone="gold">내 유형 · {styleOf(p).name}</Pill>}
                   {o.room !== undefined && (
                     <Pill tone={o.room >= 8 ? "brand" : o.room >= 3 ? "neutral" : "danger"}>
                       성장 여지 {o.room}

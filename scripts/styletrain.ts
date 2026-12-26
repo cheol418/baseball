@@ -24,6 +24,7 @@ const CLASH: Record<string, string[]> = {
 };
 const tally = new Map<string, { n: number; changed: number; clash: number; aged: number }>();
 const pairs = new Map<string, number>();
+let own = 0, ownBroke = 0;
 let camps = 0, real = 0, careers = 0;
 
 for (let i = 0; i < 6; i++) for (const st of STYLES) {
@@ -44,6 +45,9 @@ for (let i = 0; i < 6; i++) for (const st of STYLES) {
         t.n++;
         const note = (a.notices ?? []).find((x) => x.title === "유형 변화");
         const to = note?.change?.[0]?.to;
+        // 카드에 지금 내 유형이 적힌 훈련 — 서른 전에는 이름이 바뀌면 안 된다
+        const mine = STYLES.find((x) => x.id === g.player.styleId)!.name;
+        if (g.player.age < 30 && o.desc.includes(mine)) { own++; if (to) ownBroke++; }
         if (to) {
           t.changed++;
           if (CLASH[o.id].includes(to)) {
@@ -68,4 +72,6 @@ for (const [k, t] of tally) {
 for (const [k, n] of [...pairs].sort((a, b) => b[1] - a[1]).slice(0, 8)) console.log(`    ${k} ${n}`);
 console.log(`  커리어당 유형 변화 ${(real / careers).toFixed(2)}회`);
 console.log(bad ? `✗ 훈련과 반대로 간 유형 변화 ${bad}건` : "✓ 훈련과 반대로 간 유형 변화 0건");
+console.log(`${ownBroke ? "✗" : "✓"} 서른 전 내 유형 훈련 ${own}회 중 유형이 바뀐 것 ${ownBroke}건`);
+bad += ownBroke;
 if (bad) process.exitCode = 1;
