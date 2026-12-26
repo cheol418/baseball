@@ -1,4 +1,5 @@
 import { deriveStyle, makeTrainingOptions, overall } from "./player";
+import { nextPitch, startPitches } from "./pitches";
 import { RNG } from "./rng";
 import { emptyLine } from "./sim";
 import { TEAM_ID_ALIAS, renameTeams } from "./teams";
@@ -96,6 +97,11 @@ export function migrateSave(raw: unknown): GameState | null {
 
   // 투구폼 (예전 세이브의 투수는 스리쿼터로 본다)
   if (g.player.kind === "PITCHER" && !g.player.armSlot) g.player.armSlot = "THREE_QUARTER";
+  // 구종 — 이미 새 공을 익힌 세이브에는 그 공까지 쥐여 준다
+  if (g.player.kind === "PITCHER" && !Array.isArray(g.player.pitches)) {
+    g.player.pitches = startPitches(g.player);
+    if (Array.isArray(g.logs) && g.logs.some((l) => l.title === "새 구종이 손에 붙었다")) g.player.pitches.push(nextPitch(g.player));
+  }
   /*
    * 유형은 예전에 저장하지 않고 화면에서 매번 역산했다. 구버전 세이브는
    * **그때 보이던 유형**을 그대로 굳혀 준다 — 업데이트하자마자 이름이

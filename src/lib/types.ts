@@ -260,6 +260,8 @@ export interface Player {
   throws: Hand;
   /** 투수만 사용 */
   armSlot?: ArmSlot;
+  /** 던지는 구종 — 투수만. 이름일 뿐 성적에는 걸리지 않는다 (`pitches.ts`) */
+  pitches?: string[];
   age: number;
   abilities: Abilities;
   /** 능력치별 성장 한계 */
@@ -341,6 +343,15 @@ export interface SecondLife {
   story: string;
 }
 
+/** 축하 한 줄 — 통산 이정표 · 대기록 · 특수능력 · 새 구종 */
+export interface Cheer {
+  icon: string;
+  title: string;
+  /** 크게 보여줄 숫자. `title` 앞에 붙는다 ("500" + "탈삼진 달성") */
+  num?: string;
+  sub?: string;
+}
+
 /**
  * 유저에게 반드시 보여줘야 하는 통보.
  *
@@ -358,6 +369,8 @@ export interface Notice {
   change?: { label: string; from: string; to: string }[];
   /** 강조 색 (주로 팀 컬러) */
   accent?: string;
+  /** 있으면 축하 화면으로 그린다 — 한 해에 이룬 것을 한 장에 모은다 */
+  cheers?: Cheer[];
 }
 
 export interface GameState {
@@ -708,6 +721,11 @@ export interface PostseasonRound {
   score: string;
   /** 해당 시리즈에서의 개인 기록 */
   line: StatLine;
+  /**
+   * 승부처를 얹기 전의 기록 — 마지막 시리즈에만 있다.
+   * 전광판이 이미 보여준 경기를 승부처 뒤에 고쳐 쓰지 않으려고 남긴다 (`psgame.ts`)
+   */
+  before?: StatLine;
 }
 
 export interface PostseasonResult {

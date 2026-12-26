@@ -3,7 +3,8 @@ import { roleTier } from "./roles";
 import { isHitterLine, missedGames } from "./sim";
 import { ABILITY_LABEL, ABILITY_MAX, abilityKeys, getAb, overall, setAb } from "./player";
 import { HITTER_POSITIONS, POSITION_LABEL } from "./player";
-import type { ChainPrompt, GameState, LogEntry, Position } from "./types";
+import { nextPitch } from "./pitches";
+import type { ChainPrompt, Cheer, GameState, LogEntry, Position } from "./types";
 
 type Push = (e: Omit<LogEntry, "year">) => void;
 
@@ -18,8 +19,8 @@ export interface ChainDef {
   apply: (s: GameState, choice: string, rng: RNG, log: Push) => void;
   /** 결과가 나오기까지 걸리는 시즌 수 */
   dueIn: number;
-  /** 결과 처리 */
-  resolve: (s: GameState, choice: string, rng: RNG, log: Push) => void;
+  /** 결과 처리. 축하할 일이면 돌려준다 — 화면이 멈춰 보여준다 */
+  resolve: (s: GameState, choice: string, rng: RNG, log: Push) => Cheer | void;
 }
 
 const lastKbo = (s: GameState) => [...s.seasons].reverse().find((r) => r.level === "KBO");
@@ -323,19 +324,19 @@ const newPitch: ChainDef = {
   key: "NEW_PITCH", once: true, weight: 70, dueIn: 1,
   when: (s) => s.player.kind === "PITCHER" && s.player.age >= 23 && s.player.age <= 30
     && s.seasons.filter((r) => r.level === "KBO").length >= 2,
-  prompt: () => ({
+  prompt: (s) => ({
     key: "NEW_PITCH", icon: "🌀",
-    title: "새 구종을 배울 것인가",
-    body: "투수코치가 새 변화구를 권합니다. 손에 붙기까지 한 시즌은 헤맬 각오를 해야 합니다.",
+    title: `${nextPitch(s.player)}을(를) 배울 것인가`,
+    body: `투수코치가 새 구종으로 ${nextPitch(s.player)}을(를) 권합니다. 손에 붙기까지 한 시즌은 헤맬 각오를 해야 합니다.`,
     options: [
-      { id: "learn", label: "새 구종을 익힌다", desc: "당장은 제구가 흔들리지만, 붙으면 상대가 노리기 어려워진다.", risky: true },
+      { id: "learn", label: `${nextPitch(s.player)}을(를) 익힌다`, desc: "당장은 제구가 흔들리지만, 붙으면 상대가 노리기 어려워진다.", risky: true },
       { id: "sharpen", label: "주무기를 갈고닦는다", desc: "가진 무기를 더 날카롭게. 확실하지만 한계도 분명하다." },
     ],
   }),
   apply: (s, choice, rng, log) => {
     if (choice === "learn") {
       bump(s, "control", -rng.int(2, 5));
-      log({ icon: "🌀", title: "새 구종 연습", tone: "neutral", body: "캠프 내내 새 그립을 잡았습니다. 아직 원하는 곳에 가지 않습니다." });
+      log({ icon: "🌀", title: `${nextPitch(s.player)} 연습`, tone: "neutral", body: "캠프 내내 새 그립을 잡았습니다. 아직 원하는 곳에 가지 않습니다." });
     } else {
       bump(s, "control", rng.int(1, 3));
       log({ icon: "🎯", title: "주무기를 갈고닦았다", tone: "good", body: "쓰던 공의 완성도를 끌어올렸습니다." });
@@ -346,10 +347,13 @@ const newPitch: ChainDef = {
       if (rng.chance(0.62)) {
         bump(s, "breaking", rng.int(4, 9));
         bump(s, "movement", rng.int(2, 5));
-        log({ icon: "✨", title: "새 구종이 손에 붙었다", tone: "epic", body: "타자들이 아직 이 공을 보지 못했습니다. 무기가 하나 늘었습니다." });
+        const pitch = nextPitch(s.player);
+        s.player.pitches = [...(s.player.pitches ?? []), pitch];
+        log({ icon: "✨", title: `${pitch}이(가) 손에 붙었다`, tone: "epic", body: "타자들이 아직 이 공을 보지 못했습니다. 무기가 하나 늘었습니다." });
+        return { icon: "⚾", title: `${pitch}을(를) 익혔습니다`, sub: "새로운 구종이 추가됐습니다. 타자들은 아직 이 공을 보지 못했습니다." };
       } else {
         bump(s, "breaking", rng.int(1, 3));
-        log({ icon: "🌫️", title: "끝내 손에 붙지 않았다", tone: "bad", body: "한 시즌을 썼지만 결국 경기에서 쓰지 못했습니다." });
+        log({ icon: "🌫️", title: "끝내 손에 붙지 않았다", tone: "bad", body: `한 시즌을 썼지만 경기에서 ${nextPitch(s.player)}을(를) 던지지 못했습니다.` });
       }
     } else {
       bump(s, "velocity", rng.int(1, 4));

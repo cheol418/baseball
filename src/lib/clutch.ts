@@ -960,6 +960,8 @@ export interface StageFacts {
   /** 조별리그의 마지막 경기인가 */
   lastGroup?: boolean;
   opponent?: string;
+  /** 가을야구 — 그 장면의 경기와 회가 이 시리즈에 있을 수 있는가 (`psgame.ts`) */
+  fits?: (scene: string) => boolean;
 }
 
 /**
@@ -968,6 +970,7 @@ export interface StageFacts {
  */
 function stageFits(sc: Scene, f: StageFacts): boolean {
   const t = `${sc.eyebrow} ${sc.title}`;
+  if (f.fits && !f.fits(t)) return false;
   if (/팬 투표 1위/.test(t)) return (f.fame ?? 0) >= 60;
   if (/7차전/.test(t)) return f.round === "한국시리즈" && f.games === 7;
   if (/2패 뒤 3차전/.test(t)) return (f.round === "준플레이오프" || f.round === "플레이오프") && (f.losses ?? 0) >= 2;
@@ -1178,6 +1181,20 @@ function sceneOutcome(
   const lost = c.teamWon === false;
   const won = c.teamWon === true;
   const rbi = (n: number) => ({ ...o.stat, rbi: n });
+  /*
+   * 연장 초는 **동점에서** 시작한다 — 여기서 치면 앞서가는 것이지 따라붙거나 뒤집는 게 아니다.
+   * "동점 적시타"가 뜬 10회초의 전광판이 6-4였다 (실제로 겪음).
+   */
+  if (/가을야구 연장 \d+회초/.test(c.eyebrow)) {
+    const kept = lost ? " 그래도 지켜내지 못했습니다." : "";
+    switch (o.id) {
+      case "walkoff": return { title: "앞서가는 초대형 홈런", body: `담장을 훌쩍 넘겼습니다. 연장의 침묵이 깨졌습니다.${kept}`, stat: rbi(2) };
+      case "hr": return { title: "앞서가는 홈런", body: `가운데 담장을 넘겼습니다. 연장의 침묵이 깨졌습니다.${kept}` };
+      case "clutch2": return { title: "앞서가는 2루타", body: `우중간을 가르는 타구에 주자들이 홈을 밟았습니다.${kept}`, stat: rbi(2) };
+      case "single": return { title: "앞서가는 적시타", body: `중전 안타로 주자를 불러들였습니다.${kept}` };
+      case "hr_allow": if (lost) return { title: "뼈아픈 피홈런", body: "가운데로 몰린 공이 그대로 넘어갔습니다. 연장의 침묵이 깨졌습니다." };
+    }
+  }
   switch (o.id) {
     case "walkoff":
       if (b.loaded) return null;

@@ -163,6 +163,17 @@ body { margin: 0; word-break: keep-all; overflow-wrap: anywhere; text-wrap: pret
 @keyframes pop { 0% { transform: scale(.92); opacity: 0 } 60% { transform: scale(1.02) } 100% { transform: scale(1); opacity: 1 } }
 .pop { animation: pop .3s ease both; }
 
+/* 축하 — 한 줄씩 올라오고 종이 꽃가루가 터진다 */
+@keyframes cheerIn { from { opacity: 0; transform: translateY(12px) scale(.96); } to { opacity: 1; transform: none; } }
+.cheer-in { animation: cheerIn .36s cubic-bezier(.2,.9,.3,1.2) both; }
+@keyframes confetti {
+  0% { opacity: 0; transform: translate(0, 0) scale(.4); }
+  12% { opacity: 1; }
+  45% { opacity: 1; transform: translate(var(--x), var(--y)) rotate(var(--r)); }
+  100% { opacity: 0; transform: translate(calc(var(--x) * 1.15), calc(var(--y) + 340px)) rotate(calc(var(--r) * 2.4)); }
+}
+.confetti { position: absolute; border-radius: 1.5px; opacity: 0; animation: confetti 2.4s cubic-bezier(.16,.7,.4,1) both; }
+
 @keyframes fillBar { from { width: 0 } to { width: 100% } }
 
 /* 단계가 바뀔 때의 화면 전환 */
@@ -173,7 +184,7 @@ body { margin: 0; word-break: keep-all; overflow-wrap: anywhere; text-wrap: pret
 .stage { animation: stageIn .34s cubic-bezier(.22,.68,.36,1) both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .stage, .pop, .rise { animation: none !important; }
+  .stage, .pop, .rise, .cheer-in, .confetti { animation: none !important; }
 }
 
 /* 단계 띠가 다음 묶음으로 갈아끼워질 때 */
@@ -315,3 +326,10 @@ body { margin: 0; word-break: keep-all; overflow-wrap: anywhere; text-wrap: pret
 
 /* 장면 칸의 높이 — 좁은 칸에서는 그림이 폭에 먼저 닿으므로 그만큼 낮춘다 (`sceneFit`) */
 .frame-box { height: var(--h); height: min(var(--h), calc(100cqw * var(--most))); }
+
+/* 소리 크기 막대 — 채운 만큼만 색이 찬다 (`--v`) */
+.vol { appearance: none; background: transparent; cursor: pointer; touch-action: pan-y; }
+.vol::-webkit-slider-runnable-track { height: 5px; border-radius: 5px; background: linear-gradient(90deg, var(--gold) var(--v), color-mix(in srgb, currentColor 25%, transparent) var(--v)); }
+.vol::-moz-range-track { height: 5px; border-radius: 5px; background: linear-gradient(90deg, var(--gold) var(--v), color-mix(in srgb, currentColor 25%, transparent) var(--v)); }
+.vol::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -6.5px; border-radius: 50%; background: #fff; border: 4px solid var(--gold); box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
+.vol::-moz-range-thumb { width: 10px; height: 10px; border-radius: 50%; background: #fff; border: 4px solid var(--gold); }

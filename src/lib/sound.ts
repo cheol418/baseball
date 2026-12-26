@@ -14,8 +14,10 @@ import { useEffect, useSyncExternalStore } from "react";
 import { BGM, LOOP_PAD, SFX, type BgmName, type SfxName } from "./soundlist";
 
 const KEY = "slb:sound";
-export interface SoundPref { bgm: boolean; sfx: boolean; /** 스피커 단추로 껐을 때 되돌릴 값 */ back?: { bgm: boolean; sfx: boolean } }
-const DEFAULT: SoundPref = { bgm: true, sfx: true };
+/** 크기(0~1)는 끄고 켜는 것과 따로 둔다 — 다시 켰을 때 듣던 크기로 돌아온다 */
+export interface SoundPref { bgm: boolean; sfx: boolean; bgmVol: number; sfxVol: number }
+const DEFAULT: SoundPref = { bgm: true, sfx: true, bgmVol: 1, sfxVol: 1 };
+const vol = (v: unknown) => (typeof v === "number" && v > 0 && v <= 1 ? v : 1);
 
 /* ── 설정 ── */
 const listeners = new Set<() => void>();
@@ -25,7 +27,7 @@ function read(): SoundPref {
   try { now = localStorage.getItem(KEY); } catch { /* 저장소가 막힌 자리 — 켠 채로 둔다 */ return pref; }
   if (now !== raw) {
     raw = now;
-    try { const v = JSON.parse(now ?? "null"); pref = v && typeof v === "object" ? { bgm: v.bgm !== false, sfx: v.sfx !== false, back: v.back } : DEFAULT; } catch { pref = DEFAULT; }
+    try { const v = JSON.parse(now ?? "null"); pref = v && typeof v === "object" ? { bgm: v.bgm !== false, sfx: v.sfx !== false, bgmVol: vol(v.bgmVol), sfxVol: vol(v.sfxVol) } : DEFAULT; } catch { pref = DEFAULT; }
   }
   return pref;
 }
@@ -33,7 +35,9 @@ export function setSound(next: SoundPref) {
   pref = next;
   try { raw = JSON.stringify(next); localStorage.setItem(KEY, raw); } catch { /* 이번 판에만 남는다 */ }
   listeners.forEach((l) => l());
-  settle();
+  level();
+  // 다 꺼 둔 채로 켰으면 아직 깨어 있지 않다
+  wake(); settle();
 }
 const subscribe = (cb: () => void) => {
   const other = (e: StorageEvent) => { if (e.key === KEY) { cb(); settle(); } };
@@ -41,10 +45,10 @@ const subscribe = (cb: () => void) => {
   return () => { listeners.delete(cb); window.removeEventListener("storage", other); };
 };
 export const useSound = () => useSyncExternalStore(subscribe, read, () => DEFAULT);
-/** 스피커 단추 — 다 끄고, 다시 누르면 끄기 전으로 돌아간다 */
-export function toggleSound() {
-  const { bgm, sfx, back } = read();
-  setSound(bgm || sfx ? { bgm: false, sfx: false, back: { bgm, sfx } } : { ...(back && (back.bgm || back.sfx) ? back : DEFAULT) });
+/** 막대를 민다. 0까지 내리면 끈 것이고, 크기는 내리기 전 값을 남긴다 */
+export function setVolume(key: "bgm" | "sfx", v: number) {
+  const now = read();
+  setSound(v > 0 ? { ...now, [key]: true, [`${key}Vol`]: Math.min(1, v) } : { ...now, [key]: false });
 }
 
 /* ── 기계 ── */
@@ -54,6 +58,15 @@ const LEVEL: Record<SfxName, number> = {
   good: 0.42, bad: 0.42, epic: 0.6, sign: 0.4, stamp: 0.7, shutter: 0.34,
 };
 const MUSIC = 0.42;
+/** 귀는 크기를 비율로 듣는다 — 그대로 곱하면 막대의 아래쪽 절반이 다 비슷하게 들린다 */
+const curve = (v: number) => v * v;
+const musicLevel = () => MUSIC * curve(read().bgmVol);
+function level() {
+  if (!ctx || !music || !effects) return;
+  const t = ctx.currentTime;
+  music.gain.cancelScheduledValues(t); music.gain.setTargetAtTime(musicLevel(), t, 0.03);
+  effects.gain.setTargetAtTime(curve(read().sfxVol), t, 0.03);
+}
 let ctx: AudioContext | null = null, music: GainNode | null = null, effects: GainNode | null = null;
 const cache = new Map<string, Promise<AudioBuffer | null>>();
 let playing: { name: BgmName; src: AudioBufferSourceNode; gain: GainNode } | null = null;
@@ -81,8 +94,8 @@ function wake() {
     const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
     if (session) session.type = "ambient";
     ctx = new C();
-    music = ctx.createGain(); music.gain.value = MUSIC; music.connect(ctx.destination);
-    effects = ctx.createGain(); effects.connect(ctx.destination);
+    music = ctx.createGain(); music.gain.value = musicLevel(); music.connect(ctx.destination);
+    effects = ctx.createGain(); effects.gain.value = curve(read().sfxVol); effects.connect(ctx.destination);
     SFX.forEach((n) => void load(n));
   }
   if (ctx.state !== "running") void ctx.resume().then(settle, () => {}); else settle();
@@ -139,8 +152,8 @@ export function sfx(name: SfxName, delay = 0) {
     src.connect(g).connect(effects); src.start(t + delay);
     // 팡파르와 함성 밑에서는 음악이 물러선다
     if (music && (name === "epic" || name === "roar")) {
-      const m = music.gain, at = t + delay;
-      m.cancelScheduledValues(t); m.setValueAtTime(m.value, t); m.linearRampToValueAtTime(MUSIC * 0.4, at + 0.15); m.setValueAtTime(MUSIC * 0.4, at + buf.duration * 0.6); m.linearRampToValueAtTime(MUSIC, at + buf.duration * 0.6 + 1.2);
+      const m = music.gain, at = t + delay, full = musicLevel();
+      m.cancelScheduledValues(t); m.setValueAtTime(m.value, t); m.linearRampToValueAtTime(full * 0.4, at + 0.15); m.setValueAtTime(full * 0.4, at + buf.duration * 0.6); m.linearRampToValueAtTime(full, at + buf.duration * 0.6 + 1.2);
     }
   });
 }

@@ -8,6 +8,7 @@
 import { RNG } from "../src/lib/rng";
 import { rollCandidate } from "../src/lib/player";
 import { newGame } from "../src/lib/career";
+import { seriesOf } from "../src/lib/psgame";
 import { autoPlay } from "./autoplay";
 import type { GameState } from "../src/lib/types";
 
@@ -38,7 +39,12 @@ for (let i = 0; i < 120; i++) {
       const ag = g.allStarGame;
       if (ag?.clutch) push("올스타", ag.won, `AS${g.year}`, ag.clutchSituation, ag.clutch);
       const ps = g.postseason;
-      if (ps?.clutch) push("가을야구", ps.rounds[ps.rounds.length - 1]?.win, `PS${g.year}`, ps.clutchSituation, ps.clutch);
+      if (ps?.clutch && ps.rounds.length) {
+        // 시리즈가 아니라 **바로 뒤에 도는 그 경기의 전광판**과 견준다 — 진 시리즈에도 이긴 경기가 있다
+        const x = seriesOf(ps, ps.rounds.length - 1, g.player.name, g.year);
+        const q = x.games[x.clutchGame], sum = (a: (number | null)[]) => a.reduce<number>((t, v) => t + (v ?? 0), 0);
+        push("가을야구", sum(q.my) > sum(q.opp), `PS${g.year}`, ps.clutchSituation, ps.clutch);
+      }
       for (const r of g.intlResults) {
         if (r.clutch) push("국제대회", r.games[r.games.length - 1]?.won, `IN${r.year}`, r.clutchSituation, r.clutch);
       }

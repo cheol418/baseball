@@ -25,19 +25,21 @@ import { josa } from "./josa";
 import { applyInterview, INTERVIEWS, mediaContext, pickInterview } from "./media";
 import { advanceRivals, makeRivals, settleTitles } from "./rivals";
 import { PS_CUT, simPostseason } from "./postseason";
+import { canStage, clutchGameWon } from "./psgame";
 import {
   defaultRoleOf, isEverydayRole, isFranchiseRole, isRotationRole, minorRoleOf, roleShift, roleTier,
 } from "./roles";
 import { placementScore, simAmateurSeason } from "./amateur";
 import { schoolOf } from "./school";
 import { chainByKey, pickChain } from "./events";
-import { judgeSeasonGoal, makeSeasonGoal, newMilestones, rollFeats } from "./records";
+import { startPitches } from "./pitches";
+import { judgeSeasonGoal, makeSeasonGoal, milestoneCheer, newMilestones, rollFeats } from "./records";
 import {
   MILITARY_DEADLINE, MILITARY_OPTIONS, TOURNAMENTS, canVolunteer, clutchGameIndex,
   intlNote, isCalledUp, isServing, sangmuOdds, SANGMU_MAX_TRIES, simTournament, tournamentOf,
 } from "./national";
 import type {
-  AmateurTournament, GameState, HitterLine, LevelTag, LogEntry, MonthLine, Negotiation,
+  AmateurTournament, Cheer, GameState, HitterLine, LevelTag, LogEntry, MonthLine, Negotiation,
   NegotiationOption, Offer, PitcherLine, Player, SeasonRecord, StatLine, Team,
   Notice, SecondLifeId, TournamentSlot, TransferTarget, TrainingOption,
 } from "./types";
@@ -72,6 +74,22 @@ function notify(s: GameState, n: Omit<Notice, "id">) {
   }];
 }
 
+/**
+ * 그해에 이룬 것을 **한 장에 모아** 축하한다.
+ *
+ * 이정표와 대기록은 총평 안의 작은 상자와 로그로만 지나가, 통산 500탈삼진을
+ * 넘은 해에도 아무 일이 없는 것 같았다. 그렇다고 하나마다 세우면 좋은 해일수록
+ * 확인을 여러 번 누르게 된다 — 특수능력까지 묶어 한 번만 멈춘다.
+ */
+function celebrate(s: GameState, cheers: Cheer[]) {
+  if (!cheers.length) return;
+  notify(s, {
+    icon: "🎉", eyebrow: "Milestone", title: cheers.length > 1 ? `${cheers.length}가지를 이뤘습니다` : "해냈습니다",
+    body: "", tone: "epic",
+    cheers: cheers.map((c) => ({ ...c, title: josa(c.title), sub: c.sub && josa(c.sub) })),
+  });
+}
+
 function log(s: GameState, e: Omit<LogEntry, "year">) {
   s.logs.unshift({ year: s.year, ...e, title: josa(e.title), body: josa(e.body) });
   if (s.logs.length > 240) s.logs.pop();
@@ -99,6 +117,7 @@ function logAllStarGame(s: GameState, ag: NonNullable<GameState["allStarGame"]>)
 /* ------------------------------------------------------------------ */
 
 export function newGame(player: Player, wishTeamId: string, seed: number, schoolName = ""): GameState {
+  if (player.kind === "PITCHER") player = { ...player, pitches: player.pitches ?? startPitches(player) };
   return {
     id: `${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`,
     seed,
@@ -1902,7 +1921,9 @@ function tallyClutch(s: GameState, c: Clutch, r: ClutchResult) {
  * 얻는 것과 잃는 것을 같은 자리에서 본다. 조건은 전부 이미 세고 있는 것에서
  * 뽑으므로(기록·상·로그·승부처 누적) 여기서 상태를 더 만들 일이 없다.
  */
-function judgeAbilities(s: GameState) {
+/** 얻고 잃은 능력을 판정한다. 축하할 것(금 능력)은 돌려주고, 나머지는 여기서 알린다 */
+function judgeAbilities(s: GameState): Cheer[] {
+  const cheers: Cheer[] = [];
   const kbo = s.seasons.filter((r) => r.level === "KBO");
   const stay: Record<string, number> = {};
   for (const r of kbo) stay[r.teamId] = (stay[r.teamId] ?? 0) + 1;
@@ -1948,15 +1969,18 @@ function judgeAbilities(s: GameState) {
       icon: a.icon, title: `특수능력 획득 — ${a.name}`,
       tone: a.blue ? "bad" : "epic", body: `${a.desc} (${why})`,
     });
+    if (!a.blue) {
+      cheers.push({ icon: a.icon, title: `${a.name} 획득`, sub: `${a.desc} (${why})` });
+      continue;
+    }
     notify(s, {
-      icon: a.icon, eyebrow: "Ability",
-      title: a.blue ? `${a.name}이(가) 붙었다` : `${a.name} 획득`,
-      tone: a.blue ? "bad" : "epic",
-      body: a.blue ? `${a.desc} 원치 않아도 따라붙는 꼬리표입니다.` : a.desc,
+      icon: a.icon, eyebrow: "Ability", title: `${a.name}이(가) 붙었다`, tone: "bad",
+      body: `${a.desc} 원치 않아도 따라붙는 꼬리표입니다.`,
       change: [{ label: "얻은 계기", from: "—", to: why }],
     });
   }
   s.perks = [...have];
+  return cheers;
 }
 
 function closeSeason(s: GameState, rng: RNG) {
@@ -2039,12 +2063,13 @@ function closeSeason(s: GameState, rng: RNG) {
    * 스카우팅 리포트 수정 — 기대를 넘는 시즌은 천장을 다시 연다.
    * 1군에서 제대로 뛴 시즌만 본다(짧은 표본의 반짝 성적은 추정을 못 바꾼다).
    */
+  let revised: ReturnType<typeof reviseUpside> = [];
   if (level === "KBO" && enoughToJudge(regular)) {
     // 기준은 자기 자신 — 지금까지의 1군 최고 WAR
     const bestWar = s.seasons
       .filter((r) => r.level === "KBO")
       .reduce((a, r) => Math.max(a, r.line.war), 0);
-    const revised = reviseUpside(p, regular.war, bestWar, rec.awards, rng);
+    revised = reviseUpside(p, regular.war, bestWar, rec.awards, rng);
     for (const r of revised) {
       log(s, {
         icon: "🔭", title: "스카우팅 리포트 수정", tone: "good",
@@ -2052,18 +2077,9 @@ function closeSeason(s: GameState, rng: RNG) {
           + "기대를 넘는 시즌이 스카우트의 추정을 바꿨습니다.",
       });
     }
-    if (revised.length) {
-      notify(s, {
-        icon: "🔭", eyebrow: "Scouting", title: "잠재력 재평가", tone: "epic",
-        body: "기대를 넘는 시즌이었습니다. 한계로 보이던 선이 뒤로 물러났습니다.",
-        change: revised.map((r) => ({
-          label: ABILITY_LABEL[r.key] ?? r.key, from: `잠재 ${r.from}`, to: `잠재 ${r.to}`,
-        })),
-      });
-    }
   }
   // 특수능력은 그해 기록이 들어간 뒤에 다시 판정한다
-  judgeAbilities(s);
+  const gained = judgeAbilities(s);
 
   // 그해의 대기록
   rec.feats = rollFeats(regular, level, rng);
@@ -2096,6 +2112,27 @@ function closeSeason(s: GameState, rng: RNG) {
     log(s, { icon: "✨", title: f, tone: "epic", body: `${p.name} 선수가 ${f}을(를) 달성했습니다!` });
     p.fame = clamp(p.fame + 5, 0, 100);
   }
+  const cheers: Cheer[] = [
+    ...rec.milestones.map(milestoneCheer),
+    ...rec.feats.map((f) => ({ icon: "✨", title: f, sub: `${s.year} 시즌` })),
+    ...gained,
+  ];
+  // 재평가는 축하할 일이 있는 해면 그 장에 얹고, 혼자일 때는 꽃가루 없이 조용히 알린다
+  if (cheers.length && revised.length) {
+    cheers.push({
+      icon: "🔭", title: "잠재력 재평가",
+      sub: revised.map((r) => `${ABILITY_LABEL[r.key] ?? r.key} ${r.from} → ${r.to}`).join(" · "),
+    });
+  } else if (revised.length) {
+    notify(s, {
+      icon: "🔭", eyebrow: "Scouting", title: "잠재력 재평가", tone: "epic",
+      body: "기대를 넘는 시즌이었습니다. 한계로 보이던 선이 뒤로 물러났습니다.",
+      change: revised.map((r) => ({
+        label: ABILITY_LABEL[r.key] ?? r.key, from: `잠재 ${r.from}`, to: `잠재 ${r.to}`,
+      })),
+    });
+  }
+  celebrate(s, cheers);
 
   // 1군 등록 기간만 서비스타임으로 쌓인다.
   // 실제 KBO는 **등록일수**로 센다 — 부상자 명단에 올라 있어도 일수는 인정된다.
@@ -2188,9 +2225,12 @@ function routeAfterSeason(s: GameState, rng: RNG, interviewDone = false) {
 
   // 지난 선택의 결과가 돌아온다
   const due = s.chains.filter((c) => c.dueYear <= s.year);
+  const won: Cheer[] = [];
   for (const c of due) {
-    chainByKey(c.key)?.resolve(s, c.choice, rng, (e) => log(s, e));
+    const cheer = chainByKey(c.key)?.resolve(s, c.choice, rng, (e) => log(s, e));
+    if (cheer) won.push(cheer);
   }
+  celebrate(s, won);
   s.chains = s.chains.filter((c) => c.dueYear > s.year);
 
   const forced = shouldForceRetire(s);
@@ -2785,7 +2825,10 @@ export function advance(prev: GameState, action: Action): GameState {
            * 늘 시리즈합 +1 / 자책 상한이 시리즈에만 걸려 ERA가 어긋났다)
            */
           const lastRound = ps.rounds[ps.rounds.length - 1];
-          if (lastRound) lastRound.line = applyClutchToLine(lastRound.line, r);
+          if (lastRound) {
+            lastRound.before = lastRound.line;
+            lastRound.line = applyClutchToLine(lastRound.line, r);
+          }
           ps.line = ps.rounds.length ? mergeLines(ps.rounds.map((x) => x.line)) : applyClutchToLine(ps.line, r);
           /**
            * 가을야구는 시즌을 닫은 뒤(중계 중)에 승부처를 치른다.
@@ -2859,8 +2902,11 @@ export function advance(prev: GameState, action: Action): GameState {
         // 승부처는 마지막 시리즈의 한 타석이다 — 그 시리즈의 결과에 말을 맞춘다
         s.postseason.clutchSituation = rollStageClutch("PS", s, rng, "가을야구", last?.win, "", [], (() => {
           const [w, l] = (last?.score.match(/\d+/g) ?? ["0", "0"]).map(Number);
-          return { round: last?.name, games: w + l, losses: l, nth: s.postseason.rounds.length };
+          const ps = s.postseason, at = ps.rounds.length - 1;
+          return { round: last?.name, games: w + l, losses: l, nth: ps.rounds.length, fits: (t: string) => canStage(ps, at, t) };
         })());
+        // 결과 문구는 시리즈가 아니라 **승부처가 걸린 그 경기**의 승패를 따른다 — 전광판이 바로 뒤에 뜬다
+        s.postseason.clutchSituation.teamWon = clutchGameWon(s.postseason, s.player.name, s.year);
         log(s, {
           icon: s.postseason.champion ? "🏆" : "🍁",
           title: s.postseason.champion ? "한국시리즈 제패" : `${last?.name ?? "가을야구"} 탈락`,

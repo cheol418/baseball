@@ -2,7 +2,7 @@ import { RNG } from "./rng";
 import { styleOf } from "./player";
 import { isFranchiseRole, isRotationRole, roleTier } from "./roles";
 import { fmtIP, isHitterLine } from "./sim";
-import type { GameState, Kind, SeasonGoal, SeasonRecord, StatLine, PitcherLine, HitterLine } from "./types";
+import type { Cheer, GameState, Kind, SeasonGoal, SeasonRecord, StatLine, PitcherLine, HitterLine } from "./types";
 
 /* ------------------------------------------------------------------ */
 /* 구단 시즌 목표                                                       */
@@ -294,6 +294,12 @@ const totalOf = (rows: SeasonRecord[], kind: Kind) => {
   }
   return t;
 };
+
+/** "통산 500탈삼진 달성" → 숫자를 떼어 크게 보여준다 */
+export function milestoneCheer(m: string): Cheer {
+  const [, num, what] = /^통산 ([\d,]+)(.+)$/.exec(m) ?? [];
+  return num ? { icon: "🏆", num, title: what, sub: "통산 기록" } : { icon: "🏆", title: m };
+}
 
 /** 이번 시즌에 새로 넘어선 통산 이정표 */
 export function newMilestones(seasons: SeasonRecord[], kind: Kind): string[] {

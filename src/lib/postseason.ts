@@ -4,7 +4,7 @@ import { TEAMS, teamById } from "./teams";
 import type { Player, PostseasonResult, PostseasonRound, StatLine } from "./types";
 
 /** 시드별로 치러야 하는 라운드 (KBO 방식) */
-const LADDER: Record<number, string[]> = {
+export const LADDER: Record<number, string[]> = {
   1: ["한국시리즈"],
   2: ["플레이오프", "한국시리즈"],
   3: ["준플레이오프", "플레이오프", "한국시리즈"],

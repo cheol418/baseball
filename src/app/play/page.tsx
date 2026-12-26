@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Fragment, Suspense, useEffect, useRef, useState } from "react";
 import { AbilityBar, AppBar, Column, Container, Empty, Fold, Pill, Section, SeasonProgress } from "@/components/ui";
 import { Broadcast, type BroadcastKind } from "@/components/broadcast";
+import { CheerOverlay } from "@/components/cheer";
 import { KeyStats, SeasonTable, fmt2, fmt3, fmtIP } from "@/components/stats";
 import {
   FA_SERVICE, MAX_SALARY, MILITARY_DEADLINE, MILITARY_OPTIONS, advance,
@@ -226,7 +227,10 @@ function PlayScreen() {
 
   return (
     <main className="screen">
-      {notice && <NoticeOverlay g={g} notice={notice} onClose={dismissNotice} />}
+      {notice?.cheers?.length ? (
+        <CheerOverlay key={notice.id} notice={notice} p={p} color={team?.color ?? SCHOOL_COLOR}
+          soundKey={`${g.id}|${notice.id}`} onClose={dismissNotice} />
+      ) : notice && <NoticeOverlay g={g} notice={notice} onClose={dismissNotice} />}
       {!anim && g.phase === "EVENT" && g.pendingEvent && (
         <EventModal g={g} ev={g.pendingEvent} busy={busy} run={run} />
       )}
@@ -397,7 +401,8 @@ function SeasonReview({ g }: { g: GameState }) {
   const shot = last && seasonShot(last);
   useSfxOnce(shot ? `${g.id}|${last.year}|review` : null, 
     // 우승의 함성은 중계가 이미 질렀다 — 같은 소식에 팡파르를 두 번 울리지 않는다
-    () => last!.champion ? [["cheer", 0.2]] : [["good"], ["cheer", 0.35]]);
+    // 축하 화면이 떠 있으면 거기서 울린다
+    () => g.notices?.some((n) => n.cheers) ? [] : last!.champion ? [["cheer", 0.2]] : [["good"], ["cheer", 0.35]]);
   if (!last) return null;
   const ovrNow = overall(g.player);
   const delta = ovrNow - g.ovrAtSeasonStart;
@@ -2441,6 +2446,7 @@ function PlayerTab({ g }: { g: GameState }) {
             return (
               <>
                 <Row k="투구폼" v={<><b>{slot.name}</b> <span className="text-[var(--ink-3)]">— {slot.desc}</span></>} />
+                {p.pitches && <Row k="구종" v={p.pitches.join(" · ")} />}
                 <Row k="좌우 상대" v={
                   <span>
                     <span className="text-[var(--brand-2)]">{pl.strongSide} 강함</span>

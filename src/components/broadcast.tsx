@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { fmt2, fmt3, fmtIP } from "./stats";
 import { isHitterLine, mergeLines } from "@/lib/sim";
 import { TOURNAMENTS, clutchGameIndex } from "@/lib/national";
@@ -17,7 +17,11 @@ import { absenceOf, type Absence } from "@/lib/absence";
 import { buzzOf, type Buzz } from "@/lib/buzz";
 import { sfx, useBgm } from "@/lib/sound";
 import type { SfxName } from "@/lib/soundlist";
-import { teamById } from "@/lib/teams";
+import { TEAMS, teamById } from "@/lib/teams";
+import { powerOf } from "@/lib/league";
+import { LADDER } from "@/lib/postseason";
+import { seriesOf, type PsGame, type PsSeries } from "@/lib/psgame";
+import { MatchPanel, PsGamePanel, type Sides } from "@/components/psboard";
 import type {
   AmateurTournament, GameState, Player, HitterLine, IntlGame, MonthLine, PitcherLine, StatLine, TournamentSlot,
 } from "@/lib/types";
@@ -39,9 +43,14 @@ type Step =
   | {
       kind: "clutch"; situation: Clutch; r?: ClutchResult; where?: "AS" | "INTL" | "PS" | "AM";
       level?: MonthLine["level"]; role?: string;
+      /** 어느 경기의 승부처인가 — 가을야구는 전광판이 바로 뒤에 돈다 */
+      lead?: string;
     }
   | { kind: "card"; icon: string; title: string; body: string; tone: "good" | "bad" | "epic" | "neutral"; scene?: ArtName }
-  | { kind: "round"; name: string; opponent: string; win: boolean; score: string }
+  | { kind: "round"; name: string; opponent: string; win: boolean; score: string; line: StatLine }
+  /** 가을야구 — 시리즈 앞의 대진 카드와 경기마다 도는 전광판 */
+  | { kind: "match"; s: PsSeries; side: Sides }
+  | { kind: "psgame"; s: PsSeries; q: PsGame; side: Sides }
   | { kind: "hs"; t: AmateurTournament }
   /** 엔트리 이동 통보 — 콜업·말소는 커리어가 꺾이는 순간이라 따로 보여준다 */
   | {
@@ -55,6 +64,7 @@ type Step =
 
 const MONTH_MS = 1500;
 const CARD_MS = 2000;
+const MATCH_MS = 4200;
 
 /**
  * 한 단계가 화면에 머무는 시간.
@@ -64,6 +74,7 @@ const CARD_MS = 2000;
  * 한 줄당 250ms만 얹고 **읽고 싶은 사람은 멈출 수 있게** 했다(일시정지).
  */
 function stepDuration(st: Step): number {
+  if (st.kind === "match") return MATCH_MS;
   if (st.kind !== "month") return CARD_MS;
   return MONTH_MS + (st.buzz?.comments.length ?? 0) * 250;
 }
@@ -135,6 +146,9 @@ function cuesOf(st: Step, pitcher: boolean): [SfxName, number?][] {
     case "card": return st.scene ? [["epic"], ["roar", 0.6]] : st.tone === "epic" ? [["epic"]] : st.tone === "good" ? [["good"]] : [["page"]];
     // 승부처는 카드와 결과가 저마다 소리를 낸다 (`clutch.tsx`)
     case "clutch": return [];
+    case "match": return [["page"]];
+    // 전광판은 도는 동안 제 소리를 낸다 (`psboard.tsx`)
+    case "psgame": return [];
   }
 }
 
@@ -180,18 +194,31 @@ function buildSteps(g: GameState, kind: BroadcastKind): Step[] {
   if (kind === "PS") {
     const ps = g.postseason;
     if (!ps) return [];
-    const steps: Step[] = [{
-      kind: "card", icon: "🍁", title: "가을야구 개막", tone: "epic",
-      body: `정규시즌 ${ps.seed}위. ${teamById(g.contract?.teamId ?? "").name}의 가을이 시작됩니다.`,
-    }];
-    steps.push(...ps.rounds.map((r) => ({
-      kind: "round" as const, name: r.name, opponent: r.opponent, win: r.win, score: r.score,
-    })));
-    if (ps.clutchSituation) {
-      steps.splice(Math.max(1, steps.length - 1), 0, {
-        kind: "clutch", situation: ps.clutchSituation, r: ps.clutch, where: "PS",
+    const me = teamById(g.contract?.teamId ?? "");
+    const steps: Step[] = [];
+    ps.rounds.forEach((r, i) => {
+      const s = seriesOf(ps, i, g.player.name, g.year);
+      const opp = TEAMS.find((t) => t.name === r.opponent);
+      const side: Sides = {
+        me, power: [powerOf(g, me.id), opp ? powerOf(g, opp.id) : 0],
+        pitcher: g.player.kind === "PITCHER", starter: g.player.position === "SP",
+      };
+      steps.push({ kind: "match", s, side });
+      s.games.forEach((q, k) => {
+        // 승부처는 **그 경기의 전광판 바로 앞**에 온다 — 고른 결과가 그 회에 찍힌다
+        if (ps.clutchSituation && k === s.clutchGame) {
+          steps.push({
+            kind: "clutch", situation: ps.clutchSituation, r: ps.clutch, where: "PS",
+            lead: s.maxGames === 1 ? r.name : `${r.name} ${q.no}차전 · 시리즈 ${q.w - (q.won ? 1 : 0)}승 ${q.l - (q.won ? 0 : 1)}패`,
+          });
+        }
+        steps.push({ kind: "psgame", s, q, side });
       });
-    }
+      // 우승은 바로 뒤의 큰 장면이 말한다 — 같은 소식을 두 번 띄우지 않는다
+      if (!(ps.champion && i === ps.rounds.length - 1)) {
+        steps.push({ kind: "round", name: r.name, opponent: r.opponent, win: r.win, score: r.score, line: r.line });
+      }
+    });
     steps.push(ps.champion
       ? { kind: "card", icon: "🏆", scene: "scene-champion", title: "한국시리즈 우승", body: josa(`${teamById(g.contract?.teamId ?? "").name}이(가) 정상에 올랐습니다!`), tone: "epic" }
       : { kind: "card", icon: "🍁", title: "가을야구 종료", body: "다음을 기약합니다.", tone: "neutral" });
@@ -486,7 +513,10 @@ function loadingOf(g: GameState, kind: BroadcastKind): { title: string; subtitle
     return {
       subtitle: `${g.year} · 포스트시즌`,
       title: "가을야구가 열립니다",
-      rows: (g.postseason?.rounds ?? []).map((r) => ({ when: "", what: `${r.name} vs ${r.opponent}` })),
+      // 올라갈 길만 보여준다 — 치른 시리즈를 적으면 어디서 끝나는지 먼저 안다
+      rows: (LADDER[g.postseason?.seed ?? 0] ?? []).map((name, i) => ({
+        when: "", what: i ? name : `${name} vs ${g.postseason?.rounds[0]?.opponent ?? ""}`,
+      })),
       tail: "한 경기에 한 해가 걸려 있습니다.",
     };
   }
@@ -570,11 +600,15 @@ export function Broadcast({ g, kind, onDone, onAction, busy = false }: {
      */
     const st = steps[i];
     if (st.kind === "clutch") return;
+    // 전광판은 이닝을 다 돌고 스스로 넘긴다
+    if (st.kind === "psgame") return;
     if (st.kind === "move" && st.move.type === "ROLE") return;
     const dur = stepDuration(steps[i]);
     const t = setTimeout(() => setI((v) => v + 1), dur);
     return () => clearTimeout(t);
   }, [i, steps, onDone, warmup, paused]);
+
+  const next = useCallback(() => setI((v) => v + 1), []);
 
   const amateurLabel = (g.lastSeasonIndex !== null && g.seasons[g.lastSeasonIndex]?.level === "COLLEGE") ? "대학" : "고교";
   const intlOfYear = g.intlResults.find((r) => r.year === g.year);
@@ -628,7 +662,8 @@ export function Broadcast({ g, kind, onDone, onAction, busy = false }: {
 
   return (
     <div className="flex min-h-[62vh] flex-col justify-center px-4 py-6">
-      <div className="ballpark relative overflow-hidden rounded-2xl text-white shadow-lg"
+      {/* hidden이면 단추로 초점이 옮겨 갈 때 안쪽이 통째로 밀려 카드가 어긋난다 — clip은 밀리지 않는다 */}
+      <div className="ballpark relative overflow-clip rounded-2xl text-white shadow-lg"
         style={{ background: `linear-gradient(150deg, ${accent}, ${accent}dd 60%, #06182c)` }}>
         <Art key={ground} name={ground} y={0.3} eager style={{ position: "absolute", inset: 0, opacity: 0.55 }} />
         <span aria-hidden className="absolute inset-0"
@@ -637,8 +672,8 @@ export function Broadcast({ g, kind, onDone, onAction, busy = false }: {
         <div className="relative flex items-center justify-between px-4 pt-4">
           <div className="min-w-0">
             <div className="text-[9.5px] font-black uppercase tracking-[0.18em] opacity-60">Live</div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-[15px] font-black">{title}</span>
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              <span className="whitespace-nowrap text-[15px] font-black">{title}</span>
               {levelText && (
                 <span className="shrink-0 rounded bg-white/20 px-1.5 py-[1px] text-[9.5px] font-black">
                   {levelText}{kind !== "INTL" && seat.role ? ` ${seat.role}` : ""}
@@ -662,9 +697,9 @@ export function Broadcast({ g, kind, onDone, onAction, busy = false }: {
           </div>
         </div>
 
-        {/* 진행 표시 — 국제대회는 남은 경기 수가 결과를 알려주므로 칸을 나누지 않는다 */}
+        {/* 진행 표시 — 국제대회와 가을야구는 남은 경기 수가 결과를 알려주므로 칸을 나누지 않는다 */}
         <div className="relative mt-3 flex gap-1 px-4">
-          {(kind === "INTL" ? [0] : steps).map((_, idx) => {
+          {(kind === "INTL" || kind === "PS" ? [0] : steps).map((_, idx) => {
             // 로딩 화면이 떠 있는 동안에는 채우지 않는다. 여기서 애니메이션을
             // 걸어두면 첫 칸만 로딩 시간(1.5초)까지 얹혀 혼자 느리게 찬다.
             const active = !warmup && idx === cur && !flushing;
@@ -706,8 +741,11 @@ export function Broadcast({ g, kind, onDone, onAction, busy = false }: {
           {!warmup && step.kind === "round" && <RoundPanel key={`r${cur}`} step={step} p={g.player} color={suit} />}
           {!warmup && step.kind === "hs" && <HsPanel key={`h${cur}`} step={step} p={g.player} color={suit} />}
           {!warmup && step.kind === "game" && <GamePanel key={`g${cur}`} step={step} p={g.player} color={suit} />}
+          {!warmup && step.kind === "match" && <MatchPanel key={`t${cur}`} s={step.s} side={step.side} onNext={next} />}
+          {!warmup && step.kind === "psgame" && <PsGamePanel key={`p${cur}`} s={step.s} q={step.q} side={step.side} paused={paused || flushing} onEnd={next} />}
           {!warmup && step.kind === "clutch" && (
             <div key={`k${cur}`}>
+              {step.lead && <div className="mb-2 text-[12.5px] font-extrabold opacity-80">{step.lead}</div>}
               {step.r ? (
                 <>
                   <ClutchReveal r={step.r} art={art} />
@@ -1009,6 +1047,12 @@ function RoundPanel({ step, p, color }: { step: Extract<Step, { kind: "round" }>
         </span>
       </div>
       <div className="tabular mt-1.5 text-[12.5px] opacity-80">시리즈 전적 {step.score}</div>
+      <div className="mt-3 rounded-xl bg-black/20 px-3 py-2">
+        <div className="text-[11px] font-bold opacity-60">시리즈 내 기록</div>
+        <div className="tabular mt-0.5 flex flex-wrap gap-x-3 text-[12px] font-bold">
+          {cells(step.line).map((c) => <span key={c.k}><span className="opacity-60">{c.k}</span> {c.v}</span>)}
+        </div>
+      </div>
     </div>
   );
 }
