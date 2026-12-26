@@ -491,6 +491,47 @@ export const CANDIDATE_KINDS = [
 const STYLE_LEVEL = 2.0;
 const ROOM_LEVEL = 3.6;
 
+/** 유형의 이름값을 하는 능력 — 가장 큰 가중치와 거기에 버금가는 것 */
+const coreOf = (st: StyleDef): AbilityKey[] => {
+  const w = Object.entries(st.weights) as [AbilityKey, number][];
+  const top = Math.max(...w.map(([, v]) => v));
+  return w.filter(([, v]) => v >= top * 0.6).map(([k]) => k);
+};
+
+/**
+ * **고른 유형과 받은 능력치가 어긋나지 않게** 자리를 맞바꾼다.
+ *
+ * 투구폼 보정과 난수가 유형 가중치를 덮어, 언더핸드 파워피처의 32%가 구속이
+ * 여덟 개 중 5위 아래로 출발했다 — 앞 단계의 선택이 뒷 단계에서 무효가 된다
+ * (실제로 겪음: 구속 53짜리 파워피처).
+ *
+ * 값을 더하지 않고 **맞바꾸기만** 한다. 더하면 특정 유형만 총량이 늘어난다.
+ *  · 대표 능력은 상위권에 든다 (하나면 2위, 둘이면 3위 안)
+ *  · 유형이 포기한 능력(가중치 음수)은 대표 능력보다 높을 수 없다
+ */
+function alignToStyle(
+  ab: Abilities, pot: Abilities, st: StyleDef, keys: AbilityKey[], locked: string | null,
+) {
+  const core = coreOf(st);
+  const swap = (a: AbilityKey, b: AbilityKey) => {
+    for (const t of [ab, pot]) {
+      const v = getAb(t, a);
+      setAb(t, a, getAb(t, b));
+      setAb(t, b, v);
+    }
+  };
+  for (const c of core) {
+    const above = () => keys.filter((k) => getAb(ab, k) > getAb(ab, c));
+    // 상위권 밖이면 윗자리 중 가장 낮은 것과 바꾼다 — 필요한 만큼만 올린다
+    const seat = above().filter((k) => !core.includes(k) && k !== locked)
+      .sort((a, b) => getAb(ab, b) - getAb(ab, a));
+    if (above().length > core.length && seat.length) swap(c, seat[Math.min(1, seat.length - 1)]);
+    for (const k of keys) {
+      if ((st.weights[k] ?? 0) < 0 && getAb(ab, k) > getAb(ab, c)) swap(c, k);
+    }
+  }
+}
+
 export function rollCandidate(opts: CreateOptions, rng: RNG): Player {
   const style = STYLES.find((s) => s.id === opts.styleId) ?? STYLES[0];
   const keys = abilityKeys(opts.kind);
@@ -546,7 +587,9 @@ export function rollCandidate(opts: CreateOptions, rng: RNG): Player {
   // 내구성/멘탈 보정
   setAb(abilities, "durability", clamp(getAb(abilities, "durability") + rng.int(0, 8), 20, 85));
 
-  const trait = rng.weighted(TRAITS, TRAITS.map((t) => t.rarity));
+  // 몸으로 버티는 유형(철인형·고무팔)이 유리몸일 수는 없다
+  const sturdy = coreOf(style).includes("durability" as AbilityKey);
+  const trait = rng.weighted(TRAITS, TRAITS.map((t) => (sturdy && t.id === "glass" ? 0 : t.rarity)));
   if (trait.id === "glass") {
     for (const k of keys) setAb(potential, k, clamp(getAb(potential, k) + 9, 0, ABILITY_MAX));
     setAb(abilities, "durability", clamp(getAb(abilities, "durability") - 18, 12, ABILITY_MAX));
@@ -557,6 +600,10 @@ export function rollCandidate(opts: CreateOptions, rng: RNG): Player {
     setAb(potential, "durability", clamp(getAb(potential, "durability") + 14, 0, ABILITY_MAX));
   }
   if (trait.id === "coldblood") setAb(abilities, "mental", clamp(getAb(abilities, "mental") + 15, 0, ABILITY_MAX));
+
+  // 특성이 준 것(강심장의 멘탈 · 철강왕의 내구성)은 맞바꾸지 않는다
+  alignToStyle(abilities, potential, style, keys,
+    trait.id === "coldblood" ? "mental" : trait.id === "ironman" ? "durability" : null);
 
   return {
     name: opts.name,
