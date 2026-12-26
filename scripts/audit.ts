@@ -35,7 +35,12 @@ function play(seed: number, opt: { college: boolean; military: "SANGMU" | "ACTIV
 
   let g: GameState = newGame(p, "DAJ", rng.int(1, 2 ** 30));
   let guard = 0;
-  const act = (a: Action) => { actionSeen.add(a.type); g = advance(g, a); };
+  // 승부처 셋 중 하나는 직접 치른다 — 결말은 무엇이든 나올 수 있다
+  const act = (a: Action) => {
+    actionSeen.add(a.type);
+    g = advance(g, a.type === "RESOLVE_CLUTCH" && rng.chance(0.33)
+      ? { ...a, hand: rng.pick(["homer", "big", "double", "single", "walk", "k", "look", "fly", "ground"] as const) } : a);
+  };
   let deferred = false;
   let refused = false;
 

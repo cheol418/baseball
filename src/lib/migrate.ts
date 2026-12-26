@@ -63,6 +63,8 @@ export function migrateSave(raw: unknown): GameState | null {
   def("perkYears", {});
   def("perkWhy", {});
   def("clutchTally", {});
+  // 직접 승부 — 구버전 세이브는 올해 것부터 쓸 수 있다
+  def("duelYear", null);
   def("pendingInterview", null);
   // 저장 시각이 없던 세이브는 만든 시각을 쓴다 — 없는 것보다 낫다
   def("savedAt", (g.createdAt as number) || Date.now());

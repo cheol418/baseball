@@ -14,7 +14,9 @@ import {
   seasonsAtLevel,
   retirementHonors, type Action,
   faGradeOf,
+  canDuel,
 } from "@/lib/career";
+import { foeOf } from "@/lib/duel";
 import { shareCard } from "@/lib/card";
 import { ShareCardBox } from "@/components/share";
 import { fastForward, type FastResult } from "@/lib/fast";
@@ -929,7 +931,8 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
                   <ClutchCard
                     art={{ p, color: suit, bg: "bg-night" }}
                     clutch={g.allStarGame.clutchSituation} busy={busy} dark
-                    onPick={(id) => run({ type: "RESOLVE_CLUTCH", choice: id, where: "AS" })}
+                    foe={canDuel(g) ? foeOf("AS") : null}
+                    onPick={(id, hand) => run({ type: "RESOLVE_CLUTCH", choice: id, where: "AS", hand })}
                   />
                 ) : g.allStarGame.clutch ? (
                   <ClutchReveal r={g.allStarGame.clutch} art={{ p, color: suit, bg: "bg-night" }} />

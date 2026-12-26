@@ -3,7 +3,7 @@
  * 체형 × 나이 × 자세, 장면, 통보 전 종류, 그리고 구단색 마스크까지.
  */
 import fs from "node:fs";
-import { atBat, figureOf, farewellOf, groundOf, homeOf, managerArt, mateArt, noticeShot, portraitOf, faceOf, eventShot, FACE, FRAME, HEAD, COLUMN, sceneFit, bodyOfStyle, type ArtName, type Pose } from "../src/lib/art";
+import { atBat, onMound, figureOf, farewellOf, groundOf, homeOf, managerArt, mateArt, noticeShot, portraitOf, faceOf, eventShot, FACE, FRAME, HEAD, COLUMN, sceneFit, bodyOfStyle, type ArtName, type Pose } from "../src/lib/art";
 import { ART } from "../src/lib/artsize";
 import { STYLES } from "../src/lib/player";
 import type { Player } from "../src/lib/types";
@@ -90,6 +90,7 @@ console.log(`장면이 다 안 보이는 칸 ${cut}`);
 
 // 홈런 더비의 타석
 for (const b of ["mid", "heavy"] as const) for (const k of ["ready", "load", "hit", "finish"] as const) need(atBat(b, k), "홈런 더비");
+for (const slot of ["OVER", "THREE_QUARTER", "SIDE", "UNDER"] as const) for (const k of ["set", "kick", "cock", "release", "follow"] as const) need(onMound(slot, k), `투구 ${slot} ${k}`);
 const idle = Object.keys(ART).filter((k) => !used.has(k));
 console.log(`통보 ${eyebrows.size}종 · 확인 ${n}회 · 쓰이는 그림 ${used.size}/${Object.keys(ART).length} · 빠진 그림 ${bad}`);
 if (idle.length) console.log(`아직 안 쓰는 그림: ${idle.join(", ")}`);

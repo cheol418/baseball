@@ -1,5 +1,6 @@
 /** 테스트용 자동 플레이 — 새 상태 머신 전 구간을 통과시킨다 */
-import { advance, canVolunteer, legacyContext, secondLifeOptions, type Action } from "../src/lib/career";
+import { advance, canDuel, canVolunteer, legacyContext, secondLifeOptions, type Action } from "../src/lib/career";
+import type { DuelEnd } from "../src/lib/duel";
 import { RNG } from "../src/lib/rng";
 import { HELL_LIMIT } from "../src/lib/player";
 import { serviceOptions } from "../src/lib/military";
@@ -27,6 +28,8 @@ export interface AutoOptions {
   onStep?: (g: GameState) => void;
   /** 승부처에서 몇 번째 선택지를 고를 것인가 */
   clutchPick?: number;
+  /** 해마다 첫 승부처를 직접 치른다 — 그 결말 (기본: 버튼으로만 고른다) */
+  duel?: () => DuelEnd;
   /** 올해의 각오 (기본: 팀에 맞춘다) */
   resolve?: string;
   /** 복무 방침 */
@@ -67,7 +70,9 @@ export function autoPlay(start: GameState, opt: AutoOptions = {}): GameState {
   const roll = () => pick.float(0, 1);
   const among = (n: number) => pick.int(0, Math.max(0, n - 1));
 
-  const act = (a: Action) => { g = advance(g, a); };
+  const act = (a: Action) => {
+    g = advance(g, a.type === "RESOLVE_CLUTCH" && opt.duel && canDuel(g) ? { ...a, hand: opt.duel() } : a);
+  };
 
   let refusedRetirement = false;
   while (g.phase !== "RETIRED" && guard++ < 600) {
@@ -208,4 +213,10 @@ export function autoPlay(start: GameState, opt: AutoOptions = {}): GameState {
     while (g.hofVote && !g.hofVote.closed && n++ < 12) g = advance(g, { type: "HOF_BALLOT" });
   }
   return g;
+}
+
+/** 직접 치른 결말을 고루 섞는다 — 정합성 검사들이 버튼으로 고른 승부만 보고 지나가지 않게 */
+export function anyDuel(seed: number): () => DuelEnd {
+  const rng = new RNG(seed * 7919 + 13);
+  return () => rng.pick(["homer", "big", "double", "single", "walk", "k", "look", "fly", "ground"] as const);
 }

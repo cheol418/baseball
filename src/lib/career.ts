@@ -13,6 +13,7 @@ import {
   HOF_CUT, advanceHofVote, legacyContext, newHofVote, resolveSecondLife,
 } from "./legacy";
 import type { Clutch, ClutchResult } from "./clutch";
+import type { DuelEnd } from "./duel";
 import { applyClutchToLine, fitClutchScene, resolveClutch, rollClutch, rollStageClutch } from "./clutch";
 import { judgeMonthForm, potmOdds } from "./form";
 import { RESOLVES, resolveEffect } from "./resolve";
@@ -1904,6 +1905,9 @@ function enoughToJudge(line: StatLine): boolean {
 }
 
 
+/** 올해 직접 승부를 아직 안 썼는가 */
+export const canDuel = (s: GameState) => s.duelYear !== s.year;
+
 /** 승부처 결과를 태그·선택지별로 쌓는다 — 특수능력 획득 조건의 유일한 새 통계 */
 function tallyClutch(s: GameState, c: Clutch, r: ClutchResult) {
   const t = (s.clutchTally ??= {});
@@ -2331,7 +2335,7 @@ export type Action =
   | { type: "TRAIN"; optionId: string; hell?: boolean; resolveId?: string }
   | { type: "PLAY_FIRST_HALF" }
   | { type: "FINISH_HALF" }
-  | { type: "RESOLVE_CLUTCH"; choice: string; where?: "AS" | "INTL" | "PS" | "AM" }
+  | { type: "RESOLVE_CLUTCH"; choice: string; where?: "AS" | "INTL" | "PS" | "AM"; /** 직접 치르고 온 결말 — 한 해에 한 번 */ hand?: DuelEnd }
   | { type: "PLAY_SECOND_HALF" }
   | { type: "PLAY_POSTSEASON" }
   | { type: "FINISH_SEASON" }
@@ -2787,6 +2791,9 @@ export function advance(prev: GameState, action: Action): GameState {
      * 결과는 그 달 기록에 더해지고, 반기·시즌 합계를 다시 맞춘다.
      */
     case "RESOLVE_CLUTCH": {
+      // 직접 치르는 것은 한 해에 한 번이다. 실제로 승부가 풀렸을 때만 썼다고 적는다
+      const hand = action.hand && canDuel(s) ? action.hand : undefined;
+      const spent = () => { if (hand) s.duelYear = s.year; };
       /** 무대 하나를 처리한다 — 기록에 타석을 얹고 인지도·신뢰를 움직인다 */
       const settle = (
         situation: Clutch | undefined,
@@ -2795,7 +2802,8 @@ export function advance(prev: GameState, action: Action): GameState {
         fameScale = 1,
       ): GameState | null => {
         if (!situation) return null;
-        const r = resolveClutch(situation, action.choice, s, rng);
+        const r = resolveClutch(situation, action.choice, s, rng, hand);
+        spent();
         tallyClutch(s, situation, r);
         put(r, applyClutchToLine(emptyLine(s.player.kind), r));
         s.player.fame = clamp(s.player.fame + Math.round(r.outcome.fame * fameScale), 0, 100);
@@ -2871,7 +2879,8 @@ export function advance(prev: GameState, action: Action): GameState {
       const mi = lines?.findIndex((m) => m.clutchSituation && !m.clutch) ?? -1;
       if (!lines || mi < 0) return s;
       const m = lines[mi];
-      const r = resolveClutch(m.clutchSituation!, action.choice, s, rng);
+      const r = resolveClutch(m.clutchSituation!, action.choice, s, rng, hand);
+      spent();
       tallyClutch(s, m.clutchSituation!, r);
       m.line = applyClutchToLine(m.line, r);
       m.clutch = r;

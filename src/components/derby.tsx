@@ -12,40 +12,42 @@
 import { useEffect, useRef, useState } from "react";
 import { Art } from "@/components/art";
 import { ART } from "@/lib/artsize";
-import { atBat, type ArtName, type BatPose, type Body } from "@/lib/art";
+import { atBat, onMound, type ArtName, type BatPose, type Body, type ThrowPose } from "@/lib/art";
 import {
   addSwing, BALLS, comboOf, EMPTY_ROUND, BALL_HALF, fenceAt, judge, LAG, learn, pitchAt, PITCH_NAME, ringFrom, sweetOf, travel, windowOf, ZONE_HALF,
   type Batter, type Pitch, type Round, type Swing,
 } from "@/lib/derby";
+import { countUp, duelPitch, duelSwing, isBall, type Call as Verdict, type Count, type DuelEnd } from "@/lib/duel";
 import { RNG } from "@/lib/rng";
+import type { ArmSlot } from "@/lib/types";
 import { sfx, useBgm } from "@/lib/sound";
 
-const IMG_W = 720, IMG_H = 1127;
-/** 투수의 손 · 스트라이크존 한가운데 */
-const HAND = [352, 672] as const, ZONE = [360, 872] as const;
+export const IMG_W = 720, IMG_H = 1127;
+/** 스트라이크존 한가운데 */
+export const ZONE = [360, 872] as const;
 /** 타자 — 포수 뒤에서 보면 우타자는 왼쪽 타석에서 **옆모습**이다. 오른 어깨가 이쪽, 얼굴은 투수를 봐서
  *  안 보이고 두 발은 앞뒤로 겹친다. 가슴이나 등이 다 보이면 다른 자리에서 본 그림이다 (실제로 겪음) */
-const FEET = 1090, BAT_X = 175;
+export const FEET = 1090, BAT_X = 175;
 /** 네 동작은 한 장에서 잘랐다 — 같은 배율로 놓고 [허리가 오는 가로 자리, 발을 띄우는 높이]만 맞춘다 */
 const BAT_K = 0.7;
 const POSES: Record<BatPose, readonly [number, number]> = { ready: [65, 0], load: [68, 0], hit: [122, 0], finish: [178, 0] };
 /** 맞는 그림에서 방망이의 굵은 데가 오는 자리와 손의 자리 (우타자) */
 const SWEET = [370, 840] as const, GRIP = [258, 814] as const;
 /** 이보다 짧게 닿았다 떼면 '톡 치기' — 누른 순간에 휘두른 것으로 친다 */
-const TAP = 180;
+export const TAP = 180;
 
 /** 상대 투수의 원정 유니폼 */
-const AWAY = "#5b6675";
+export const AWAY = "#5b6675";
 
 /** 이 사람이 늘 빠르거나 늦는 만큼 — 판을 새로 시작해도 이어진다 */
 let habit = 0;
 
-interface Hand { move(x: number, y: number): void; down(at: number, touch: boolean): void; up(at: number): void }
-interface Call { id: number; title: string; sub: string; tone: "epic" | "good" | "bad" | "plain" }
-const TONE = { epic: "#ffd34d", good: "#fff", bad: "#ff9c8a", plain: "#d5deea" };
+export interface Hand { move(x: number, y: number): void; down(at: number, touch: boolean): void; up(at: number): void }
+export interface Call { id: number; title: string; sub: string; tone: "epic" | "good" | "bad" | "plain" }
+export const TONE = { epic: "#ffd34d", good: "#fff", bad: "#ff9c8a", plain: "#d5deea" };
 
 /** 구장 그림 눈금으로 놓는 사람 */
-function Man({ name, color, x, feet, h, flip, wide = 1, hide }: {
+export function Man({ name, color, x, feet, h, flip, wide = 1, hide }: {
   name: ArtName; color?: string; x: number; feet: number; h: number; flip?: boolean; wide?: number; hide?: boolean;
 }) {
   const [w0, h0] = ART[name], w = (h * w0) / h0;
@@ -58,10 +60,110 @@ function Man({ name, color, x, feet, h, flip, wide = 1, hide }: {
   );
 }
 
-export function DerbyPlay({ batter, body, wide, color, onDone, onQuit }: {
-  batter: Batter; body: Body; wide: number; color: string; onDone: (r: Round) => void; onQuit: () => void;
+/**
+ * 구장. 그림마다 홈플레이트와 마운드의 자리가 달라, 밤 구장에 맞춰 키우고 옮긴다 —
+ * 안 그러면 투수가 잔디 위에 서고 존이 배터박스를 벗어난다. [배율, 위아래로 옮기는 폭]
+ */
+const FIELD: Partial<Record<ArtName, readonly [number, number]>> = { "bg-day": [1.36, -327], "bg-minor": [1.26, -188], "bg-school": [1.08, -5] };
+export function Ground({ name }: { name: ArtName }) {
+  const [k, dy] = FIELD[name] ?? [1, 0];
+  return <Art name={name} eager style={{ position: "absolute", inset: 0, transformOrigin: "50% 0", transform: `translateY(${(dy / IMG_H) * 100}%) scale(${k})` }} />;
+}
+
+/** 타석에 선 네 동작 — 그림을 갈아 끼우면 디코딩하는 사이 사람이 사라지므로 다 깔아 두고 하나만 켠다 */
+export function AtBat({ body, pose, color, lefty, wide = 1 }: { body: Body; pose: BatPose; color: string; lefty: boolean; wide?: number }) {
+  return (Object.keys(POSES) as BatPose[]).map((k) => {
+    const name = atBat(body, k), [w0, h0] = ART[name], [waist, up] = POSES[k];
+    return <Man key={k} name={name} color={color} x={(lefty ? IMG_W - BAT_X : BAT_X) + (lefty ? -1 : 1) * (w0 / 2 - waist) * BAT_K} feet={FEET - up} h={h0 * BAT_K} flip={lefty} wide={wide} hide={pose !== k} />;
+  });
+}
+
+/**
+ * 마운드의 투수. 다섯 동작을 다 깔아 두고 하나만 켠다. 우투수로 그렸으니 좌투수는 뒤집는다.
+ *
+ * 예전에는 옆으로 선 그림과 다리를 든 그림 둘을 번갈아 켜기만 해서 **팔을 휘두르지 않고 공이 나왔다** (실제로 겪음).
+ * 팔 각도마다 그림이 다르므로 공도 그 그림의 손에서 나와야 한다 — `handOf`가 놓는 그림에서 잰 자리를 준다.
+ */
+const THROW_K = 0.43, RUBBER = [360, 792] as const;
+/** [축이 되는 가로 자리, 발이 판보다 내려오는 폭] — 자른 그림 안에서 잰 값 */
+const MOUND: Partial<Record<ArtName, readonly [number, number]>> = {
+  "throw-set": [86, 0], "throw-kick": [92, 0],
+  "throw-over-cock": [116, 12], "throw-over-release": [92, 16], "throw-over-follow": [146, 16],
+  "throw-tq-cock": [156, 12], "throw-tq-release": [140, 16], "throw-tq-follow": [146, 16],
+  "throw-side-cock": [188, 12], "throw-side-release": [222, 16], "throw-side-follow": [144, 16],
+  "throw-under-cock": [182, 12], "throw-under-release": [210, 16], "throw-under-follow": [147, 16],
+};
+/** 놓는 그림에서 공이 있는 자리 */
+const GRIP_AT: Record<ArmSlot, readonly [number, number]> = { OVER: [60, 17], THREE_QUARTER: [15, 15], SIDE: [17, 112], UNDER: [23, 222] };
+export const THROWS: readonly ThrowPose[] = ["set", "kick", "cock", "release", "follow"];
+const thrower = (name: ArtName) => {
+  const [w, h] = ART[name], [axis, drop] = MOUND[name] ?? [w / 2, 0];
+  return { left: -axis * THROW_K, w: w * THROW_K, h: h * THROW_K, feet: RUBBER[1] + drop };
+};
+export function handOf(slot: ArmSlot, lefty: boolean): readonly [number, number] {
+  const m = thrower(onMound(slot, "release")), [x, y] = GRIP_AT[slot], dx = m.left + x * THROW_K;
+  return [RUBBER[0] + (lefty ? -dx : dx), m.feet - m.h + y * THROW_K];
+}
+export function Thrower({ slot, pose, color, lefty }: { slot: ArmSlot; pose: ThrowPose; color: string; lefty: boolean }) {
+  return THROWS.map((k) => {
+    const name = onMound(slot, k), m = thrower(name), dx = m.left + m.w / 2;
+    return <Man key={k} name={name} color={color} x={RUBBER[0] + (lefty ? -dx : dx)} feet={m.feet} h={m.h} flip={lefty} hide={pose !== k} />;
+  });
+}
+const SLOTS: readonly ArmSlot[] = ["OVER", "OVER", "THREE_QUARTER", "THREE_QUARTER", "THREE_QUARTER", "SIDE", "UNDER"];
+
+export function drawZone(g: CanvasRenderingContext2D) {
+  const [zx, zy] = [ZONE[0] - ZONE_HALF[0], ZONE[1] - ZONE_HALF[1]], zw = ZONE_HALF[0] * 2, zh = ZONE_HALF[1] * 2;
+  g.fillStyle = "rgba(8,20,38,.2)"; g.fillRect(zx, zy, zw, zh);
+  g.strokeStyle = "rgba(255,255,255,.28)"; g.lineWidth = 1.5; g.beginPath();
+  for (let k = 1; k < 3; k++) { g.moveTo(zx + (zw * k) / 3, zy); g.lineTo(zx + (zw * k) / 3, zy + zh); g.moveTo(zx, zy + (zh * k) / 3); g.lineTo(zx + zw, zy + (zh * k) / 3); }
+  g.stroke();
+  g.strokeStyle = "rgba(255,255,255,.88)"; g.lineWidth = 3.5; g.strokeRect(zx, zy, zw, zh);
+}
+
+export function drawBall(g: CanvasRenderingContext2D, x: number, y: number, rad: number, gold = false) {
+  g.fillStyle = gold ? "#ffd34d" : "#fff"; g.strokeStyle = "#17233a"; g.lineWidth = Math.max(1.5, rad * 0.13);
+  g.beginPath(); g.arc(x, y, rad, 0, 7); g.fill(); g.stroke();
+  if (rad > 7) {
+    g.strokeStyle = gold ? "#a4590c" : "#c8372d"; g.lineWidth = rad * 0.12;
+    g.beginPath(); g.arc(x - rad * 1.05, y, rad * 0.75, -0.75, 0.75); g.stroke();
+    g.beginPath(); g.arc(x + rad * 1.05, y, rad * 0.75, Math.PI - 0.75, Math.PI + 0.75); g.stroke();
+  }
+}
+
+/** 승부처의 전광판 — 더비의 점수 대신 볼카운트를 건다 */
+export function DuelBoard({ head, title, count, name, onQuit }: { head: string; title: string; count: Count; name: string; onQuit?: () => void }) {
+  const dots = (label: string, n: number, of: number, c: string) => (
+    <span className="flex items-center gap-1.5" aria-label={`${label} ${n}`}>
+      <span className="num text-[15px] font-bold">{label}</span>
+      {Array.from({ length: of }, (_, k) => <span key={k} className="h-[15px] w-[15px] rounded-full border-[1.5px] border-white/60" style={{ background: k < n ? c : "transparent" }} />)}
+    </span>
+  );
+  return (
+    <div className="pointer-events-none relative z-10 px-3 pb-9 pt-2.5" style={{ background: "linear-gradient(rgba(4,12,24,.88) 55%, transparent)" }}>
+      <div className="flex min-h-[34px] items-center gap-2">
+        {/* 첫 공을 보고 나면 물릴 수 없다 — 불리해지면 나가 버리는 승부는 승부가 아니다 */}
+        {onQuit ? <button type="button" onClick={onQuit} className="pointer-events-auto -ml-1 rounded-lg px-2.5 py-2 text-[12px] font-extrabold opacity-80">돌아가기</button> : <span className="w-[54px]" />}
+        <span className="min-w-0 flex-1 truncate text-center text-[12px] font-bold opacity-80">{head}</span>
+        <span className="w-[54px] truncate text-right text-[11.5px] font-bold opacity-80">{name}</span>
+      </div>
+      <div className="menu-title mt-0.5 text-center text-[20px] leading-tight">{title}</div>
+      <div className="mt-2 flex justify-center gap-5">{dots("B", count.balls, 3, "#6fd08c")}{dots("S", count.strikes, 2, "#ffd34d")}</div>
+    </div>
+  );
+}
+
+/** 더비가 아니라 승부처의 한 타석일 때 */
+export interface DuelBat { head: string; title: string; bg: ArtName; onEnd: (e: DuelEnd) => void }
+const HOW: Record<DuelEnd, readonly [string, Call["tone"]]> = {
+  big: ["초대형 홈런!", "epic"], homer: ["홈런!", "epic"], double: ["2루타!", "epic"], single: ["안타!", "epic"], walk: ["볼넷", "good"],
+  k: ["헛스윙 삼진", "bad"], look: ["루킹 삼진", "bad"], fly: ["뜬공 아웃", "bad"], ground: ["땅볼 아웃", "bad"],
+};
+
+export function DerbyPlay({ batter, body, wide, color, onDone, onQuit, duel }: {
+  batter: Batter; body: Body; wide: number; color: string; onDone?: (r: Round) => void; onQuit: () => void; duel?: DuelBat;
 }) {
-  useBgm("stage", 1);
+  useBgm(duel ? null : "stage", 1);
   const world = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), meter = useRef<HTMLSpanElement>(null);
   const man = useRef<HTMLDivElement>(null);
   const hand = useRef<Hand>({ move() {}, down() {}, up() {} });
@@ -70,9 +172,17 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit }: {
   const [pitch, setPitch] = useState<Pitch | null>(null);
   /** 투수가 다리를 들었는가 · 공이 떠났는가 */
   const [pose, setPose] = useState<BatPose>("ready");
+  const [count, setCount] = useState<Count>({ balls: 0, strikes: 0 });
+  /** 첫 공이 손을 떠나기 전 */
+  const [fresh, setFresh] = useState(true);
   const [act, setAct] = useState<"wait" | "wind" | "pitch" | "swing" | "fly">("wait");
 
+  /** 상대 투수 — 만날 때마다 팔 각도가 다르다 */
+  const [foe] = useState(() => ({ slot: SLOTS[Math.floor(Math.random() * SLOTS.length)], lefty: Math.random() < 0.3 }));
+  const [arm, setArm] = useState<ThrowPose>("set");
+
   useEffect(() => {
+    const HAND = handOf(foe.slot, foe.lefty);
     const cv = canvas.current!, g = cv.getContext("2d")!;
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const rng = new RNG((Date.now() ^ (Math.random() * 1e9)) >>> 0);
@@ -82,10 +192,12 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit }: {
     const goal: [number, number] = [ZONE[0], ZONE[1]], aim: [number, number] = [ZONE[0], ZONE[1]];
     let touchAt = -1, lift = 0, followed = false;
     let raf = 0, over = false, r: Round = EMPTY_ROUND, i = 0;
-    let p = pitchAt(rng, 0);
+    let cnt: Count = { balls: 0, strikes: 0 }, end: DuelEnd | null = null;
+    const deal = () => (duel ? duelPitch(rng, i, cnt) : pitchAt(rng, i));
+    let p = deal();
     /** 지금 무엇을 하는 중인가 — `at`은 그 일이 시작된 시각 */
     let mode: "wait" | "wind" | "pitch" | "after" | "fly" | "rest" = "wait";
-    let at = performance.now() + 1100, swungAt = -1, hit: Swing | null = null, missed: Swing | null = null, from: readonly [number, number] = ZONE, froze = 0, restFor = 900;
+    let at = performance.now() + 1100, swungAt = -1, hit: (Swing & { play?: DuelEnd }) | null = null, missed: Swing | null = null, from: readonly [number, number] = ZONE, froze = 0, restFor = 900;
     const trail: [number, number, number][] = [];
     let sparks: { x: number; y: number; vx: number; vy: number; t: number; c: string }[] = [];
     let callId = 0;
@@ -100,7 +212,23 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit }: {
       return [HAND[0] + (tx - HAND[0]) * f + bend * 26, HAND[1] + (ty - HAND[1]) * f - bend * 62, 4 + 17 * f];
     };
 
+    /** 승부처의 한 타석 — 점수 대신 볼카운트가 움직인다 */
+    const settle = (s: Swing & { play?: DuelEnd }, now: number) => {
+      const call: Verdict = s.play ?? (s.kind === "look" ? (isBall(p) ? "ball" : "strike") : s.kind === "foul" ? "foul" : "whiff");
+      ({ count: cnt, end } = countUp(cnt, call)); setCount(cnt);
+      if (end) {
+        const [title, tone] = HOW[end];
+        say(title, s.play && end !== "ground" ? `${s.dist}m${tone === "bad" && s.why ? ` · ${s.why}` : ""}` : end === "k" || end === "ground" ? s.why : "", tone);
+        sfx(end === "homer" || end === "big" ? "roar" : tone === "bad" ? "groan" : "cheer");
+      } else if (call === "ball") say("볼", "잘 골랐다", "good");
+      else if (call === "strike") say("스트라이크", "존에 들어온 공", "bad");
+      else if (call === "foul") say("파울", s.why, "plain");
+      else say("헛스윙", isBall(p) ? "빠지는 공이었다" : s.why, "bad");
+      mode = "rest"; at = now; restFor = end ? 1400 : 850;
+    };
+
     const finish = (s: Swing, now: number) => {
+      if (duel) return settle(s, now);
       const next = addSwing(r, s, p.gold);
       r = next;
       setRound(next);
@@ -124,7 +252,7 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit }: {
       habit = learn(habit, raw);
       swungAt = when;
       const [bx, by] = ballAt(1);
-      const s = judge(batter, off, [aim[0] - bx, aim[1] - by], rng);
+      const s: Swing & { play?: DuelEnd } = (duel ? duelSwing(batter, off, [aim[0] - bx, aim[1] - by], p, rng) : judge(batter, off, [aim[0] - bx, aim[1] - by], rng));
       setAct("swing"); setPose("hit"); followed = false;
       if (s.kind === "whiff") { missed = s; return; }
       hit = s;
@@ -161,8 +289,8 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit }: {
 
     const nextBall = (now: number) => {
       i++;
-      if (i >= BALLS) { over = true; onDone(r); return; }
-      p = pitchAt(rng, i); hit = null; missed = null; swungAt = -1; trail.length = 0; setPose("ready");
+      if (duel ? end : i >= BALLS) { over = true; if (duel) duel.onEnd(end!); else onDone?.(r); return; }
+      p = deal(); hit = null; missed = null; swungAt = -1; trail.length = 0; setPose("ready");
       mode = "wait"; at = now + 380; setPitch(null); setAct("wait"); setCall(null);
     };
 
@@ -192,12 +320,7 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit }: {
       }
       // 스트라이크존과 조준점
       if (mode !== "fly" && mode !== "rest") {
-        const [zx, zy] = [ZONE[0] - ZONE_HALF[0], ZONE[1] - ZONE_HALF[1]], zw = ZONE_HALF[0] * 2, zh = ZONE_HALF[1] * 2;
-        g.fillStyle = "rgba(8,20,38,.2)"; g.fillRect(zx, zy, zw, zh);
-        g.strokeStyle = "rgba(255,255,255,.28)"; g.lineWidth = 1.5; g.beginPath();
-        for (let k = 1; k < 3; k++) { g.moveTo(zx + (zw * k) / 3, zy); g.lineTo(zx + (zw * k) / 3, zy + zh); g.moveTo(zx, zy + (zh * k) / 3); g.lineTo(zx + zw, zy + (zh * k) / 3); }
-        g.stroke();
-        g.strokeStyle = "rgba(255,255,255,.88)"; g.lineWidth = 3.5; g.strokeRect(zx, zy, zw, zh);
+        drawZone(g);
         if (swungAt < 0) {
           g.fillStyle = "rgba(255,211,77,.17)"; g.strokeStyle = "#ffd34d"; g.lineWidth = 4;
           g.beginPath(); g.ellipse(aim[0], aim[1], rx, ry, 0, 0, 7); g.fill(); g.stroke();
@@ -205,8 +328,12 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit }: {
           g.moveTo(aim[0] - 9, aim[1]); g.lineTo(aim[0] + 9, aim[1]); g.moveTo(aim[0], aim[1] - 9); g.lineTo(aim[0], aim[1] + 9); g.stroke();
         }
       }
+      // 다리를 들고, 놓기 직전에 팔을 젖히고, 놓은 뒤에는 숙인다
+      if (mode === "wind") setArm(at + p.windup + (p.gold ? 500 : 0) - now < 230 ? (at + p.windup + (p.gold ? 500 : 0) - now < 60 ? "release" : "cock") : "kick");
+      else if (mode === "wait") setArm("set");
+      else setArm(mode === "pitch" && now - at < 60 ? "release" : "follow");
       if (mode === "wait" && now >= at) { mode = "wind"; at = now; setAct("wind"); setPitch(p); if (p.gold) { say("마지막 황금공", "넘기면 점수 두 배", "epic"); sfx("good"); } }
-      if (mode === "wind" && now >= at + p.windup + (p.gold ? 500 : 0)) { mode = "pitch"; at = now; setAct("pitch"); setPose("load"); setCall(null); }
+      if (mode === "wind" && now >= at + p.windup + (p.gold ? 500 : 0)) { mode = "pitch"; at = now; setFresh(false); setAct("pitch"); setPose("load"); setCall(null); }
       if (mode === "pitch") {
         const t = (now - at) / p.flight, [x, y, rad] = ballAt(t);
         // 타이밍 고리 — 공에 딱 닿을 때가 맞는 때다
@@ -246,18 +373,18 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit }: {
       if (mode === "fly" && hit) {
         const T = hit.kind === "homer" ? 1650 : hit.kind === "foul" ? 700 : 1200;
         const u = Math.min(1, Math.max(0, now - at) / T);
-        const over_ = hit.dist - fenceAt(hit.deg), foul = hit.kind === "foul";
+        const over_ = hit.dist - fenceAt(hit.deg), foul = hit.kind === "foul", low = hit.play === "ground" || hit.play === "single";
         const lx = IMG_W / 2 + Math.sin((hit.deg * Math.PI) / 180) * (foul ? 560 : 430);
         // 넘어가면 관중석, 크게 넘어가면 조명탑 위, 못 넘으면 담장 앞 잔디
-        const ly = hit.kind === "homer" ? Math.max(210, 590 - over_ * 10) : foul ? 560 : 655 + Math.min(80, -over_ * 2.2);
-        const f = 1 - Math.pow(1 - u, 1.9), arc = foul ? 300 : hit.kind === "homer" ? 190 + hit.dist * 1.1 : 330;
+        const ly = hit.kind === "homer" ? Math.max(210, 590 - over_ * 10) : foul ? 560 : hit.play === "ground" ? 735 : 655 + Math.min(80, -over_ * 2.2);
+        const f = 1 - Math.pow(1 - u, 1.9), arc = foul ? 300 : low ? (hit.play === "ground" ? 12 : 120) : hit.kind === "homer" ? 190 + hit.dist * 1.1 : 330;
         const x = from[0] + (lx - from[0]) * f, y = from[1] + (ly - from[1]) * f - Math.sin(Math.PI * Math.pow(u, 0.8)) * arc * (hit.kind === "homer" ? 1 - Math.max(0, over_ - 12) / 60 : 1);
         const rad = 20 - 14.5 * f;
         trail.push([x, y, rad]); if (trail.length > 16) trail.shift();
         streaks(p.gold || hit.perfect ? "255,211,77" : "255,255,255", 0.5);
         ball(x, y, rad, p.gold);
         if (u > 0.02 && mode === "fly") setActFly();
-        if (meter.current) meter.current.textContent = foul ? "" : `${Math.round(hit.dist * f)}m`;
+        if (meter.current) meter.current.textContent = foul || low ? "" : `${Math.round(hit.dist * f)}m`;
         if (u >= 1) {
           if (hit.kind === "homer") for (let k = 0; k < 46; k++) {
             const a = Math.random() * Math.PI * 2, v = 60 + Math.random() * 300;
@@ -280,15 +407,7 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit }: {
     function streaks(rgb: string, max: number) {
       trail.forEach(([x, y, rad], k) => { g.fillStyle = `rgba(${rgb},${(k / trail.length) * max})`; g.beginPath(); g.arc(x, y, rad * (0.45 + (0.5 * k) / trail.length), 0, 7); g.fill(); });
     }
-    function ball(x: number, y: number, rad: number, gold: boolean) {
-      g.fillStyle = gold ? "#ffd34d" : "#fff"; g.strokeStyle = "#17233a"; g.lineWidth = Math.max(1.5, rad * 0.13);
-      g.beginPath(); g.arc(x, y, rad, 0, 7); g.fill(); g.stroke();
-      if (rad > 7) {
-        g.strokeStyle = gold ? "#a4590c" : "#c8372d"; g.lineWidth = rad * 0.12;
-        g.beginPath(); g.arc(x - rad * 1.05, y, rad * 0.75, -0.75, 0.75); g.stroke();
-        g.beginPath(); g.arc(x + rad * 1.05, y, rad * 0.75, Math.PI - 0.75, Math.PI + 0.75); g.stroke();
-      }
-    }
+    function ball(x: number, y: number, rad: number, gold: boolean) { drawBall(g, x, y, rad, gold); }
     // 다른 앱에 다녀온 사이 지나간 공은 다시 던진다
     const back = () => {
       last = performance.now();
@@ -298,10 +417,10 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit }: {
     const key = (e: KeyboardEvent) => { if ((e.code === "Space" || e.code === "Enter") && !e.repeat) { e.preventDefault(); aim[0] = goal[0]; aim[1] = goal[1]; swing(performance.now()); } };
     document.addEventListener("visibilitychange", back); window.addEventListener("keydown", key);
     /** 검사용 — 공이 언제 맞는 자리에 오는가. 배포판에는 싣지 않는다 */
-    if (process.env.NODE_ENV !== "production") (window as unknown as { __derby?: unknown }).__derby = () => ({ mode, due: at + p.flight, ball: i, kind: p.kind, round: r, spot: ballAt(1).slice(0, 2) });
+    if (process.env.NODE_ENV !== "production") (window as unknown as { __derby?: unknown }).__derby = () => ({ mode, due: at + p.flight, ball: i, kind: p.kind, round: r, out: isBall(p), count: cnt, end, spot: ballAt(1).slice(0, 2) });
     raf = requestAnimationFrame(frame);
     return () => { over = true; cancelAnimationFrame(raf); hand.current = { move() {}, down() {}, up() {} }; document.removeEventListener("visibilitychange", back); window.removeEventListener("keydown", key); };
-  }, [batter, color, onDone]);
+  }, [batter, color, onDone, duel, foe]);
 
   const n = round.balls.length;
   const swung = act === "swing" || act === "fly";
@@ -326,16 +445,10 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit }: {
           <div className="absolute inset-0 transition-transform duration-700 ease-out"
             style={{ transform: act === "fly" ? "scale(1.12)" : "none", transformOrigin: "50% 45%" }}>
             <div ref={world} className="absolute inset-0">
-              <Art name="bg-night" eager style={{ position: "absolute", inset: 0 }} />
-              {/* 투수 — 서 있다가, 다리를 들고, 던지고 나면 앞으로 내딛는다 */}
-              <Man name="pit-prime-set" color={AWAY} x={360} feet={790} h={158} hide={act !== "wait"} />
-              <Man name="pit-prime-kick" color={AWAY} x={360} feet={790} h={164} hide={act !== "wind"} />
-              <Man name="pit-prime-set" color={AWAY} x={364} feet={803} h={156} flip hide={act === "wait" || act === "wind"} />
+              <Ground name={duel?.bg ?? "bg-night"} />
+              <Thrower slot={foe.slot} pose={arm} color={AWAY} lefty={foe.lefty} />
               <div ref={man} className="absolute inset-0" style={{ transformOrigin: `${(batX / IMG_W) * 100}% ${(FEET / IMG_H) * 100}%` }}>
-                {(Object.keys(POSES) as BatPose[]).map((k) => {
-                  const name = atBat(body, k), [w0, h0] = ART[name], [waist, up] = POSES[k];
-                  return <Man key={k} name={name} color={color} x={batX + (batter.lefty ? -1 : 1) * (w0 / 2 - waist) * BAT_K} feet={FEET - up} h={h0 * BAT_K} flip={batter.lefty} wide={wide} hide={pose !== k} />;
-                })}
+                <AtBat body={body} pose={pose} color={color} lefty={batter.lefty} wide={wide} />
               </div>
               <canvas ref={canvas} className="absolute inset-0 h-full w-full" style={{ zIndex: 3 }} />
             </div>
@@ -344,6 +457,7 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit }: {
       </div>
 
       {/* 전광판 */}
+      {duel ? <DuelBoard head={duel.head} title={duel.title} count={count} name={batter.name} onQuit={fresh ? onQuit : undefined} /> :
       <div className="pointer-events-none relative z-10 px-3 pb-8 pt-2.5" style={{ background: "linear-gradient(rgba(4,12,24,.86) 45%, transparent)" }}>
         <div className="flex items-center gap-2">
           <button type="button" onClick={onQuit} className="pointer-events-auto -ml-1 rounded-lg px-2.5 py-2 text-[12px] font-extrabold opacity-75">그만하기</button>
@@ -365,7 +479,7 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit }: {
         {round.streak >= 2 && (
           <div key={round.streak} className="pop mt-2 text-center"><span className="rounded-full px-3 py-1 text-[12px] font-black" style={{ background: "#c8372d" }}>{round.streak}연속 · 다음 홈런 ×{comboOf(round.streak + 1)}</span></div>
         )}
-      </div>
+      </div>}
 
       {/* 판정 */}
       <div className="pointer-events-none absolute inset-x-0 z-10 text-center" style={{ top: "27%" }} aria-live="polite">
@@ -382,6 +496,7 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit }: {
       <div className="pointer-events-none relative z-10 px-4 pb-[max(14px,env(safe-area-inset-bottom))] text-center">
         {pitch && batter.eye >= 70 && (act === "pitch" || act === "wind")
           ? <span className="rounded-full bg-black/60 px-3.5 py-1.5 text-[12.5px] font-extrabold">구종이 보인다 · {PITCH_NAME[pitch.kind]}</span>
+          : duel ? !swung && (count.balls + count.strikes < 2) && <span className="rounded-full bg-black/65 px-3.5 py-1.5 text-[12.5px] font-extrabold">고리가 닿을 때 치고, 존 밖으로 빠지면 참으세요</span>
           : n < 2 && !swung && <span className="rounded-full bg-black/65 px-3.5 py-1.5 text-[12.5px] font-extrabold">노란 조준점을 빨간 점에 맞추고, 고리가 닿을 때 치세요</span>}
       </div>
     </main>

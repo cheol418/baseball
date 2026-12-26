@@ -11,7 +11,7 @@ import { newGame } from "../src/lib/career";
 import { PS_CUT } from "../src/lib/postseason";
 import { TOURNAMENTS } from "../src/lib/national";
 import { isRotationRole } from "../src/lib/roles";
-import { autoPlay } from "./autoplay";
+import { anyDuel, autoPlay } from "./autoplay";
 import type { GameState, PitcherLine } from "../src/lib/types";
 
 type Bad = { rule: string; detail: string };
@@ -26,7 +26,7 @@ for (let i = 0; i < 100; i++) {
   const p = rollCandidate({ name: "표본", number: 1, kind, position: pos, bats: "R", throws: "R", styleId: i % 2 ? "gap" : "power_p", armSlot: i % 2 ? undefined : "OVER" }, rng);
   // 상무는 퓨처스리그에서 실제로 뛴다 — 기록이 없어야 하는 쪽은 현역이다
   const service = i % 2 ? "SANGMU" : "ACTIVE";
-  const g: GameState = autoPlay(newGame(p, "DAG", i * 47), {
+  const g: GameState = autoPlay(newGame(p, "DAG", i * 47), { duel: i % 2 ? anyDuel(i) : undefined,
     nego: (["push", "accept", "arbitration"] as const)[i % 3],
     military: service,
   });
