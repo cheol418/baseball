@@ -469,14 +469,14 @@ const MINOR_SAY: Say[] = [
 const TEAM_SAY: Record<string, Say[]> = {
   SEO: [
     { id: "t_seo1", text: "우리 구장이 넓어서 그렇지 다른 데였으면 열 개는 더 쳤다", when: (f) => f.hitter && f.hr >= 3 },
-    { id: "t_seo2", text: "잠실에서 이 성적이면 환산해서 봐야 한다", when: (f) => f.hitter && (f.form === "hot" || f.form === "peak") },
+    { id: "t_seo2", text: "이 넓은 구장에서 이 성적이면 환산해서 봐야 한다", when: (f) => f.hitter && (f.form === "hot" || f.form === "peak") },
   ],
   JAM: [
     { id: "t_jam1", text: "우리는 원래 이런 선수 키워내는 팀이었다", when: (f) => f.age <= 24 && (f.form === "hot" || f.form === "peak") },
-    { id: "t_jam2", text: "화수분이라더니 또 하나 나왔네", when: (f) => f.age <= 23 && f.form === "peak" },
+    { id: "t_jam2", text: "발바닥 도장 제대로 찍었네", when: (f) => f.age <= 23 && f.form === "peak" },
   ],
   KHO: [
-    { id: "t_kho1", text: "우리 팀은 이런 선수 키워놓으면 꼭 뺏긴다", when: (f) => f.form === "peak" },
+    { id: "t_kho1", text: "이건 영웅담에 한 줄 들어가야 된다", when: (f) => f.form === "peak" },
     { id: "t_kho2", text: "제발 FA 때까지만 있어줘라", when: (f) => f.fame >= 65 && f.form === "hot" },
   ],
   INC: [
@@ -489,22 +489,22 @@ const TEAM_SAY: Record<string, Say[]> = {
   ],
   DAJ: [
     { id: "t_daj1", text: "우리 팬들은 이런 거 하나 보고 버틴다", when: (f) => f.form === "peak" || f.form === "hot" },
-    { id: "t_daj2", text: "독수리 마크 달고 이만큼 하면 됐다", when: (f) => f.form === "normal" },
+    { id: "t_daj2", text: "비행단 막내들까지 신났겠다", when: (f) => f.form === "normal" },
   ],
   DAG: [
-    { id: "t_dag1", text: "왕조 시절 생각나는 선수다", when: (f) => f.form === "peak" },
+    { id: "t_dag1", text: "오늘은 우리가 포효할 차례다", when: (f) => f.form === "peak" },
     { id: "t_dag2", text: "우리 팀은 투수를 이렇게 쓰면 안 된다", when: (f) => !f.hitter && f.ip >= 28 },
   ],
   BUS: [
     { id: "t_bus1", text: "오늘 같은 날은 노래 부를 맛 난다", when: (f) => f.form === "peak" || f.form === "hot" },
-    { id: "t_bus2", text: "우리가 이런 거 보려고 야구 본다 아이가", when: (f) => f.form === "peak" },
+    { id: "t_bus2", text: "거인국 덩치값 제대로 한다 아이가", when: (f) => f.form === "peak" },
   ],
   GWJ: [
-    { id: "t_gwj1", text: "우승 DNA는 어디 안 간다", when: (f) => f.form === "peak" },
-    { id: "t_gwj2", text: "타이거즈 유니폼이 잘 어울린다", when: (f) => f.form === "hot" },
+    { id: "t_gwj1", text: "호랑이굴에 들어온 팀들이 불쌍하다", when: (f) => f.form === "peak" },
+    { id: "t_gwj2", text: "우리 유니폼이 잘 어울린다", when: (f) => f.form === "hot" },
   ],
   CHW: [
-    { id: "t_chw1", text: "신생팀 소리 듣던 게 엊그제인데", when: (f) => f.form === "peak" },
+    { id: "t_chw1", text: "공룡시대가 다시 열렸다", when: (f) => f.form === "peak" },
     { id: "t_chw2", text: "우리도 이제 이런 선수가 있다", when: (f) => f.fame >= 60 && f.form === "hot" },
   ],
 };

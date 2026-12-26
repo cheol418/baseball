@@ -1119,7 +1119,7 @@ export function rollClutch(
     /**
      * 상대는 **내 팀을 뺀 아홉 팀**에서 고른다.
      *
-     * 목록을 손으로 적어뒀더니 자이언츠 선수에게 "VS 부산 자이언츠"가 떴고
+     * 목록을 손으로 적어뒀더니 부산 선수에게 "VS 부산"가 떴고
      * (실제로 겪음), 열 팀 중 넷은 평생 상대로 나오지 않았다.
      */
     opponent: rng.pick(TEAMS.filter((t) => t.id !== s.contract!.teamId).map((t) => t.name)),

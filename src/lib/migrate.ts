@@ -1,7 +1,7 @@
 import { deriveStyle, makeTrainingOptions, overall } from "./player";
 import { RNG } from "./rng";
 import { emptyLine } from "./sim";
-import { TEAM_ID_ALIAS } from "./teams";
+import { TEAM_ID_ALIAS, renameTeams } from "./teams";
 import type { GameState, Phase } from "./types";
 
 /**
@@ -21,6 +21,21 @@ const PHASE_ALIAS: Record<string, Phase> = {
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null;
+
+/**
+ * 저장된 글자 속 옛 구단명을 바꾼다. 시즌 기록·로그·통보·승부처 상대까지
+ * 이름이 흩어져 있어 자리를 하나씩 적으면 반드시 빠뜨린다 — 통째로 훑는다.
+ * 플레이어가 직접 적은 것(선수·학교 이름)만 건드리지 않는다.
+ */
+function renameDeep(node: unknown): unknown {
+  if (typeof node === "string") return renameTeams(node);
+  if (Array.isArray(node)) {
+    for (let i = 0; i < node.length; i++) node[i] = renameDeep(node[i]);
+  } else if (isObject(node)) {
+    for (const k of Object.keys(node)) node[k] = renameDeep(node[k]);
+  }
+  return node;
+}
 
 export function migrateSave(raw: unknown): GameState | null {
   if (!isObject(raw) || !isObject(raw.player) || !Array.isArray(raw.seasons)) return null;
@@ -119,7 +134,10 @@ export function migrateSave(raw: unknown): GameState | null {
     g.lastSeasonIndex = g.seasons.length ? g.seasons.length - 1 : null;
   }
 
-  // 구단 재편 — 고양 드래곤즈 → 고척 히어로즈, 전주 블레이즈 → 잠실 베어스
+  // 구단 재편 — 없어진 id를 옮겨 간 구단으로 잇는다
+  for (const k of Object.keys(g)) {
+    if (k !== "player" && k !== "schoolName") (g as Record<string, unknown>)[k] = renameDeep(g[k]);
+  }
   const team = (id: unknown) => (typeof id === "string" ? TEAM_ID_ALIAS[id] ?? id : id);
   if (g.contract) g.contract.teamId = team(g.contract.teamId) as string;
   if (g.draftPick) g.draftPick.teamId = team(g.draftPick.teamId) as string;
