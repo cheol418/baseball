@@ -502,7 +502,7 @@ const TEAM_SAY: Record<string, Say[]> = {
   ],
   DAJ: [
     { id: "t_daj1", text: "우리 팬들은 이런 거 하나 보고 버틴다", when: (f) => f.form === "peak" || f.form === "hot" },
-    { id: "t_daj2", text: "비행단 막내들까지 신났겠다", when: (f) => f.form === "normal" },
+    { id: "t_daj2", text: "날갯짓은 하고 있다 곧 뜬다", when: (f) => f.form === "normal" },
   ],
   DAG: [
     { id: "t_dag1", text: "오늘은 우리가 포효할 차례다", when: (f) => f.form === "peak" },
@@ -510,14 +510,14 @@ const TEAM_SAY: Record<string, Say[]> = {
   ],
   BUS: [
     { id: "t_bus1", text: "오늘 같은 날은 노래 부를 맛 난다", when: (f) => f.form === "peak" || f.form === "hot" },
-    { id: "t_bus2", text: "거인국 덩치값 제대로 한다 아이가", when: (f) => f.form === "peak" },
+    { id: "t_bus2", text: "타이탄 덩치값 제대로 한다 아이가", when: (f) => f.form === "peak" },
   ],
   GWJ: [
-    { id: "t_gwj1", text: "호랑이굴에 들어온 팀들이 불쌍하다", when: (f) => f.form === "peak" },
+    { id: "t_gwj1", text: "우리 이빨 무서운 거 이제 다들 알겠지", when: (f) => f.form === "peak" },
     { id: "t_gwj2", text: "우리 유니폼이 잘 어울린다", when: (f) => f.form === "hot" },
   ],
   CHW: [
-    { id: "t_chw1", text: "공룡시대가 다시 열렸다", when: (f) => f.form === "peak" },
+    { id: "t_chw1", text: "티렉스가 깨어났다", when: (f) => f.form === "peak" },
     { id: "t_chw2", text: "우리도 이제 이런 선수가 있다", when: (f) => f.fame >= 60 && f.form === "hot" },
   ],
 };
