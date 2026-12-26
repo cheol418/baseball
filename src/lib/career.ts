@@ -1,7 +1,7 @@
 import { RNG, clamp, n50 } from "./rng";
 import { TEAMS, teamById } from "./teams";
 import {
-  ABILITY_LABEL, ABILITY_MAX, abilityKeys, restyle, styleOf, developmentRate, getAb,
+  ABILITY_LABEL, ABILITY_MAX, abilityKeys, restyle, styleBasis, styleOf, TRAINING_PATHS, developmentRate, getAb,
   grow, HELL_LIMIT, hellOdds, injuryRiskMultiplier, makeTrainingOptions, overall, reviseUpside, rollTrainGrade,
   potentialOverall, POSITION_LABEL, setAb,
 } from "./player";
@@ -2337,6 +2337,7 @@ export function advance(prev: GameState, action: Action): GameState {
     case "TRAIN": {
       const opt: TrainingOption | undefined = s.pendingTraining?.find((o) => o.id === action.optionId);
       const styleBefore = styleOf(s.player);
+      const abBefore = { ...s.player.abilities };
       let campInjury = 0;
       // 캠프 훈련 "전" 값을 기록한다 — 지난 시즌 종료 시점과 같다
       s.ovrAtSeasonStart = overall(s.player);
@@ -2480,13 +2481,18 @@ export function advance(prev: GameState, action: Action): GameState {
        * **여기가 유형이 바뀌는 유일한 자리다.** 화면은 `styleOf`로 저장된 값만
        * 읽으므로, 여기서 갈아 끼우지 않는 한 고른 유형이 그대로 간다.
        * `restyle`은 지금 유형보다 뚜렷하게 더 들어맞을 때만 갈아탄다.
+       * 그리고 **방금 키운 능력과 반대로 가는 유형**으로는 바뀌지 않는다.
        */
-      const styleAfter = restyle(s.player);
+      const path = TRAINING_PATHS.find((t) => t.id === opt?.id);
+      const styleAfter = restyle(s.player, path && {
+        main: path.main, leadsTo: path.leadsTo,
+        dropped: path.main.some((k) => getAb(s.player.abilities, k) < getAb(abBefore, k)),
+      });
       if (styleAfter.id !== styleBefore.id) {
         s.player.styleId = styleAfter.id;
         log(s, {
           icon: "🔀", title: "유형 변화", tone: "good",
-          body: `${styleBefore.name} → ${styleAfter.name}. ${styleAfter.desc}`,
+          body: `${styleBefore.name} → ${styleAfter.name}. ${styleAfter.desc}. (${styleBasis(s.player, styleAfter)})`,
         });
         /**
          * 유형이 바뀌는 건 **커리어의 방향이 바뀌는 일**이다.
@@ -2496,7 +2502,10 @@ export function advance(prev: GameState, action: Action): GameState {
         notify(s, {
           icon: "🔀", eyebrow: "Style", title: "유형 변화", tone: "epic",
           body: `${styleAfter.desc}. 겨울을 거듭하며 몸이 다른 선수가 됐습니다.`,
-          change: [{ label: "선수 유형", from: styleBefore.name, to: styleAfter.name }],
+          change: [
+            { label: "선수 유형", from: styleBefore.name, to: styleAfter.name },
+            { label: "강점", from: "—", to: styleBasis(s.player, styleAfter) },
+          ],
         });
       }
       /**

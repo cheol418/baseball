@@ -270,13 +270,54 @@ const restyleMargin = (age: number) =>
       : age <= 27 ? 0.18
         : 0.12;
 
-export function restyle(p: Player): StyleDef {
+/**
+ * 이 겨울의 훈련과 **반대로 가는 유형**인가.
+ *
+ * 유형은 능력치의 모양만 보고 정해지므로, 구속을 지옥 훈련으로 +14 올리고도
+ * 변화구가 더 높다는 이유로 파워피처가 기교파가 됐다 (실제로 겪음).
+ * 방금 키운 능력을 **깎는 쪽 유형**(가중치가 음수)은 그해에는 후보에서 뺀다.
+ *
+ * 서른이 넘어 훈련한 능력이 도리어 내려갔다면 막지 않는다 — 그건 몸이 먼저
+ * 말하는 것이다. 훈련 카드가 약속한 유형(`leadsTo`)도 막지 않는다.
+ */
+function againstTraining(st: StyleDef, p: Player, camp: CampFocus): boolean {
+  if (camp.leadsTo.includes(st.name)) return false;
+  if (!camp.main.some((k) => (st.weights[k] ?? 0) < 0)) return false;
+  return !(p.age >= 30 && camp.dropped);
+}
+
+export interface CampFocus {
+  /** 이 겨울 주력으로 훈련한 능력 */
+  main: AbilityKey[];
+  /** 훈련 카드가 "계속하면 이쪽으로 자란다"고 적은 유형 */
+  leadsTo: string;
+  /** 훈련했는데도 그 능력이 내려갔는가 */
+  dropped: boolean;
+}
+
+export function restyle(p: Player, camp?: CampFocus): StyleDef {
   const now = styleOf(p);
-  const best = deriveStyle(p);
-  if (best.id === now.id) return now;
   const score = styleScores(p);
-  const gain = (score.get(best.id) ?? 0) - (score.get(now.id) ?? 0);
-  return gain >= restyleMargin(p.age) ? best : now;
+  const at = (st: StyleDef) => score.get(st.id) ?? -Infinity;
+  let best = now;
+  for (const st of STYLES) {
+    if (st.kind !== p.kind || (camp && againstTraining(st, p, camp))) continue;
+    if (at(st) > at(best)) best = st;
+  }
+  if (best.id === now.id) return now;
+  return at(best) - at(now) >= restyleMargin(p.age) ? best : now;
+}
+
+/** 이 유형으로 불리는 근거 — 유형을 이루는 능력 중 내 평균을 넘는 것만, 많아야 둘 */
+export function styleBasis(p: Player, st: StyleDef): string {
+  const keys = abilityKeys(p.kind);
+  const mean = keys.reduce((a, k) => a + getAb(p.abilities, k), 0) / keys.length;
+  return keys
+    .filter((k) => (st.weights[k] ?? 0) > 0)
+    .sort((a, b) => getAb(p.abilities, b) - getAb(p.abilities, a))
+    .filter((k, i) => i === 0 || (i === 1 && getAb(p.abilities, k) > mean))
+    .map((k) => `${ABILITY_LABEL[k] ?? k} ${getAb(p.abilities, k)}`)
+    .join(" · ");
 }
 
 /** 유형별 어울리는 포지션 — 생성 화면에서 "추천"으로 안내한다 */

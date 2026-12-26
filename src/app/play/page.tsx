@@ -2231,8 +2231,10 @@ function PlayerTab({ g }: { g: GameState }) {
           )}
           {nick2 && <Row k="별명" v={<b>{nick2}</b>} />}
           <Row k="연봉" v={g.contract
-            ? `${formatMoney(g.contract.salary)} · ${g.contract.years}년 계약 ${
-              g.contract.remaining <= 0 ? "· 마지막 해" : `· 잔여 ${g.contract.remaining + 1}년`
+            ? `${formatMoney(g.contract.salary)} · ${g.contract.years}년 계약${
+              // 1년 계약에 남은 해를 적으면 신인 첫해가 "1년 계약 · 잔여 2년"이 된다
+              g.contract.years <= 1 ? ""
+                : g.contract.remaining <= 0 ? " · 마지막 해" : ` · 올해 포함 ${g.contract.remaining + 1}년 남음`
             }`
             : "—"} />
           <Row k="병역" v={
