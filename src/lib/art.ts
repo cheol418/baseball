@@ -57,16 +57,24 @@ export const portraitOf = (p: Player) => portraitFor(bodyOf(p), stageOf(p.age));
 /** 목록에 쓰는 얼굴 — 초상이 없으면 전신 그림에서 얼굴만 오린다 */
 export const faceOf = (p: Player): ArtName =>
   portraitOf(p) ?? (stageOf(p.age) === "vet" ? farewellOf(p) : (`${bodyOf(p)}-${stageOf(p.age)}-stance` as ArtName));
+/**
+ * 장면 속의 그 사람 — 거포가 계약서에 서명하는데 날씬한 사람이 앉아 있었다 (실제로 겪음).
+ * 큰 체구의 그림이 있으면 그것을, 없으면 원래 장면을 준다. 화면은 `Banner`에 `p`만 넘긴다.
+ */
+export function sceneOf(name: ArtName, p?: Player | null): ArtName {
+  const big = `${name}-heavy`;
+  return p && bodyOf(p) === "heavy" && big in ART ? (big as ArtName) : name;
+}
 export const farewellOf = (p: Player): ArtName => `bye-${bodyOf(p)}` as ArtName;
 
 /** 얼굴이 있는 자리(0~1) — 얼굴만 오려 쓸 때 가운데에 맞춘다 */
 export const FACE: Partial<Record<ArtName, [number, number]>> = {
-  "face-mid-prime": [.52, .27], "face-mid-rookie": [.51, .27], "face-pit-prime": [.5, .27], "face-pit-rookie": [.5, .27],
-  "face-slim-prime": [.51, .25],
+  "face-mid-prime": [.52, 0.307], "face-mid-rookie": [.51, 0.307], "face-pit-prime": [.5, 0.307], "face-pit-rookie": [.5, 0.307],
+  "face-slim-prime": [.51, 0.284],
   "heavy-prime-stance": [.57, .21], "heavy-rookie-stance": [.57, .215], "slim-rookie-stance": [.57, .21],
-  "bye-heavy": [.52, .26], "bye-mid": [.5, .32], "bye-pit": [.5, .32], "bye-slim": [.5, .29],
-  "scene-alone": [.5, .34], "scene-award": [.72, .3], "scene-champion": [.52, .36], "scene-interview": [.48, .4],
-  "scene-draft": [.5, .33], "scene-contract": [.5, .33], "scene-injury": [.45, .3], "scene-army": [.5, .27], "scene-winter": [.55, .24],
+  "bye-heavy": [.52, 0.295], "bye-mid": [.5, 0.364], "bye-pit": [.5, 0.364], "bye-slim": [.5, 0.33],
+  "scene-alone": [.5, 0.386], "scene-award": [.72, 0.341], "scene-champion": [.52, 0.409], "scene-interview": [.48, 0.455],
+  "scene-draft": [.5, 0.375], "scene-contract": [.5, 0.375], "scene-injury": [.45, 0.341], "scene-army": [.5, 0.307], "scene-winter": [.55, 0.273],
   "mgr-stern": [.5, .19], "mgr-warm": [.5, .19], "mgr-analyst": [.5, .19], "mgr-fiery": [.42, .19],
   "mate-star": [.5, .2], "mate-catcher": [.52, .2], "mate-vet": [.55, .2], "mate-rookie": [.48, .23],
   "civ-agent": [.52, .2], "civ-father": [.5, .2], "civ-mother": [.5, .24], "civ-reporter": [.48, .22],
@@ -151,14 +159,18 @@ export function seasonShot(r: SeasonRecord): ArtName | null {
  * 가로로 긴 칸에 걸 때 머리가 잘리지 않게 하는 기준이다.
  */
 export const HEAD: Partial<Record<ArtName, readonly [number, number]>> = {
-  "bye-heavy": [0.155, 0.34], "bye-mid": [0.195, 0.38], "bye-pit": [0.195, 0.38], "bye-slim": [0.205, 0.37],
-  "face-mid-prime": [0.195, 0.36], "face-mid-rookie": [0.195, 0.38],
-  "face-pit-prime": [0.195, 0.37], "face-pit-rookie": [0.195, 0.38],
-  "face-slim-prime": [0.185, 0.33],
-  "cut-hit": [0.11, 0.36], "cut-pitch": [0.18, 0.38],
-  "scene-alone": [0.2, 0.43], "scene-army": [0.2, 0.38], "scene-award": [0.205, 0.4],
-  "scene-champion": [0.135, 0.34], "scene-contract": [0.2, 0.4], "scene-draft": [0.2, 0.39],
-  "scene-injury": [0.195, 0.38], "scene-interview": [0.195, 0.39], "scene-winter": [0.1, 0.28],
+  "bye-heavy": [0.176, 0.386], "bye-mid": [0.222, 0.432], "bye-pit": [0.222, 0.432], "bye-slim": [0.233, 0.42],
+  "face-mid-prime": [0.222, 0.409], "face-mid-rookie": [0.222, 0.432],
+  "face-pit-prime": [0.222, 0.42], "face-pit-rookie": [0.222, 0.432],
+  "face-slim-prime": [0.21, 0.375],
+  "cut-hit": [0.125, 0.409], "cut-pitch": [0.205, 0.432],
+  "scene-alone": [0.227, 0.489], "scene-army": [0.227, 0.432], "scene-award": [0.233, 0.455],
+  "scene-champion": [0.153, 0.386], "scene-contract": [0.227, 0.455], "scene-draft": [0.227, 0.443],
+  "scene-injury": [0.222, 0.432], "scene-interview": [0.222, 0.443], "scene-winter": [0.114, 0.318],
+  "cut-hit-heavy": [0.155, 0.47],
+  "scene-alone-heavy": [0.33, 0.535], "scene-army-heavy": [0.25, 0.41], "scene-award-heavy": [0.24, 0.43],
+  "scene-champion-heavy": [0.19, 0.455], "scene-contract-heavy": [0.32, 0.51], "scene-draft-heavy": [0.25, 0.43],
+  "scene-injury-heavy": [0.345, 0.63], "scene-interview-heavy": [0.315, 0.53], "scene-winter-heavy": [0.28, 0.45],
 };
 
 /** 화면 한 열의 최대 폭 — `.app-shell` */

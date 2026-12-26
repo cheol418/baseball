@@ -13,6 +13,7 @@ import { Art, Banner, Figure } from "@/components/art";
 import { figureOf, groundOf, NATIONAL_COLOR, SCHOOL_COLOR, type ArtName, type Pose } from "@/lib/art";
 import { josa } from "@/lib/josa";
 import { FORM_STYLE, formNote, judgeMonthForm, type MonthForm } from "@/lib/form";
+import { absenceOf, type Absence } from "@/lib/absence";
 import { buzzOf, type Buzz } from "@/lib/buzz";
 import { teamById } from "@/lib/teams";
 import type {
@@ -27,6 +28,8 @@ type Step =
   | {
       kind: "month"; label: string; line: StatLine; cume: StatLine; form: MonthForm; note: string;
       potm?: boolean; level?: MonthLine["level"]; role?: string;
+      /** 다쳐서 비운 달 — 까닭과 돌아올 때를 그 자리에서 말한다 */
+      absence?: Absence | null;
       /** 그달의 기사와 댓글 — 반응이 시즌 끝이 아니라 달마다 돌아온다 */
       buzz?: Buzz;
     }
@@ -208,6 +211,7 @@ function buildSteps(g: GameState, kind: BroadcastKind): Step[] {
       potm: m.potm,
       level: m.level,
       role: m.role,
+      absence: absenceOf(g, m.label, m.line.g),
       /**
        * 기사·댓글은 **아마추어 단계에는 붙지 않는다** — 고교·대학은 월 카드가
        * 아니라 전국대회 카드(`hs`)로 흘러가고, 거기에 프로의 말을 붙이면
@@ -672,7 +676,7 @@ export function Broadcast({ g, kind, onDone, onAction, busy = false }: {
           )}
           {warmup && loading && <LoadingPanel key="warm" {...loading} />}
           {!warmup && step.kind === "month" && <MonthPanel key={`m${cur}`} step={step} p={g.player} color={suit} />}
-          {!warmup && step.kind === "card" && <CardPanel key={`c${cur}`} step={step} color={suit} />}
+          {!warmup && step.kind === "card" && <CardPanel key={`c${cur}`} step={step} p={g.player} color={suit} />}
           {!warmup && step.kind === "round" && <RoundPanel key={`r${cur}`} step={step} p={g.player} color={suit} />}
           {!warmup && step.kind === "hs" && <HsPanel key={`h${cur}`} step={step} p={g.player} color={suit} />}
           {!warmup && step.kind === "game" && <GamePanel key={`g${cur}`} step={step} p={g.player} color={suit} />}
@@ -768,16 +772,28 @@ function MovePanel({ step, p, color }: { step: Extract<Step, { kind: "move" }> }
 }
 
 function MonthPanel({ step, p, color }: { step: Extract<Step, { kind: "month" }> } & Who) {
-  const m = FORM_STYLE[step.form];
-  const pose = FORM_POSE[step.form];
+  const away = step.absence;
+  // 다쳐서 비운 달은 1군이든 2군이든 "출장 없음"이 아니라 부상이다
+  const m = FORM_STYLE[away?.full ? "injured" : step.form];
+  const pose = away?.full ? "down" : FORM_POSE[step.form];
   return (
     <div className="pop">
       <div className="relative flex min-h-[128px] flex-col justify-end pr-[104px]">
         {pose && <Side p={p} color={color} pose={pose} />}
         <span className="text-[38px] font-black leading-none">{step.label}</span>
         <span className="mt-1 text-[12px] font-bold" style={{ color: m.color }}>{m.badge}</span>
-        <div className="mt-1 text-[12px] leading-snug opacity-85">{step.note}</div>
+        <div className="mt-1 text-[12px] leading-snug opacity-85">{away?.full ? away.line : step.note}</div>
       </div>
+
+      {away && (
+        <div className="mt-2.5 flex items-center gap-2 rounded-xl px-3 py-2"
+          style={{ background: "rgba(219,164,152,0.16)", boxShadow: "inset 0 0 0 1px rgba(219,164,152,0.4)" }}>
+          <span className="text-[18px] leading-none">🏥</span>
+          <div className="min-w-0 text-[12px] font-bold leading-snug">
+            {away.full ? <>{away.cause} <span className="opacity-60">·</span> {away.back}</> : away.line}
+          </div>
+        </div>
+      )}
 
       {/* 이달의 선수는 그 달의 하이라이트다 — 배지보다 크게 보여준다 */}
       {step.potm && (
@@ -797,14 +813,14 @@ function MonthPanel({ step, p, color }: { step: Extract<Step, { kind: "month" }>
         </div>
       )}
 
-      <div className="mt-3 grid grid-cols-4 gap-1.5">
+      {!away?.full && <div className="mt-3 grid grid-cols-4 gap-1.5">
         {cells(step.line).map((c) => (
           <div key={c.k} className="rounded-xl bg-white/12 px-1 py-2 text-center">
             <div className="text-[9px] font-bold uppercase tracking-wider opacity-65">{c.k}</div>
             <div className="tabular text-[15px] font-extrabold">{c.v}</div>
           </div>
         ))}
-      </div>
+      </div>}
 
       <div className="mt-3 rounded-xl bg-black/20 px-3 py-2">
         <div className="text-[9px] font-black uppercase tracking-[0.16em] opacity-55">누적</div>
@@ -942,11 +958,11 @@ function GamePanel({ step, p, color }: { step: Extract<Step, { kind: "game" }> }
   );
 }
 
-function CardPanel({ step, color }: { step: Extract<Step, { kind: "card" }>; color: string }) {
+function CardPanel({ step, p, color }: { step: Extract<Step, { kind: "card" }> } & Who) {
   return (
     <div className="pop py-3 text-center">
       {step.scene
-        ? <Banner scene={step.scene} color={color} h={300} />
+        ? <Banner scene={step.scene} p={p} color={color} h={300} />
         : <div className="text-[40px] leading-none">{step.icon}</div>}
       <div className="mt-2 text-[19px] font-black">{step.title}</div>
       <div className="mt-1 text-[12.5px] opacity-80">{step.body}</div>

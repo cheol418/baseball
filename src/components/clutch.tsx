@@ -2,7 +2,7 @@
 
 import { Fragment, useState } from "react";
 import { Art, Figure, SceneArt } from "@/components/art";
-import { bodyOf, figureOf, type ArtName } from "@/lib/art";
+import { bodyOf, figureOf, sceneOf, type ArtName } from "@/lib/art";
 import type { Clutch, ClutchOutcome, ClutchResult } from "@/lib/clutch";
 import type { Player } from "@/lib/types";
 
@@ -118,7 +118,7 @@ export function ClutchCard({ clutch, onPick, busy, dark = false, art }: {
         <DuelStage art={art} clutch={clutch} />
         {/* 고르자마자 터져야 하는 그림이라 미리 받아 둔다 */}
         <span aria-hidden className="absolute h-0 w-0 overflow-hidden">
-          <Art name={art.p.kind === "PITCHER" ? "cut-pitch" : "cut-hit"} color={art.color} eager />
+          <Art name={sceneOf(art.p.kind === "PITCHER" ? "cut-pitch" : "cut-hit", art.p)} color={art.color} eager />
           <Art name={figureOf(art.p, "joy")} color={art.color} eager />
           <Art name={figureOf(art.p, "down")} color={art.color} eager />
         </span>
@@ -257,7 +257,7 @@ export function ClutchReveal({ r, art }: { r: ClutchResult; art: ClutchArt }) {
           </div>
         </div>
         <span aria-hidden className="cut absolute inset-0 overflow-hidden">
-          <SceneArt name={art.p.kind === "PITCHER" ? "cut-pitch" : "cut-hit"} color={art.color} />
+          <SceneArt name={sceneOf(art.p.kind === "PITCHER" ? "cut-pitch" : "cut-hit", art.p)} color={art.color} />
         </span>
       </div>
       <div className="after-cut">

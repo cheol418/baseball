@@ -47,6 +47,13 @@ const SHEETS = [
  * 밤하늘·관중석도 청록이라 **사람이 있는 자리만** 봐야 배경까지 물들지 않는다.
  */
 const FULL = [[0, 0, 1, 1]];
+/**
+ * 원본은 아래쪽 구석(높이의 88~93%)에 생성 도구의 ✦ 표시가 찍혀 나온다. 그 위에서 자른다.
+ * AI로 만든 그림이라는 말은 화면(더보기)에 적어 둔다 — 표시를 자르는 대신 거기서 반드시 밝힌다.
+ */
+const FOOT = 0.88;
+/** 상반신 시트에서 ✦가 옷 위에 찍힌 사람 — 그 위에서 자른다 (시트 높이의 비율) */
+const HEM = { "mgr-fiery": 0.825, "civ-reporter": 0.825 };
 const SCENES = [
   ["b78cd1ed", "face-heavy-rookie", [[.38, .21, .67, .34], [.15, .38, .9, 1]]], ["7c577df4", "face-slim-rookie", FULL], ["aa45f3a5", "face-mid-rookie", FULL],
   ["79e12244", "face-heavy-prime", [[.05, .35, .97, .9]]],
@@ -63,6 +70,17 @@ const SCENES = [
   ["3f52b636", "scene-draft"], ["409f3950", "scene-contract"], ["7d0eae7c", "scene-injury"],
   ["adc33539", "scene-award", null, 0, .7], ["e451b3ab", "scene-army"], ["a814c502", "scene-winter"],
   ["7c833879", "bg-night"], ["8e7cb303", "bg-day"], ["8669827a", "bg-minor"], ["741d94bb", "bg-school"],
+  // 큰 체구 — `sceneOf`가 거포에게 준다
+  ["14e31251", "scene-army-heavy"],
+  ["22790ee2", "scene-interview-heavy", [[.38, .264, .62, .387], [.02, .4, .98, .75]]],
+  ["2a7c9a77", "scene-injury-heavy"],
+  ["2e071777", "scene-draft-heavy"],
+  ["344ee3ed", "scene-contract-heavy"],
+  ["769a96e6", "scene-champion-heavy", [[.1, .229, .93, .55], [0, .52, 1, 1]]],
+  ["838e6371", "cut-hit-heavy", [[0, 0.114, 1, 0.88]]],
+  ["8bb932c2", "scene-award-heavy"],
+  ["db4eacf4", "scene-alone-heavy", [[0.1, 0.37, 0.92, 0.739], [0.4, 0.722, 0.64, 0.88]]],
+  ["fd4ecf5c", "scene-winter-heavy"],
   ["ab372e2e", "bg-studio"], ["f37ea851", "bg-apartment"], ["8faf3075", "bg-penthouse"],
   ["6009916d", "bg-locker"], ["f97f02dc", "bg-gym"], ["eca673d5", "bg-snow"],
 ];
@@ -217,7 +235,8 @@ async function sheet([hash, names, cut]) {
     let c = big[i];
     const q = Math.floor(w / 4);
     if (cut) c = { x0: q * i, x1: q * (i + 1) - 1, y0: Math.min(...big.map((b) => b.y0)), y1: h - 1 };
-    const pad = 3, x0 = Math.max(0, c.x0 - pad), y0 = Math.max(0, c.y0 - pad), x1 = Math.min(w - 1, c.x1 + pad), y1 = Math.min(h - 1, c.y1 + pad);
+    if (HEM[name]) c.y1 = Math.min(c.y1, Math.floor(h * HEM[name]));
+    const pad = HEM[name] ? 0 : 3, x0 = Math.max(0, c.x0 - pad), y0 = Math.max(0, c.y0 - pad), x1 = Math.min(w - 1, c.x1 + pad), y1 = Math.min(h - 1, c.y1 + pad);
     const cw = x1 - x0 + 1, ch = y1 - y0 + 1, px = new Uint8Array(cw * ch * 4);
     for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
       const p = (y + y0) * w + x + x0, o = (y * cw + x) * 4;
@@ -234,9 +253,14 @@ async function sheet([hash, names, cut]) {
  * `keep` — 왼쪽부터 이만큼만 쓴다. 시상식 원본의 트로피가 실존하는 상과 닮아 잘라냈다 */
 async function scene([hash, name, box, lo, keep = 1, skip]) {
   const meta = await sharp(find(hash)).metadata();
+  const height = Math.round(meta.height * FOOT);
   const { data, info } = await sharp(find(hash))
-    .extract({ left: 0, top: 0, width: Math.round(meta.width * keep), height: meta.height })
+    .extract({ left: 0, top: 0, width: Math.round(meta.width * keep), height })
     .resize(Math.round(720 * keep)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  // 네모와 `skip`은 원본 높이로 잰 값이다
+  const fit = (l) => l?.map(([a, b, c, d]) => [a, Math.min(1, b / FOOT), c, Math.min(1, d / FOOT)]);
+  if (box && box !== FULL) box = fit(box);
+  skip = fit(skip);
   const mask = box ? splitUniform(data, info.width, info.height, box, lo, skip) : null;
   await save(name, data, info.width, info.height, mask, 74);
 }

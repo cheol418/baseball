@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Fragment, Suspense, useState } from "react";
+import { Fragment, Suspense, useEffect, useRef, useState } from "react";
 import { AbilityBar, AppBar, Column, Container, Empty, Fold, Pill, Section, SeasonProgress } from "@/components/ui";
 import { Broadcast, type BroadcastKind } from "@/components/broadcast";
 import { KeyStats, SeasonTable, fmt2, fmt3, fmtIP } from "@/components/stats";
@@ -395,7 +395,7 @@ function SeasonReview({ g }: { g: GameState }) {
       <div key={view} className="card rise overflow-hidden px-4 py-4">
         {view === "line" && (<>
         {seasonShot(last) && (
-          <Banner scene={seasonShot(last)!} color={teamById(last.teamId)?.color} h={236} rounded={false} className="-mx-4 -mt-4 mb-3.5">
+          <Banner scene={seasonShot(last)!} p={g.player} color={teamById(last.teamId)?.color} h={236} rounded={false} className="-mx-4 -mt-4 mb-3.5">
             <div className="text-[18px] font-black">
               {last.champion ? "한국시리즈 우승" : last.awards.slice(0, 2).join(" · ")}
             </div>
@@ -652,6 +652,11 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
   const [aim, setAim] = useState<string | null>(null);
   const [epilogue, setEpilogue] = useState<"sum" | "vote" | "card">("sum");
   const turn = (fn: () => void) => { fn(); window.scrollTo(0, 0); };
+  // 훈련 장은 선수 소개를 지나 선택지부터 보여준다 — 작은 폰에서는 한 화면을 다 차지한다
+  const campRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (camp === "train") campRef.current?.scrollIntoView({ block: "start" });
+  }, [camp]);
   const p = g.player;
   const team = g.contract ? teamById(g.contract.teamId) : null;
   const suit = team?.color ?? SCHOOL_COLOR;
@@ -720,7 +725,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
     case "DRAFT": {
       const f = draftForecast(g);
       return (
-        <Wrap eyebrow="Rookie Draft" title="신인 드래프트" art={<Banner scene="scene-draft" h={220} className="mb-3" />}
+        <Wrap eyebrow="Rookie Draft" title="신인 드래프트" art={<Banner scene="scene-draft" p={p} h={220} className="mb-3" />}
           desc={`희망 구단: ${teamById(g.wishTeamId).name}`}>
           <div className="card mb-3 flex gap-2 px-4 py-3">
             <Mini label="지명 확률" value={`${Math.round(f.odds * 100)}%`} />
@@ -751,29 +756,17 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
           // 훈련을 고르는 장에서는 그림을 내린다 — 선택지가 첫 화면에 들어와야 한다
           art={camp === "train" ? null : <PlayerBanner p={p} bg="bg-gym" pose="act" color={suit} h={140} />}
           desc={camp === "resolve" ? "먼저 올해를 어떤 마음으로 치를지 정합니다." : undefined}>
+          <div ref={campRef} className="scroll-mt-[64px]" />
           <SubTabs value={camp} onChange={(v) => turn(() => setCamp(v))} items={[
             { id: "resolve", label: "1. 올해의 각오" }, { id: "train", label: "2. 훈련" },
           ]} />
           {camp === "train" && where && (
-            <div className="card mb-3 flex items-center gap-3 px-3.5 py-2">
-              <div className="min-w-0 flex-1">
-                <div className="text-[12px] font-extrabold">지난 시즌 · {where}</div>
-                <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--ink-3)]">
-                  {rate >= 1.25
-                    ? "매일 실전을 치르며 가장 빠르게 성장하는 시기입니다."
-                    : rate >= 1.08 ? "출전 기회가 충분해 성장에 유리합니다."
-                    : rate >= 0.95 ? "성장 속도는 평범합니다."
-                    : "출전이 적어 성장이 더딥니다."}
-                </p>
-              </div>
-              <div className="shrink-0 text-right">
-                <div className="eyebrow">성장 속도</div>
-                <div className="text-[13px] font-black"
-                  style={{ color: rate >= 1.08 ? "var(--brand-2)" : rate >= 0.95 ? "var(--ink)" : "var(--danger)" }}>
-                  {DEV_RATE_LABEL(rate)}
-                </div>
-                <div className="tabular text-[10px] text-[var(--ink-3)]">×{rate.toFixed(2)}</div>
-              </div>
+            <div className="card mb-2 flex items-center justify-between gap-2 px-3.5 py-1.5 text-[11.5px]">
+              <span className="min-w-0 truncate text-[var(--ink-3)]">지난 시즌 <b className="text-[var(--ink)]">{where}</b></span>
+              <span className="shrink-0 font-black"
+                style={{ color: rate >= 1.08 ? "var(--brand-2)" : rate >= 0.95 ? "var(--ink)" : "var(--danger)" }}>
+                성장 {DEV_RATE_LABEL(rate)} <span className="tabular font-bold">×{rate.toFixed(2)}</span>
+              </span>
             </div>
           )}
           {camp === "resolve" && (<>
@@ -798,29 +791,27 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
           </>)}
 
           {camp === "train" && (<>
-          <div className="eyebrow mb-2 mt-1">훈련 강도</div>
           <HellToggle g={g} on={hell} onChange={setHell} />
 
-          <div className="eyebrow mb-2 mt-4">훈련 방향</div>
-          <p className="mb-2 text-[11px] leading-relaxed text-[var(--ink-3)]">
-            같은 방향을 골라도 <b>잘 풀린 겨울과 헛돈 겨울</b>이 갈립니다.
-            {" "}<b>내 유형</b>이 붙은 훈련을 하면 지금의 {styleOf(p).name} 색깔을 지킵니다.
+          <p className="mb-1.5 mt-2 text-[11px] leading-snug text-[var(--ink-3)]">
+            <b className="text-[var(--gold)]">내 유형</b> 훈련을 하면 {styleOf(p).name} 색깔을 지킵니다.
             {hell && <b className="text-[var(--danger)]"> 지옥 훈련이 켜져 있습니다.</b>}
           </p>
-          <div className="flex flex-col gap-2">
-            {g.pendingTraining?.map((o) => (
+          <div className="grid grid-cols-2 gap-2">
+            {g.pendingTraining?.map((o, i, all) => (
               <button key={o.id} onClick={() => run({ type: "TRAIN", optionId: o.id, hell, resolveId: resolve })} disabled={busy}
-                className="card px-4 py-3 text-left transition hover:!border-[var(--brand)] disabled:opacity-50">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[14px] font-extrabold">{o.icon} {o.name}</span>
-                  {keepsStyle(p, o.id) && <Pill tone="gold">내 유형 · {styleOf(p).name}</Pill>}
+                className={`card flex flex-col px-3 py-2 text-left transition hover:!border-[var(--brand)] disabled:opacity-50 ${
+                  all.length % 2 && i === all.length - 1 ? "col-span-2" : ""}`}>
+                <span className="text-[13px] font-extrabold leading-tight">{o.icon} {o.name}</span>
+                <span className="mt-0.5 block text-[11px] leading-snug text-[var(--ink-3)]">{o.desc}</span>
+                <span className="mt-auto flex flex-wrap items-center gap-1 pt-1">
                   {o.room !== undefined && (
                     <Pill tone={o.room >= 8 ? "brand" : o.room >= 3 ? "neutral" : "danger"}>
                       성장 여지 {o.room}
                     </Pill>
                   )}
-                </div>
-                <div className="mt-0.5 text-[12px] text-[var(--ink-3)]">{o.desc}</div>
+                  {keepsStyle(p, o.id) && <Pill tone="gold">내 유형</Pill>}
+                </span>
               </button>
             ))}
           </div>
@@ -985,7 +976,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
 
     case "MILITARY_CHOICE":
       return (
-        <Wrap eyebrow="Military Service" title="입영 통지" art={<Banner scene="scene-army" h={210} className="mb-3" />}
+        <Wrap eyebrow="Military Service" title="입영 통지" art={<Banner scene="scene-army" p={p} h={210} className="mb-3" />}
           desc={`${MILITARY_DEADLINE}세가 되어 더 이상 병역을 미룰 수 없습니다.`
             + (canVolunteer(g) ? " 복무 형태를 선택하세요." : " 상무 지원 기회는 모두 지나갔습니다.")}>
           <div className="flex flex-col gap-2">
@@ -1016,7 +1007,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
           {/* 전역까지 — 복무는 시즌이 아니라 개월로 센다 */}
           <div className="mb-3 overflow-hidden rounded-xl text-white"
             style={{ background: "linear-gradient(150deg, #3f4a36, #2b3327 60%, #161b13)" }}>
-            <Banner scene="scene-army" h={180} rounded={false} />
+            <Banner scene="scene-army" p={p} h={180} rounded={false} />
             <div className="flex items-center gap-3 px-4 py-3.5">
               <span className="text-[22px]">🎖️</span>
               <div className="min-w-0 flex-1">
@@ -1068,7 +1059,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
           desc="대답에 따라 구단 신뢰 · 동료 관계 · 인지도가 갈립니다.">
           {/* 기자회견장 — 마이크 앞에 선 자리 */}
           <div className="mb-3 overflow-hidden rounded-xl text-white" style={{ background: "#12151c" }}>
-            <Banner scene="scene-interview" color={suit} h={176} rounded={false} />
+            <Banner scene="scene-interview" p={p} color={suit} h={176} rounded={false} />
             <div className="flex items-start gap-3 px-3.5 py-3.5">
               <Avatar name="civ-reporter" size={46} className="bg-white/10" />
               <div className="min-w-0 flex-1">
@@ -1117,7 +1108,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
       if (!n) return null;
       const diff = n.offer - n.previous;
       return (
-        <Wrap eyebrow="Contract" title="연봉 협상" art={<Banner scene="scene-contract" h={170} className="mb-3" />}
+        <Wrap eyebrow="Contract" title="연봉 협상" art={<Banner scene="scene-contract" p={p} h={170} className="mb-3" />}
           desc={josa(`${team?.name ?? "구단"}이(가) 내년 연봉을 제시했습니다.`)}>
           <div className="card mb-3 flex items-center justify-between gap-3 px-4 py-2.5">
             <div>
@@ -1377,7 +1368,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
         <Wrap
           eyebrow="The End"
           title={forced ? "커리어의 끝" : "은퇴 권고"}
-          art={<Banner scene="scene-alone" color={suit} h={270} className="mb-3" />}
+          art={<Banner scene="scene-alone" p={p} color={suit} h={270} className="mb-3" />}
           desc={g.retireReason}>
           {forced ? (
             <Primary onClick={() => run({ type: "RETIRE" })} busy={busy}>유니폼을 벗는다 🎖️</Primary>
@@ -1554,19 +1545,19 @@ function HellToggle({ g, on, onChange }: {
     <div className="grid grid-cols-2 gap-2">
       <button
         onClick={() => onChange(false)}
-        className={`rounded-xl border px-3.5 py-3 text-left transition ${
+        className={`rounded-xl border px-3 py-2 text-left transition ${
           !on ? "border-[var(--brand)] bg-[var(--brand)]/6" : "border-[var(--line)] bg-[var(--surface)]"
         }`}>
         <div className="text-[13.5px] font-extrabold">🏋️ 일반 훈련</div>
-        <p className="mt-1 text-[11px] leading-relaxed text-[var(--ink-3)]">
-          정석대로 한 겨울을 보냅니다. 결과가 확실합니다.
+        <p className="mt-0.5 text-[11px] leading-snug text-[var(--ink-3)]">
+          정석대로. 결과가 확실합니다.
         </p>
       </button>
 
       <button
         onClick={() => !spent && onChange(true)}
         disabled={spent}
-        className={`rounded-xl border px-3.5 py-3 text-left transition ${
+        className={`rounded-xl border px-3 py-2 text-left transition ${
           spent ? "border-[var(--line)] bg-[var(--surface-2)] opacity-55"
             : on ? "border-[var(--danger)] bg-[var(--danger)]/8" : "border-[var(--line)] bg-[var(--surface)]"
         }`}>
@@ -1578,8 +1569,8 @@ function HellToggle({ g, on, onChange }: {
         </div>
         <p className="mt-1 text-[11px] leading-relaxed text-[var(--ink-3)]">
           {spent
-            ? `커리어에 ${HELL_LIMIT}번뿐입니다. 남은 기회가 없습니다.`
-            : <>성공 <b>{odds}%</b>. 되면 크게 늘지만, 실패하면 한 해를 버립니다.</>}
+            ? `${HELL_LIMIT}번을 모두 썼습니다.`
+            : <>성공 <b>{odds}%</b>. 실패하면 한 해를 버립니다.</>}
         </p>
       </button>
     </div>
@@ -1606,7 +1597,7 @@ function SignModal({ g, onSign }: { g: GameState; onSign: () => void }) {
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 px-5 backdrop-blur-[2px]">
       <div className="pop max-h-[88dvh] w-full max-w-[420px] overflow-y-auto rounded-2xl bg-[var(--surface)] shadow-2xl">
-        <Banner scene="scene-contract" h={150} rounded={false} />
+        <Banner scene="scene-contract" p={g.player} h={150} rounded={false} />
         <div className="pinstripe px-5 py-4 text-white" style={{ backgroundColor: t.color }}>
           <div className="flex items-center gap-2.5">
             <Emblem teamId={t.id} size={34} />

@@ -225,7 +225,8 @@ export function SeasonProgress({ phase, year, extra }: {
       key={other.key}
       className="flex shrink-0 items-center gap-1 rounded-full bg-[var(--surface-2)] px-2 py-[3px] text-[10.5px] font-bold text-[var(--ink-3)] opacity-60"
     >
-      <span>{other.icon}</span>{other.label}
+      {/* 좁은 폰에서는 그림만 — 글자까지 넣으면 끝이 잘린다 */}
+      <span>{other.icon}</span><span className="max-[400px]:sr-only">{other.label}</span>
     </span>
   );
 

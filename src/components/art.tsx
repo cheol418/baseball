@@ -2,7 +2,7 @@
 
 import { useState, type CSSProperties, type ReactNode } from "react";
 import {
-  FACE, figureOf, portraitOf, faceOf, stageOf, type ArtName, type Pose, type Shot, COLUMN, sceneFit,
+  FACE, figureOf, portraitOf, faceOf, stageOf, sceneOf, type ArtName, type Pose, type Shot, COLUMN, sceneFit,
 } from "@/lib/art";
 import { ART } from "@/lib/artsize";
 import type { Player } from "@/lib/types";
@@ -120,10 +120,14 @@ export function SceneArt({ name, color }: { name: ArtName; color?: string }) {
  * 가로로 긴 그림 띠 — 장면 한 장이거나, 배경 위에 사람을 세운 것.
  * 글(`children`)은 아래쪽 어두운 띠 위에 얹는다.
  */
-export function Banner({ scene, bg, actors = [], color, h = 190, y, children, className = "", rounded = true }: {
-  scene?: ArtName; bg?: ArtName; actors?: Actor[]; color?: string; h?: number; y?: number;
+export function Banner({ scene: shot, p, bg, actors = [], color, h = 190, y, children, className = "", rounded = true }: {
+  scene?: ArtName;
+  /** 장면 속에 설 선수 — 체형에 맞는 그림을 고른다 */
+  p?: Player;
+  bg?: ArtName; actors?: Actor[]; color?: string; h?: number; y?: number;
   children?: ReactNode; className?: string; rounded?: boolean;
 }) {
+  const scene = shot && sceneOf(shot, p);
   const fit = scene ? sceneFit(scene, h, !!children) : null;
   return (
     <div className={`relative overflow-hidden text-white ${rounded ? "rounded-xl" : ""} ${className}`}
@@ -154,7 +158,7 @@ export function Banner({ scene, bg, actors = [], color, h = 190, y, children, cl
 export function ShotBanner({ shot, p, color, h = 170, rounded = false }: {
   shot: Shot; p: Player; color?: string; h?: number; rounded?: boolean;
 }) {
-  if ("scene" in shot) return <Banner scene={shot.scene} color={color} h={h} rounded={rounded} />;
+  if ("scene" in shot) return <Banner scene={shot.scene} p={p} color={color} h={h} rounded={rounded} />;
   return (
     <Banner bg={shot.bg} h={h} rounded={rounded} y={0.45}
       actors={[{ name: shot.who ?? figureOf(p, shot.pose ?? "ready"), color, h: shot.who ? h * 0.95 : h * 1.3, bottom: shot.who ? 0 : -h * 0.42 }]} />
