@@ -22,6 +22,7 @@ import { ShareCardBox } from "@/components/share";
 import { fastForward, type FastResult } from "@/lib/fast";
 import { fanFeed, seasonHeadline } from "@/lib/flavor";
 import { HOF_CUT, HOF_WAIT, legacyContext, secondLifeOptions } from "@/lib/legacy";
+import { evenNote } from "@/lib/postseason";
 import { allTimeRanks, nickname } from "@/lib/records";
 import { SANGMU_MAX_TRIES, isAgeEligible, TOURNAMENTS } from "@/lib/national";
 import {
@@ -648,6 +649,7 @@ function PostseasonBox({ rec }: { rec: SeasonRecord }) {
               </td>
               <td className={`px-1.5 py-1.5 text-right font-extrabold ${r.win ? "text-[var(--brand)]" : "text-[var(--danger)]"}`}>
                 {r.score}
+                {evenNote(r.score) && <span className="block text-[9.5px] font-semibold text-[var(--ink-3)]">4위 +1승</span>}
               </td>
               {row(r.line ?? ps.line).map((v, j) => <td key={j} className="px-1.5 py-1.5 text-right text-[var(--ink-2)]">{v}</td>)}
             </tr>

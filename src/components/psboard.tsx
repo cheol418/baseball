@@ -49,8 +49,9 @@ export function MatchPanel({ s, side, onNext }: { s: PsSeries; side: Sides; onNe
       <div className="text-center">
         <div className="text-[22px] font-black leading-tight">{s.name}</div>
         <div className="mt-1 text-[12px] font-bold opacity-75">
-          {s.maxGames === 1 ? "한 경기로 가립니다" : `${s.maxGames}전 ${s.need}선승제`}
-          {NEXT[s.name] ? ` · 이기면 ${NEXT[s.name]}` : " · 이기면 우승"}
+          {s.need < s.oppNeed ? `1승을 안고 시작 · 한 번만 이기면 ${NEXT[s.name]}`
+            : s.need > s.oppNeed ? `두 번 다 이겨야 ${NEXT[s.name]}`
+              : `${s.maxGames === 1 ? "한 경기로 가립니다" : `${s.maxGames}전 ${s.need}선승제`} · 이기면 ${NEXT[s.name] ?? "우승"}`}
         </div>
       </div>
 
@@ -88,7 +89,7 @@ export function MatchPanel({ s, side, onNext }: { s: PsSeries; side: Sides; onNe
           <div className="mt-0.5 font-extrabold leading-snug">
             {s.maxGames === 1
               ? side.pitcher ? (first.appeared && side.starter ? "선발 등판" : "불펜 대기") : "선발 출전"
-              : `${s.homeGames.join("·")}차전`}
+              : s.homeGames.length ? `${s.homeGames.join("·")}차전` : "없음 · 모두 원정"}
           </div>
         </div>
       </div>
@@ -170,7 +171,7 @@ export function PsGamePanel({ s, q, side, paused, onEnd }: {
         </span>
         {s.maxGames > 1 && (
           <span className="flex shrink-0 items-center gap-1.5 text-[11px] font-bold">
-            <Wins n={w} need={s.need} mine /><span className="num opacity-70">{w}-{l}</span><Wins n={l} need={s.need} />
+            <Wins n={w} need={s.need} mine /><span className="num opacity-70">{w}-{l}</span><Wins n={l} need={s.oppNeed} />
           </span>
         )}
       </div>
