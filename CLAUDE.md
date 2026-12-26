@@ -22,6 +22,7 @@ npx tsx scripts/features.ts   # 이벤트 체인·목표·대기록 발생률
 npx tsx scripts/war.ts        # WAR가 세이버메트릭스 표준식과 맞는지
 npx tsx scripts/training.ts   # 훈련 선택지별 성장량 비교
 npx tsx scripts/hellcheck.ts  # 지옥 훈련이 항상 최고인지 (1500건 전수)
+npx tsx scripts/artcheck.ts   # 부르는 그림이 다 있는지 · 어느 폭에서도 머리가 안 잘리는지
 npx tsx scripts/textcheck.ts  # 화면 문구에 null/undefined가 박히는지 (25만건)
 ```
 
@@ -139,6 +140,41 @@ stacking context를 만들어, 그 안에서 그린 `fixed`는 sticky 탭 바보
 능력치 막대는 `ABILITY_MAX(120)` 기준으로 그린다. 0~100 기준으로 그리면
 98이 꽉 찬 것처럼 보여 "상한이 99인가?"라는 오해가 생긴다. (실제로 겪음)
 
+#### 한 화면에 다 쌓지 않는다
+
+홈 한 장에 선수단·전당·도감·백업·게임 방법이 세로로 쌓여 있어, 켤 때마다 게임이 아니라
+문서를 여는 것 같았다 (실제로 겪음). 단계별로 길이를 재 보니 기록 탭 5.9화면 ·
+은퇴 2.4 · 스프링캠프 2.3 · 우승 시즌 총평 2.2 · 스토브리그 2.1이었다.
+
+- **타이틀(`/`)은 스크롤이 없다** (`.screen-fixed`). 이어하기와 새 인생 시작만 하고,
+  나머지는 아래 메뉴(`HomeNav`)로 `/players` `/hall` `/codex` `/more`에 나눈다
+- 경기 안의 메뉴도 **아래**에 둔다 (`BottomBar`). 위에 두면 이름표·진행 바와 겹겹이 쌓인다
+- 두 화면이 넘는 자리는 `SubTabs`로 나눈다. 한 화면이면 그냥 보여준다
+- 스프링캠프는 **각오 → 훈련** 두 장, 스토브리그는 **집 → 이적 시장** 두 장
+
+#### 그림
+
+그림은 `lib/art.ts`가 고르고 `components/art.tsx`가 그린다. 화면에서 파일 이름을 직접 짓지 않는다.
+
+- **그림 한 장이 열 구단을 입는다** — 유니폼 자리를 회색으로 굽고 마스크(`이름.m.webp`)로
+  구단색을 곱한다. 구단별로 그림을 따로 만들지 않는다
+- 체형은 유형이 정한다 — 거포는 크고, 교타자·출루형·대도·호타준족은 날씬하다. 나이는 셋(≤22 · ≤33 · 34+)
+- **가로 칸에 거는 장면은 `sceneFit`을 지난다.** `object-position`의 %로 맞추면 폭마다 다른 곳이
+  잘린다 — 390px에서 멀쩡하던 인터뷰가 460px에서 모자를 잃었다 (실제로 겪음).
+  새 장면을 넣으면 `HEAD`에 머리 꼭대기·턱의 높이를 적는다. `artcheck`가 280~460px을 전부 본다
+- 그림과 색은 **한 겹으로 묶어 디코딩이 끝난 뒤** 켠다. 마스크가 먼저 도착해 얼굴 없는
+  유니폼만 떠 있었다 (실제로 겪음)
+- **초상은 `portraitFor`가 있을 때만 준다.** 거포 전부와 어린 날쌘돌이, 노장은 `null`이고
+  그때는 전신 그림을 세운다 — 겁먹은 초상이라 우승한 다음 날에도 울상이었다 (실제로 겪음)
+- 갈림길 그림은 `eventShot(key)`가 고른다. 광고 제안에도 완장에도 절망한 얼굴이 떴다 (실제로 겪음).
+  새 이벤트를 넣으면 여기에도 넣는다 (안 넣으면 훈련장)
+- **얼굴 위에 글을 얹지 않는다** — 시즌 머리의 글은 왼쪽 칸에서 멈춘다
+- 누른 자리에서 결과가 나와야 한다. 올스타 승부처를 확정하면 맨 위로 올라가
+  결과 장면이 화면 밖에서 지나갔다 (실제로 겪음)
+- `public/art`와 `lib/artsize.ts`는 `node scripts/art.mjs <원본 폴더>`가 굽는다. 손으로 고치지 않는다.
+  원본은 저장소에 없다. 안 쓰는 그림은 `IDLE`에 적어 번들에서 뺀다
+- 화면을 고쳤으면 **340 · 390 · 460px에서 직접 플레이하며 본다.** 한 폭만 보고 넘어가지 않는다
+
 ### 6. 보직 판정은 `roles.ts`만 쓴다
 `role.includes("선발")` 같은 문자열 비교를 새로 쓰지 않는다.
 `roleTier()` · `isRotationRole()` · `isFranchiseRole()` · `isEverydayRole()`을 쓴다.
@@ -190,10 +226,14 @@ stacking context를 만들어, 그 안에서 그린 `fixed`는 sticky 탭 바보
 | `card.ts` | **은퇴 성적표** — 밖으로 나가는 한 장 (순수 모델 · 그리기는 `components/share.tsx`) |
 | `codex.ts` | **도감** — 커리어가 끝나도 남는 127칸 (새로 세지 않고 세이브에서 뽑는다) |
 | `backup.ts` | **세이브 내보내기·가져오기** — 나중에 클라우드 동기화가 그대로 쓴다 |
+| `art.ts` | **그림의 단일 소스** — 체형·나이·자세·장면·통보마다 어느 그림인지, 머리 자리(`HEAD`)와 거는 법(`sceneFit`) |
+| `artsize.ts` | 그림 크기표 (`scripts/art.mjs`가 만든다 — 손대지 않는다) |
+| `phases.ts` | 단계 이름 — 타이틀의 이어하기와 선수단이 같이 쓴다 |
 | `storage.ts` | localStorage + `useSyncExternalStore` |
 
-UI는 `src/app/page.tsx`(홈) · `create/page.tsx`(4단계 생성) · `play/[id]/page.tsx`(본편 4탭) ·
-`components/broadcast.tsx`(월별 중계 연출).
+UI는 `src/app/page.tsx`(타이틀) · `players` `hall` `codex` `more`(바깥 화면) · `create/page.tsx`(4단계 생성) · `play/[id]/page.tsx`(본편 4탭) ·
+`components/broadcast.tsx`(월별 중계 연출) · `components/art.tsx`(그림) ·
+`components/homenav.tsx`(아래 메뉴) · `components/logo.tsx`(타이틀 로고).
 
 ## 시즌 흐름
 
@@ -270,6 +310,8 @@ UI는 `src/app/page.tsx`(홈) · `create/page.tsx`(4단계 생성) · `play/[id]
 | 전성기 OVR | 커리어 최고 평균 **83.7** · 도달 28.3세 (나이별 평균은 27~28세에 80 안팎). 잠재력을 넉넉히 둔 결과다 — `ROOM_LEVEL` 참고 |
 | 은퇴 | 평균 36.5세, 1군 15시즌 안팎 (34세부터 은퇴 권고, 거부 가능) |
 | ★ 보장 계약 중의 은퇴 사유 | **재계약할 것이 없는데 "재계약 대상에서 제외"될 수 없다** — 3년 FA 계약을 맺은 이듬해에 그 문구가 떴다 (실제로 겪음). 계약이 남았으면 ① 2군에서 두 시즌 보냈다는 이유로는 안 자른다(남은 연봉을 다 줘야 하므로 그냥 2군에 둔다) ② 기량이 바닥나 내보낼 때는 "남은 계약을 떠안고 방출"이라고 적는다. 계약을 아예 방패로 쓰면 은퇴가 한 살 늦어져 서른아홉 주전이 흔해진다 — 막는 것은 **말이 안 되는 사유**뿐이다 |
+| 타이틀을 딴 해에는 안 자른다 | 서른여섯에 40홈런으로 홈런왕을 하고 그 겨울에 방출됐다 (실제로 겪음). 마흔 전이고 그해 1군에서 올스타 말고 상을 받았으면 기량 문턱으로 내보내지 않는다. 은퇴 평균 +0.1세 |
+| 통산 WAR은 1군만 | `computeHof().war`는 `seasonsAtLevel`로 센다 — 2군을 오간 해를 통째로 더해 은퇴 화면 43.6, 성적표 40.4로 갈라졌다. 전당 **점수**의 셈은 그대로 둔다 |
 | 통산 연봉 | 은퇴 화면에 함께 낸다 — 2군·복무 시즌도 연봉은 나왔으므로 1군만 세지 않는다. 중앙 63억 · 레전드 평균 105억 · 최대 372억 (`scripts/earned.ts`) |
 | 노장 생존 | 35세 84% · 37세 30% · 39세 2.5% — 서른아홉 주전은 리그에 한둘이어야 한다 |
 | 에이징 낙폭 | 같은 선수 기준 35세 −5 · 38세 −9 · 40세 −12 (실제 곡선과 일치) |
@@ -503,7 +545,7 @@ Vercel 기본 주소(`baseball-<해시>-levilee-s-projects`)도 쓰지 않는다
 `titles`(성적 대비 수상), `titlebar`(부문별 기준선·수상률), `nego`(협상 도박 균형), `negotext`(협상 통보 문구), `integrity`(기록 불변식), `valuecheck`(값의 범위), `goaltext`(목표 표기↔판정), `campreport`(훈련 몫 ↔ 나이 몫), `logic`(칸 사이의 모순), `ceiling`(천장·훈련 몫), `headroom`(성장 여지), `traincover`(훈련 방향의 덮개), `injurybal`(부상 빈도·무게), `earlygame`(초반 여덟 시즌), `rolebar`(OVR ↔ 보직), `fair`(자리만 바꿨을 때의 격차), `stylewar`(같은 OVR에서 유형의 값), `styledrift`(유형 격차가 어디서 오는가), `stylestart`(고른 유형 ↔ 생성 능력치), `styletrain`(훈련 방향 ↔ 유형 변화), `roleswitch`(보직·포지션 전환), `traingrade`(훈련 성과 분포), `agency`(선택의 무게), `decisions`(결정 밀도), `repeat`(장면 반복), `oddscheck`(표기 확률 검수), `rivals`(동기 분포·타이틀 중복), `fame`(인지도 눈금), `leagueavg`(리그 평균 기준), `injurymonth`(부상의 달력 배치), `wish`(희망 구단의 무게), `park`(구장 효과 크기), `scenefit`(장면↔자리 일치), `service2`(복무 방침의 값), `ability`(특수능력 보유·상실), `abilitysim`(구현 전 드라이런), `media`(인터뷰의 무게), `backup`(내보내기 왕복·합치기 규칙), `squad`(동료 교체·자리 경쟁), `squadsim`(구현 전 드라이런), `manager`(재임·성향 중립성), `league`(판도 변화·평균 고정), `powerfit`(전력 ↔ 보직), `worldcheck`(동료·감독·리그의 상태 모순), `wl`(투수 승패), `randomcreate`(랜덤 조합 정합성), `agelimit`(AG 연령 제한), `wl`(투수 승패), `ipfmt`(이닝 표기), `titlebar`(부문별 기준선), `asscore`(올스타 스코어↔승패), `asorder`(올스타 정보 유출), `textcheck`(문구 빈칸),
 `service_fa`(서비스타임 ↔ FA 도달), `titlemark`(타이틀↔기록 대응),
 `monthform`(월별 단계 분포·이달의 선수), `mvppay`(성적 대비 제시액),
-`determinism`(같은 시드 ↔ 같은 커리어), `namecheck`(실존 야구인 이름), `codex`(도감이 실제로 채워지는가), `cardcheck`(은퇴 성적표의 빈칸·숫자·팀), `roleshift`(보직 이동 통보의 방향), `abilitygate`(특수능력 조건 ↔ 통보 문구), `clutch`(승부처 선택지 균형), `clutchwin`(승부처 문구 ↔ 경기 결과), `clutchgame`(승부처 ↔ 출장 기록), `clutchseat`(장면 ↔ 그 달의 자리), `clutchsay`(승부처 버튼의 가짓수), `buzz`(기사·댓글 ↔ 그달 기록), `teamname`(옛 구단명이 남았는지 · 옛 세이브 변환), `acecheck`(에이스 = 선발 계산), `voice`(투수·타자·보직에 맞는 말), `feedcheck`(시즌 총평·인터뷰 ↔ 그해 뛴 자리), `clutchbase`(승부처 장면·버튼·결과 ↔ 주자·실제 경기), `fagate`(FA를 막는 조건),
+`artcheck`(그림 파일·머리 잘림), `determinism`(같은 시드 ↔ 같은 커리어), `namecheck`(실존 야구인 이름), `codex`(도감이 실제로 채워지는가), `cardcheck`(은퇴 성적표의 빈칸·숫자·팀), `roleshift`(보직 이동 통보의 방향), `abilitygate`(특수능력 조건 ↔ 통보 문구), `clutch`(승부처 선택지 균형), `clutchwin`(승부처 문구 ↔ 경기 결과), `clutchgame`(승부처 ↔ 출장 기록), `clutchseat`(장면 ↔ 그 달의 자리), `clutchsay`(승부처 버튼의 가짓수), `buzz`(기사·댓글 ↔ 그달 기록), `teamname`(옛 구단명이 남았는지 · 옛 세이브 변환), `acecheck`(에이스 = 선발 계산), `voice`(투수·타자·보직에 맞는 말), `feedcheck`(시즌 총평·인터뷰 ↔ 그해 뛴 자리), `clutchbase`(승부처 장면·버튼·결과 ↔ 주자·실제 경기), `fagate`(FA를 막는 조건),
 `aging2`·`aging3`(나이별 기록·OVR 낙폭), `refused`(은퇴 권고 거부 후 협상),
 `games2`(입지별 출전 경기)를 쓴다.
 

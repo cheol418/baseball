@@ -9,12 +9,14 @@ import { isRotationRole, roleShift, roleTier } from "@/lib/roles";
 import { RNG } from "@/lib/rng";
 import { amateurSlot, type Clutch, type ClutchResult } from "@/lib/clutch";
 import { ClutchCard, ClutchReveal } from "@/components/clutch";
+import { Art, Banner, Figure } from "@/components/art";
+import { figureOf, groundOf, NATIONAL_COLOR, SCHOOL_COLOR, type ArtName, type Pose } from "@/lib/art";
 import { josa } from "@/lib/josa";
 import { FORM_STYLE, formNote, judgeMonthForm, type MonthForm } from "@/lib/form";
 import { buzzOf, type Buzz } from "@/lib/buzz";
 import { teamById } from "@/lib/teams";
 import type {
-  AmateurTournament, GameState, HitterLine, IntlGame, MonthLine, PitcherLine, StatLine, TournamentSlot,
+  AmateurTournament, GameState, Player, HitterLine, IntlGame, MonthLine, PitcherLine, StatLine, TournamentSlot,
 } from "@/lib/types";
 
 export type BroadcastKind = "H1" | "H2" | "PS" | "HS" | "INTL";
@@ -33,7 +35,7 @@ type Step =
       kind: "clutch"; situation: Clutch; r?: ClutchResult; where?: "AS" | "INTL" | "PS" | "AM";
       level?: MonthLine["level"]; role?: string;
     }
-  | { kind: "card"; icon: string; title: string; body: string; tone: "good" | "bad" | "epic" | "neutral" }
+  | { kind: "card"; icon: string; title: string; body: string; tone: "good" | "bad" | "epic" | "neutral"; scene?: ArtName }
   | { kind: "round"; name: string; opponent: string; win: boolean; score: string }
   | { kind: "hs"; t: AmateurTournament }
   /** 엔트리 이동 통보 — 콜업·말소는 커리어가 꺾이는 순간이라 따로 보여준다 */
@@ -166,7 +168,7 @@ function buildSteps(g: GameState, kind: BroadcastKind): Step[] {
       });
     }
     steps.push(ps.champion
-      ? { kind: "card", icon: "🏆", title: "한국시리즈 우승", body: josa(`${teamById(g.contract?.teamId ?? "").name}이(가) 정상에 올랐습니다!`), tone: "epic" }
+      ? { kind: "card", icon: "🏆", scene: "scene-champion", title: "한국시리즈 우승", body: josa(`${teamById(g.contract?.teamId ?? "").name}이(가) 정상에 올랐습니다!`), tone: "epic" }
       : { kind: "card", icon: "🍁", title: "가을야구 종료", body: "다음을 기약합니다.", tone: "neutral" });
     return steps;
   }
@@ -586,11 +588,21 @@ export function Broadcast({ g, kind, onDone, onAction, busy = false }: {
   const step = steps[cur];
   if (!step) return null;
   const stepMs = stepDuration(step);
+  /** 무대 — 어디서 뛰는 달인지가 배경으로 보인다. 낮 경기는 봄과 초가을에만 둔다 */
+  const amateur = kind === "HS";
+  const dayGame = step.kind === "month" && /^(4|5|9)월/.test(step.label);
+  const ground = amateur ? groundOf("HS")
+    : groundOf(kind === "H1" || kind === "H2" ? seat.level as MonthLine["level"] : "KBO", dayGame);
+  const suit = kind === "INTL" ? NATIONAL_COLOR : amateur ? SCHOOL_COLOR : accent;
+  const art = { p: g.player, color: suit, bg: ground };
 
   return (
     <div className="flex min-h-[62vh] flex-col justify-center px-4 py-6">
       <div className="ballpark relative overflow-hidden rounded-2xl text-white shadow-lg"
         style={{ background: `linear-gradient(150deg, ${accent}, ${accent}dd 60%, #06182c)` }}>
+        <Art key={ground} name={ground} y={0.3} eager style={{ position: "absolute", inset: 0, opacity: 0.55 }} />
+        <span aria-hidden className="absolute inset-0"
+          style={{ background: `linear-gradient(180deg, ${accent}cc, ${accent}99 30%, rgba(6,18,34,.88) 78%)` }} />
         {/* 헤더 */}
         <div className="relative flex items-center justify-between px-4 pt-4">
           <div className="min-w-0">
@@ -621,7 +633,7 @@ export function Broadcast({ g, kind, onDone, onAction, busy = false }: {
         </div>
 
         {/* 진행 표시 — 국제대회는 남은 경기 수가 결과를 알려주므로 칸을 나누지 않는다 */}
-        <div className="mt-3 flex gap-1 px-4">
+        <div className="relative mt-3 flex gap-1 px-4">
           {(kind === "INTL" ? [0] : steps).map((_, idx) => {
             // 로딩 화면이 떠 있는 동안에는 채우지 않는다. 여기서 애니메이션을
             // 걸어두면 첫 칸만 로딩 시간(1.5초)까지 얹혀 혼자 느리게 찬다.
@@ -659,16 +671,16 @@ export function Broadcast({ g, kind, onDone, onAction, busy = false }: {
             />
           )}
           {warmup && loading && <LoadingPanel key="warm" {...loading} />}
-          {!warmup && step.kind === "month" && <MonthPanel key={`m${cur}`} step={step} />}
-          {!warmup && step.kind === "card" && <CardPanel key={`c${cur}`} step={step} />}
-          {!warmup && step.kind === "round" && <RoundPanel key={`r${cur}`} step={step} />}
-          {!warmup && step.kind === "hs" && <HsPanel key={`h${cur}`} step={step} />}
-          {!warmup && step.kind === "game" && <GamePanel key={`g${cur}`} step={step} />}
+          {!warmup && step.kind === "month" && <MonthPanel key={`m${cur}`} step={step} p={g.player} color={suit} />}
+          {!warmup && step.kind === "card" && <CardPanel key={`c${cur}`} step={step} color={suit} />}
+          {!warmup && step.kind === "round" && <RoundPanel key={`r${cur}`} step={step} p={g.player} color={suit} />}
+          {!warmup && step.kind === "hs" && <HsPanel key={`h${cur}`} step={step} p={g.player} color={suit} />}
+          {!warmup && step.kind === "game" && <GamePanel key={`g${cur}`} step={step} p={g.player} color={suit} />}
           {!warmup && step.kind === "clutch" && (
             <div key={`k${cur}`}>
               {step.r ? (
                 <>
-                  <ClutchReveal r={step.r} />
+                  <ClutchReveal r={step.r} art={art} />
                   <button
                     onClick={() => setI((v) => v + 1)}
                     className="mt-4 w-full rounded-xl bg-white/90 py-2.5 text-[13px] font-extrabold text-[#0e2a4d] transition hover:bg-white">
@@ -677,6 +689,7 @@ export function Broadcast({ g, kind, onDone, onAction, busy = false }: {
                 </>
               ) : (
                 <ClutchCard
+                  art={art}
                   clutch={step.situation}
                   busy={busy}
                   dark
@@ -687,7 +700,7 @@ export function Broadcast({ g, kind, onDone, onAction, busy = false }: {
           )}
           {!warmup && step.kind === "move" && (
             <div key={`v${cur}`}>
-              <MovePanel step={step} />
+              <MovePanel step={step} p={g.player} color={suit} />
               {/* 1군↔2군은 중계 뒤 오버레이가 확인을 받는다 — 여기서 또 멈추지 않는다 */}
               {step.move.type === "ROLE" && (
                 <button
@@ -708,8 +721,17 @@ export function Broadcast({ g, kind, onDone, onAction, busy = false }: {
   );
 }
 
+/** 카드 오른쪽에 서는 선수 — 그달이 어땠는지 몸짓으로 먼저 읽힌다 */
+function Side({ p, color, pose, h = 128 }: { p: Player; color: string; pose: Pose; h?: number }) {
+  return <Figure name={figureOf(p, pose)} color={color} h={h} className="art-shadow" style={{ position: "absolute", right: 0, top: 0 }} />;
+}
+type Who = { p: Player; color: string };
+const FORM_POSE: Record<MonthForm, Pose | null> = {
+  peak: "joy", hot: "act", normal: "ready", cold: "down", slump: "down", injured: null, out: null,
+};
+
 /** 1군 콜업 · 2군 말소 통보 */
-function MovePanel({ step }: { step: Extract<Step, { kind: "move" }> }) {
+function MovePanel({ step, p, color }: { step: Extract<Step, { kind: "move" }> } & Who) {
   const t = step.move.type;
   // 티어가 같은 이동은 **옆으로 간 것**이다 — 하락으로 적으면 안 한 일을 적는다
   const shift = roleShift(step.fromRole, step.move.role);
@@ -720,9 +742,8 @@ function MovePanel({ step }: { step: Extract<Step, { kind: "move" }> }) {
       : shift === "UP" ? "보직 상승" : shift === "SIDE" ? "보직 변경" : "보직 하락";
   return (
     <div className="pop text-center">
-      <div className="text-[40px] leading-none">
-        {t === "UP" ? "⬆️" : t === "DOWN" ? "⬇️" : shift === "UP" ? "📈" : side ? "🔁" : "📉"}
-      </div>
+      <Banner bg={t === "UP" ? "bg-night" : t === "DOWN" ? "bg-minor" : "bg-locker"} h={170} y={0.45}
+        actors={[{ name: figureOf(p, good ? "joy" : side ? "ready" : "down"), color, h: 214, bottom: -62 }]} />
       <div className="mt-2 text-[10px] font-black uppercase tracking-[0.2em] opacity-60">
         {step.teamName} · {step.month} 종료
       </div>
@@ -746,15 +767,17 @@ function MovePanel({ step }: { step: Extract<Step, { kind: "move" }> }) {
   );
 }
 
-function MonthPanel({ step }: { step: Extract<Step, { kind: "month" }> }) {
+function MonthPanel({ step, p, color }: { step: Extract<Step, { kind: "month" }> } & Who) {
   const m = FORM_STYLE[step.form];
+  const pose = FORM_POSE[step.form];
   return (
     <div className="pop">
-      <div className="flex items-baseline gap-2">
-        <span className="text-[34px] font-black leading-none">{step.label}</span>
-        <span className="text-[11px] font-bold" style={{ color: m.color }}>{m.badge}</span>
+      <div className="relative flex min-h-[128px] flex-col justify-end pr-[104px]">
+        {pose && <Side p={p} color={color} pose={pose} />}
+        <span className="text-[38px] font-black leading-none">{step.label}</span>
+        <span className="mt-1 text-[12px] font-bold" style={{ color: m.color }}>{m.badge}</span>
+        <div className="mt-1 text-[12px] leading-snug opacity-85">{step.note}</div>
       </div>
-      <div className="mt-1 text-[12px] opacity-80">{step.note}</div>
 
       {/* 이달의 선수는 그 달의 하이라이트다 — 배지보다 크게 보여준다 */}
       {step.potm && (
@@ -841,14 +864,15 @@ const RANK: Record<string, number> = {
   "16강 탈락": 0, "8강": 1, "4강": 2, "준우승": 3, "우승": 4,
 };
 
-function HsPanel({ step }: { step: Extract<Step, { kind: "hs" }> }) {
+function HsPanel({ step, p, color }: { step: Extract<Step, { kind: "hs" }> } & Who) {
   const { t } = step;
   const good = RANK[t.placement] >= 3;
   return (
     <div className="pop">
-      <div className="flex items-baseline gap-2">
+      <div className="relative flex min-h-[118px] flex-col justify-end pr-[104px]">
+        <Side p={p} color={color} h={118} pose={good ? "joy" : RANK[t.placement] >= 1 ? "ready" : "down"} />
         <span className="text-[26px] font-black leading-none">{t.month}월</span>
-        <span className="text-[15px] font-extrabold">{t.name}</span>
+        <span className="mt-1 text-[15px] font-extrabold">{t.name}</span>
       </div>
       <div className="mt-1.5 flex items-center gap-2">
         <span className="rounded-lg px-2.5 py-1 text-[16px] font-black"
@@ -881,13 +905,16 @@ function HsPanel({ step }: { step: Extract<Step, { kind: "hs" }> }) {
 }
 
 /** 올스타전 · 국제대회 단일 경기 */
-function GamePanel({ step }: { step: Extract<Step, { kind: "game" }> }) {
+function GamePanel({ step, p, color }: { step: Extract<Step, { kind: "game" }> } & Who) {
   return (
     <div className="pop">
+      <div className="relative flex min-h-[118px] flex-col justify-end pr-[104px]">
+        <Side p={p} color={color} h={118} pose={step.won ? "joy" : "down"} />
       <div className="text-[10px] font-black uppercase tracking-[0.16em] opacity-60">{step.tag}</div>
       <div className="mt-0.5 flex items-baseline gap-2">
         <span className="text-[17px] font-black">{step.round}</span>
         {step.mvp && <span className="text-[11px] font-black" style={{ color: "#e3c07a" }}>🌟 MVP</span>}
+      </div>
       </div>
 
       <div className="mt-2.5 flex items-center justify-between gap-3">
@@ -915,19 +942,23 @@ function GamePanel({ step }: { step: Extract<Step, { kind: "game" }> }) {
   );
 }
 
-function CardPanel({ step }: { step: Extract<Step, { kind: "card" }> }) {
+function CardPanel({ step, color }: { step: Extract<Step, { kind: "card" }>; color: string }) {
   return (
     <div className="pop py-3 text-center">
-      <div className="text-[40px] leading-none">{step.icon}</div>
+      {step.scene
+        ? <Banner scene={step.scene} color={color} h={300} />
+        : <div className="text-[40px] leading-none">{step.icon}</div>}
       <div className="mt-2 text-[19px] font-black">{step.title}</div>
       <div className="mt-1 text-[12.5px] opacity-80">{step.body}</div>
     </div>
   );
 }
 
-function RoundPanel({ step }: { step: Extract<Step, { kind: "round" }> }) {
+function RoundPanel({ step, p, color }: { step: Extract<Step, { kind: "round" }> } & Who) {
   return (
     <div className="pop py-2">
+      <Banner bg="bg-night" h={170} y={0.45} className="mb-3"
+        actors={[{ name: figureOf(p, step.win ? "joy" : "down"), color, h: 214, bottom: -62 }]} />
       <div className="text-[11px] font-black uppercase tracking-[0.16em] opacity-60">{step.name}</div>
       <div className="mt-1 flex items-center justify-between gap-3">
         <span className="min-w-0 flex-1 truncate text-[15px] font-extrabold">vs {step.opponent}</span>

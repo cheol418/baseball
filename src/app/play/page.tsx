@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Fragment, Suspense, useState } from "react";
 import { AbilityBar, AppBar, Column, Container, Empty, Fold, Pill, Section, SeasonProgress } from "@/components/ui";
 import { Broadcast, type BroadcastKind } from "@/components/broadcast";
 import { KeyStats, SeasonTable, fmt2, fmt3, fmtIP } from "@/components/stats";
@@ -39,7 +39,13 @@ import { saveGame, useGame } from "@/lib/storage";
 import { isFranchiseRole } from "@/lib/roles";
 import { teamById } from "@/lib/teams";
 import { Emblem } from "@/components/emblem";
+import { BottomBar, NavIcon } from "@/components/homenav";
+import { SubTabs } from "@/components/ui";
 import { ClutchCard, ClutchReveal } from "@/components/clutch";
+import { Avatar, Banner, HeroArt, PlayerBanner, ShotBanner } from "@/components/art";
+import { eventShot,
+  farewellOf, groundOf, homeOf, managerArt, mateArt, NATIONAL_COLOR, noticeShot, SCHOOL_COLOR, seasonShot,
+} from "@/lib/art";
 import {
   MILITARY_LABEL, type GameState, type HitterLine, type HofVote, type IntlResult,
   type Notice, type PitcherLine,
@@ -69,10 +75,18 @@ export default function PlayPage() {
   );
 }
 
+const PLAY_TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
+  { id: "season", label: "시즌", icon: <NavIcon d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M6 5.5c3 3.5 3 9.500 0 13M18 5.500c-3 3.500-3 9.500 0 13" /> },
+  { id: "career", label: "커리어", icon: <NavIcon d="M4 20V10M10 20V4M16 20v-7M21 20H3" /> },
+  { id: "player", label: "선수", icon: <NavIcon d="M8 4 3 7l2 5 2-1v9h10v-9l2 1 2-5-5-3-4 4zM12 8v12" /> },
+  { id: "log", label: "기록", icon: <NavIcon d="M6 3h12v18H6zM9 8h6M9 12h6M9 16h4" /> },
+];
+
 function PlayScreen() {
   const id = useSearchParams().get("id") ?? "";
   const { game: g, hydrated } = useGame(id);
-  const [tab, setTab] = useState<Tab>("season");
+  const [tab, setTabRaw] = useState<Tab>("season");
+  const setTab = (t: Tab) => { setTabRaw(t); window.scrollTo(0, 0); };
   const [busy, setBusy] = useState(false);
   /**
    * 재생할 중계 큐. 국제대회는 리그 일정과 섞지 않고 뒤에 따로 붙인다 —
@@ -98,7 +112,10 @@ function PlayScreen() {
        * 가을야구·국제대회처럼 phase로 되살릴 수 없는 중계는 결과도 못 보고 끝난다.
        */
       if (action.type === "RESOLVE_CLUTCH") {
-        window.scrollTo({ top: 0, behavior: "auto" });
+        // 올스타전 승부처는 화면 중간에 있다 — 맨 위로 올리면 결과 장면이 화면 밖에서 지나간다 (실제로 겪음)
+        if (action.where === "AS") {
+          requestAnimationFrame(() => document.getElementById("clutch-reveal")?.scrollIntoView({ block: "start" }));
+        } else window.scrollTo({ top: 0, behavior: "auto" });
         return;
       }
 
@@ -182,13 +199,23 @@ function PlayScreen() {
   const proSeasons = g.seasons.filter((r) => r.level === "KBO" || r.level === "MINOR" || r.level === "ARMY").length;
   // 총평에서는 올해 기록이 이미 seasons에 들어 있다 — 더하면 첫해가 "2년차"가 된다
   const thisYearDone = g.seasons.some((r) => r.year === g.year && r.level !== "HS" && r.level !== "COLLEGE");
+  // 중계 중과 은퇴 뒤에는 머리를 낮춘다 — 바로 아래에 같은 사람이 크게 서 있다
+  const hero = !anim && !retired;
   const proYears = retired ? proSeasons : g.contract ? proSeasons + (g.seasonLevel && !thisYearDone ? 1 : 0) : 0;
 
+  const club = team ? team.name
+    : g.military === "SANGMU" || g.military === "ACTIVE" ? "군 복무"
+    : g.phase === "COLLEGE_SEASON" || g.seasons.some((r) => r.level === "COLLEGE") ? "대학 야구부" : "고교 야구부";
+  const who = [
+    POSITION_LABEL[p.position], styleOf(p).name, `${p.age}세`, `${HAND_LABEL[p.throws]}투${HAND_LABEL[p.bats]}타`,
+    ...(proYears > 0 ? [`프로 ${proYears}년차`] : []),
+  ];
+
   return (
-    <main className="pb-10">
-      {notice && <NoticeOverlay notice={notice} onClose={dismissNotice} />}
+    <main className="screen">
+      {notice && <NoticeOverlay g={g} notice={notice} onClose={dismissNotice} />}
       {!anim && g.phase === "EVENT" && g.pendingEvent && (
-        <EventModal ev={g.pendingEvent} busy={busy} run={run} />
+        <EventModal g={g} ev={g.pendingEvent} busy={busy} run={run} />
       )}
       {!anim && g.rookieDeal && (
         <SignModal g={g} onSign={() => saveGame({ ...g, rookieDeal: null })} />
@@ -199,23 +226,29 @@ function PlayScreen() {
         right={<span className="rounded-full bg-white/15 px-2 py-[3px] text-[10px] font-black">{gradeOf(ovr)} {ovr}</span>}
       />
 
+      {/*
+        중계가 도는 동안에는 머리를 낮춘다 — 그림을 그대로 두면 정작 중계가
+        첫 화면 아래로 밀려난다. 같은 선수가 중계 안에도 서 있다.
+      */}
       <div
-        className="pinstripe relative"
-        style={{ background: team ? `linear-gradient(135deg, ${team.color}, ${team.color}cc)` : "var(--brand)" }}
+        className="pinstripe relative overflow-hidden"
+        style={{ backgroundColor: team?.color ?? SCHOOL_COLOR }}
       >
-        <Container className="px-4 py-4">
-        <div className="flex items-center gap-3 text-white">
+        {hero && <HeroArt p={p} color={team?.color ?? SCHOOL_COLOR} />}
+        <Container className="relative px-4 py-4">
+        <div className={`flex gap-3 text-white ${hero ? "min-h-[118px] items-end" : "items-center"}`}>
           <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-[22px] font-black jersey">
             {p.number}
             {team && (
-              <span className="absolute -bottom-1 -right-1 rounded-full bg-white p-[2px] shadow">
-                <Emblem teamId={team.id} size={20} />
+              <span className="absolute -bottom-2 -right-2 flex rounded-full bg-white p-[2px] shadow">
+                <Emblem teamId={team.id} size={18} />
               </span>
             )}
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
-              <span className="truncate text-[18px] font-black">{p.name}</span>
+          {/* 오른쪽은 얼굴 자리다 — 글은 그 앞에서 멈춘다 */}
+          <div className="min-w-0 flex-1" style={hero ? { maxWidth: "calc(100% - 184px)" } : undefined}>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className={`truncate font-black ${hero ? "text-[25px] leading-tight" : "text-[18px]"}`}>{p.name}</span>
               {nick && (
                 <span className="shrink-0 rounded bg-white/20 px-1.5 py-[2px] text-[10px] font-extrabold">
                   {nick}
@@ -230,15 +263,21 @@ function PlayScreen() {
                 </span>
               )}
             </div>
-            <div className="mt-0.5 text-[11.5px] opacity-85">
-              {team ? team.name : g.phase === "COLLEGE_SEASON" ? "대학 야구부" : g.military === "SANGMU" || g.military === "ACTIVE" ? "군 복무" : "고교 야구부"} ·{" "}
-              {POSITION_LABEL[p.position]} · {styleOf(p).name} · {p.age}세 ·{" "}
-              {HAND_LABEL[p.throws]}투{HAND_LABEL[p.bats]}타
-              {proYears > 0 && <> · 프로 {proYears}년차</>}
-            </div>
+            {hero ? (
+              <div className="mt-1 whitespace-nowrap text-[11px] font-semibold leading-[1.45]" style={{ textShadow: "0 1px 3px rgba(4,12,24,.8)" }}>
+                <div>{club}</div>
+                <div>{who.slice(0, 2).join(" · ")}</div>
+                <div>{who.slice(2).join(" · ")}</div>
+              </div>
+            ) : (
+              <div className="mt-0.5 text-[11.5px] opacity-85">
+                {[club, ...who].map((w, i) => <span key={w} className="inline-block whitespace-pre">{i > 0 ? " · " : ""}{w}</span>)}
+              </div>
+            )}
           </div>
         </div>
-        <div className="mt-3 grid grid-cols-4 gap-1.5 text-white">
+        {/* 중계 중에는 숫자판을 내린다 — 승부처 선택지 네 개가 한 화면에 들어와야 한다 */}
+        <div className={`mt-3 grid-cols-4 gap-1.5 text-white ${anim ? "hidden" : "grid"}`}>
           <MiniStat label="연봉" value={g.contract ? formatMoney(g.contract.salary) : "—"} />
           <MiniStat label="OVR" value={`${gradeOf(ovr)} ${ovr}`} />
           <MiniStat label="구단 신뢰" value={`${Math.round(g.trust)}`} />
@@ -256,23 +295,7 @@ function PlayScreen() {
         <div className="seam-line" />
       </div>
 
-      {/* 탭 바는 더그아웃 — 앉아서 그라운드를 보는 자리라 어둡다 */}
-      {!anim && (
-      <nav className="sticky top-[49px] z-20 bg-[var(--brand)]">
-        <Container className="flex px-2">
-          {([["season", "시즌"], ["career", "커리어"], ["player", "선수"], ["log", "기록"]] as [Tab, string][]).map(([k, label]) => (
-            <button key={k} onClick={() => setTab(k)}
-              className={`flex-1 border-b-[3px] py-2.5 text-[13px] font-extrabold transition ${
-                tab === k
-                  ? "border-[var(--danger)] text-white"
-                  : "border-transparent text-white/45 hover:text-white/75"
-              }`}>{label}</button>
-          ))}
-        </Container>
-      </nav>
-      )}
-
-      <Container>
+      <Container className="flex-1 pb-4">
         {tab === "season" && !anim && (
           <SeasonProgress
             phase={g.phase}
@@ -299,12 +322,6 @@ function PlayScreen() {
                 {(g.phase === "SEASON_END" || g.phase === "PATH_CHOICE" || g.phase === "DRAFT") && <SeasonReview g={g} />}
                 <ActionCard g={g} busy={busy} run={run} />
               </div>
-              <aside className="min-w-0 px-4 py-4">
-                {/* 소식은 참고용이라 접어둔다 — 성적이 먼저 보여야 한다 */}
-                <Fold title="최근 소식" count={Math.min(8, g.logs.length)} tone="card">
-                  <LogList logs={g.logs.slice(0, 8)} />
-                </Fold>
-              </aside>
             </div>
           )
         )}
@@ -312,6 +329,13 @@ function PlayScreen() {
         {tab === "player" && <Column><PlayerTab g={g} /></Column>}
         {tab === "log" && <Column><TimelineTab g={g} /></Column>}
       </Container>
+      {/*
+        메뉴는 아래에 둔다 — 위에 두면 이름표·진행 바와 겹겹이 쌓여
+        정작 그 화면의 할 일이 첫 화면 밖으로 밀린다.
+      */}
+      {!anim && (
+        <BottomBar items={PLAY_TABS.map((t) => ({ ...t, on: tab === t.id, onClick: () => setTab(t.id) }))} />
+      )}
     </main>
   );
 }
@@ -341,7 +365,7 @@ function LevelBadge({ level, role }: { level: string; role: string | null }) {
 
 function MiniStat({ label, value, alert }: { label: string; value: string; alert?: boolean }) {
   return (
-    <div className={`rounded-lg px-1.5 py-1.5 text-center ${alert ? "bg-black/30 ring-1 ring-white/35" : "bg-black/22"}`}>
+    <div className={`rounded-lg px-1.5 py-1.5 text-center ${alert ? "bg-black/60 ring-1 ring-white/35" : "bg-black/50"}`}>
       <div className="text-[8.5px] font-black uppercase tracking-[0.14em] opacity-60">{label}</div>
       <div className="scoreboard-num text-[13px] font-black">{value}</div>
     </div>
@@ -354,16 +378,32 @@ function MiniStat({ label, value, alert }: { label: string; value: string; alert
 
 function SeasonReview({ g }: { g: GameState }) {
   const last = g.lastSeasonIndex !== null ? g.seasons[g.lastSeasonIndex] : null;
+  const [view, setView] = useState<"line" | "games" | "buzz">("line");
   if (!last) return null;
   const ovrNow = overall(g.player);
   const delta = ovrNow - g.ovrAtSeasonStart;
+  const amateur = last.level === "HS" || last.level === "COLLEGE";
 
   return (
     <Section eyebrow="Season Review" title={`${last.year} 시즌 결과`}>
-      <div className="card px-4 py-4">
+      {/* 성적·경기·반응을 한 줄로 늘어놓으면 두 화면이 넘는다 — 볼 것을 골라 본다 */}
+      <SubTabs value={view} onChange={setView} items={[
+        { id: "line", label: "성적" },
+        { id: "games", label: amateur ? "전국대회" : "경기별" },
+        { id: "buzz", label: amateur ? "주변의 평가" : "팬 반응" },
+      ]} />
+      <div key={view} className="card rise overflow-hidden px-4 py-4">
+        {view === "line" && (<>
+        {seasonShot(last) && (
+          <Banner scene={seasonShot(last)!} color={teamById(last.teamId)?.color} h={236} rounded={false} className="-mx-4 -mt-4 mb-3.5">
+            <div className="text-[18px] font-black">
+              {last.champion ? "한국시리즈 우승" : last.awards.slice(0, 2).join(" · ")}
+            </div>
+          </Banner>
+        )}
         <div className="text-[15px] font-black">{seasonHeadline(last)}</div>
         <div className="mt-2 mb-3 flex flex-wrap items-center gap-1.5">
-          <Pill tone="brand"><Emblem teamId={last.teamId} size={13} className="mr-1 -ml-0.5 align-[-2px]" />{last.teamName}</Pill>
+          <Pill tone="brand">{!amateur && <Emblem teamId={last.teamId} size={13} className="mr-1 -ml-0.5 align-[-2px]" />}{last.teamName}</Pill>
           <Pill>{last.role}</Pill>
           {last.byLevel
             ? <Pill>1군 · 2군</Pill>
@@ -411,6 +451,18 @@ function SeasonReview({ g }: { g: GameState }) {
           <p className="mt-3 rounded-lg bg-[var(--danger)]/8 px-3 py-2 text-[11.5px] text-[var(--danger)]">{last.note}</p>
         )}
 
+        <div className="mt-3 flex items-center justify-between rounded-xl bg-[var(--surface-2)] px-3 py-2.5">
+          <span className="eyebrow">OVR 변화</span>
+          <span className="tabular text-[14px] font-extrabold">
+            {g.ovrAtSeasonStart} <span className="text-[var(--ink-3)]">→</span>{" "}
+            <span style={{ color: delta > 0 ? "var(--brand-2)" : delta < 0 ? "var(--danger)" : "inherit" }}>
+              {ovrNow}{delta !== 0 && ` (${delta > 0 ? "+" : ""}${delta})`}
+            </span>
+          </span>
+        </div>
+        </>)}
+
+        {view === "games" && (<>
         {last.tournaments && last.tournaments.length > 0 && (
           <div className="mt-3 rounded-xl bg-[var(--surface-2)] px-3 py-2.5">
             <div className="eyebrow mb-2">{last.level === "COLLEGE" ? "대학" : "고교"} 전국대회</div>
@@ -451,43 +503,23 @@ function SeasonReview({ g }: { g: GameState }) {
         {g.intlResults.filter((r) => r.year === last.year).map((r) => (
           <IntlBox key={r.tournamentId} res={r} />
         ))}
-
-        <div className="mt-3 flex items-center justify-between rounded-xl bg-[var(--surface-2)] px-3 py-2.5">
-          <span className="eyebrow">OVR 변화</span>
-          <span className="tabular text-[14px] font-extrabold">
-            {g.ovrAtSeasonStart} <span className="text-[var(--ink-3)]">→</span>{" "}
-            <span style={{ color: delta > 0 ? "var(--brand-2)" : delta < 0 ? "var(--danger)" : "inherit" }}>
-              {ovrNow}{delta !== 0 && ` (${delta > 0 ? "+" : ""}${delta})`}
-            </span>
-          </span>
-        </div>
-
         <div className="mt-3 border-t border-[var(--line)] pt-1">
           <Fold title="상세 기록" count={isHitterLine(last.line) ? "타자" : "투수"}>
             <DetailLine line={last.line} awards={last.awards} />
           </Fold>
         </div>
+        </>)}
 
-        <div className="mt-3 border-t border-[var(--line)] pt-3">
-          {/* 아마추어에겐 아직 팬이 없다 — 보고 있는 건 스카우트와 동네다 */}
-          {(() => {
-            const amateur = last.level === "HS" || last.level === "COLLEGE";
-            return (
-              <>
-                <div className="eyebrow mb-2">
-                  {amateur ? "Scout Buzz · 주변의 평가" : "Fan Feed · 팬 반응"}
-                </div>
-                <ul className="flex flex-col gap-1.5">
-                  {fanFeed(last, g.seed).map((c, i) => (
-                    <li key={i} className="flex gap-2 text-[11.5px] leading-relaxed text-[var(--ink-2)]">
-                      <span className="text-[var(--danger)]">{amateur ? "▸" : "♥"}</span>{c}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            );
-          })()}
-        </div>
+        {view === "buzz" && (
+          // 아마추어에겐 아직 팬이 없다 — 보고 있는 건 스카우트와 동네다
+          <ul className="flex flex-col gap-2">
+            {fanFeed(last, g.seed).map((c, i) => (
+              <li key={i} className="flex gap-2 rounded-xl bg-[var(--surface-2)] px-3 py-2.5 text-[12.5px] leading-relaxed text-[var(--ink-2)]">
+                <span className="text-[var(--danger)]">{amateur ? "▸" : "♥"}</span>{c}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </Section>
   );
@@ -549,29 +581,30 @@ function PostseasonBox({ rec }: { rec: SeasonRecord }) {
         <span className="eyebrow">가을야구 · {ps.seed}위 진출</span>
         {ps.champion && <span className="text-[11.5px] font-black text-[var(--gold)]">🏆 한국시리즈 우승</span>}
       </div>
-      <table className="tabular w-full text-[11.5px]">
+      <table className="tabular w-full whitespace-nowrap text-[11.5px]">
         <thead>
           <tr className="border-y border-[var(--line)] text-[9.5px] text-[var(--ink-3)]">
             <th className="px-2.5 py-1.5 text-left font-bold">시리즈</th>
-            <th className="px-2 py-1.5 text-left font-bold">상대</th>
-            <th className="px-2 py-1.5 text-right font-bold">결과</th>
-            {head.map((h) => <th key={h} className="px-2 py-1.5 text-right font-bold">{h}</th>)}
+            <th className="px-1.5 py-1.5 text-right font-bold">결과</th>
+            {head.map((h) => <th key={h} className="px-1.5 py-1.5 text-right font-bold">{h}</th>)}
           </tr>
         </thead>
         <tbody>
           {ps.rounds.map((r, i) => (
             <tr key={i} className="border-b border-[var(--line)] last:border-0">
-              <td className={`px-2.5 py-1.5 font-bold ${r.win ? "text-[var(--brand)]" : "text-[var(--ink-3)]"}`}>{r.name}</td>
-              <td className="px-2 py-1.5 text-[var(--ink-2)]">{r.opponent}</td>
-              <td className={`px-2 py-1.5 text-right font-extrabold ${r.win ? "text-[var(--brand)]" : "text-[var(--danger)]"}`}>
-                {r.win ? "승" : "패"} {r.score}
+              <td className={`px-2.5 py-1.5 font-bold ${r.win ? "text-[var(--brand)]" : "text-[var(--ink-3)]"}`}>
+                {r.name}
+                <span className="block text-[9.5px] font-semibold text-[var(--ink-3)]">{r.opponent.replace(/^\S+\s/, "")}</span>
               </td>
-              {row(r.line ?? ps.line).map((v, j) => <td key={j} className="px-2 py-1.5 text-right text-[var(--ink-2)]">{v}</td>)}
+              <td className={`px-1.5 py-1.5 text-right font-extrabold ${r.win ? "text-[var(--brand)]" : "text-[var(--danger)]"}`}>
+                {r.score}
+              </td>
+              {row(r.line ?? ps.line).map((v, j) => <td key={j} className="px-1.5 py-1.5 text-right text-[var(--ink-2)]">{v}</td>)}
             </tr>
           ))}
           <tr className="bg-[var(--surface-2)] font-extrabold">
-            <td className="px-2.5 py-1.5" colSpan={3}>가을야구 통산</td>
-            {row(ps.line).map((v, j) => <td key={j} className="px-2 py-1.5 text-right">{v}</td>)}
+            <td className="px-2.5 py-1.5" colSpan={2}>가을야구 통산</td>
+            {row(ps.line).map((v, j) => <td key={j} className="px-1.5 py-1.5 text-right">{v}</td>)}
           </tr>
         </tbody>
       </table>
@@ -583,11 +616,14 @@ function PostseasonBox({ rec }: { rec: SeasonRecord }) {
 /* 다음 행동                                                           */
 /* ================================================================== */
 
-function Wrap({ eyebrow, title, desc, children }: {
+function Wrap({ eyebrow, title, desc, children, art }: {
   eyebrow: string; title: string; desc?: string; children: React.ReactNode;
+  /** 제목 아래에 거는 그림 */
+  art?: React.ReactNode;
 }) {
   return (
     <Section eyebrow={eyebrow} title={title}>
+      {art}
       {desc && <p className="mb-3 text-[12.5px] leading-relaxed text-[var(--ink-2)]">{desc}</p>}
       {children}
     </Section>
@@ -609,13 +645,21 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
   const [resolve, setResolve] = useState<string>(g.seasonResolve ?? "team");
   // 지옥 훈련은 방향과 별개로 켜고 끄는 토글이다
   const [hell, setHell] = useState(false);
+  // 스프링캠프는 두 장 — 각오를 정하고 나서 훈련을 고른다
+  const [camp, setCamp] = useState<"resolve" | "train">("resolve");
+  // 스토브리그는 집에서 시작한다. 이적 시장은 들어가야 보인다
+  const [market, setMarket] = useState(false);
+  const [aim, setAim] = useState<string | null>(null);
+  const [epilogue, setEpilogue] = useState<"sum" | "vote" | "card">("sum");
+  const turn = (fn: () => void) => { fn(); window.scrollTo(0, 0); };
   const p = g.player;
   const team = g.contract ? teamById(g.contract.teamId) : null;
+  const suit = team?.color ?? SCHOOL_COLOR;
 
   switch (g.phase) {
     case "HS_SEASON":
       return (
-        <Wrap eyebrow="Next" title="고교 3학년 시즌" desc="마지막 고교 시즌입니다. 여기서의 성적이 드래프트 평가를 좌우합니다.">
+        <Wrap eyebrow="Next" title="고교 3학년 시즌" art={<PlayerBanner p={p} bg="bg-school" pose="act" color={suit} />} desc="마지막 고교 시즌입니다. 여기서의 성적이 드래프트 평가를 좌우합니다.">
           <Primary onClick={() => run({ type: "SIM_AMATEUR" })} busy={busy} label="시즌 진행 중…">시즌 치르기 ⚾</Primary>
         </Wrap>
       );
@@ -667,7 +711,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
     case "COLLEGE_SEASON": {
       const n = g.seasons.filter((s) => s.level === "COLLEGE").length;
       return (
-        <Wrap eyebrow="College" title={`대학 ${n === 0 ? "1~2" : "3~4"}학년`} desc="두 시즌을 치르며 기량을 끌어올립니다.">
+        <Wrap eyebrow="College" title={`대학 ${n === 0 ? "1~2" : "3~4"}학년`} art={<PlayerBanner p={p} bg="bg-school" pose="act" color={suit} />} desc="두 시즌을 치르며 기량을 끌어올립니다.">
           <Primary onClick={() => run({ type: "SIM_AMATEUR" })} busy={busy} label="시즌 진행 중…">두 시즌 치르기 ⚾</Primary>
         </Wrap>
       );
@@ -676,7 +720,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
     case "DRAFT": {
       const f = draftForecast(g);
       return (
-        <Wrap eyebrow="Rookie Draft" title="신인 드래프트"
+        <Wrap eyebrow="Rookie Draft" title="신인 드래프트" art={<Banner scene="scene-draft" h={220} className="mb-3" />}
           desc={`희망 구단: ${teamById(g.wishTeamId).name}`}>
           <div className="card mb-3 flex gap-2 px-4 py-3">
             <Mini label="지명 확률" value={`${Math.round(f.odds * 100)}%`} />
@@ -704,12 +748,16 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
         : null;
       return (
         <Wrap eyebrow="Spring Camp" title={`${g.year} 스프링캠프`}
-          desc="시즌을 앞두고 훈련 방향을 정합니다. 선택에 따라 성장 폭과 부상 위험이 달라집니다.">
-          {where && (
-            <div className="card mb-3 flex items-center gap-3 px-3.5 py-3">
+          // 훈련을 고르는 장에서는 그림을 내린다 — 선택지가 첫 화면에 들어와야 한다
+          art={camp === "train" ? null : <PlayerBanner p={p} bg="bg-gym" pose="act" color={suit} h={140} />}
+          desc={camp === "resolve" ? "먼저 올해를 어떤 마음으로 치를지 정합니다." : undefined}>
+          <SubTabs value={camp} onChange={(v) => turn(() => setCamp(v))} items={[
+            { id: "resolve", label: "1. 올해의 각오" }, { id: "train", label: "2. 훈련" },
+          ]} />
+          {camp === "train" && where && (
+            <div className="card mb-3 flex items-center gap-3 px-3.5 py-2">
               <div className="min-w-0 flex-1">
-                <div className="eyebrow">지난 시즌 출전 환경</div>
-                <div className="text-[13px] font-extrabold">{where}</div>
+                <div className="text-[12px] font-extrabold">지난 시즌 · {where}</div>
                 <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--ink-3)]">
                   {rate >= 1.25
                     ? "매일 실전을 치르며 가장 빠르게 성장하는 시기입니다."
@@ -728,7 +776,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
               </div>
             </div>
           )}
-          <div className="eyebrow mb-2 mt-1">1 · 올해의 각오</div>
+          {camp === "resolve" && (<>
           <p className="mb-2 text-[11px] leading-relaxed text-[var(--ink-3)]">
             한 해를 어떤 마음으로 치를지 정합니다. <b>성적·부상·성장·구단 신뢰에 한 해 내내 걸립니다.</b>
             {" "}몸을 만든 해의 보상은 <b>다음 겨울</b>에 돌아옵니다.
@@ -745,13 +793,17 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
             ))}
           </div>
 
-          <div className="eyebrow mb-2 mt-1">2 · 훈련 강도</div>
+          <Primary onClick={() => turn(() => setCamp("train"))} busy={busy}>훈련 고르기 →</Primary>
+          <RetireLink run={run} busy={busy} />
+          </>)}
+
+          {camp === "train" && (<>
+          <div className="eyebrow mb-2 mt-1">훈련 강도</div>
           <HellToggle g={g} on={hell} onChange={setHell} />
 
-          <div className="eyebrow mb-2 mt-4">3 · 훈련 방향</div>
+          <div className="eyebrow mb-2 mt-4">훈련 방향</div>
           <p className="mb-2 text-[11px] leading-relaxed text-[var(--ink-3)]">
-            어떤 선수가 되고 싶은지 고릅니다. 어떤 능력이 오를지는 코칭스태프가 정합니다.
-            {" "}같은 방향을 골라도 <b>겨울이 잘 풀린 해와 헛돈 해</b>가 갈립니다 — 멘탈과 몸 상태가 저울을 기울입니다.
+            같은 방향을 골라도 <b>잘 풀린 겨울과 헛돈 겨울</b>이 갈립니다.
             {" "}<b>내 유형</b>이 붙은 훈련을 하면 지금의 {styleOf(p).name} 색깔을 지킵니다.
             {hell && <b className="text-[var(--danger)]"> 지옥 훈련이 켜져 있습니다.</b>}
           </p>
@@ -772,7 +824,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
               </button>
             ))}
           </div>
-          <RetireLink run={run} busy={busy} />
+          </>)}
         </Wrap>
       );
     }
@@ -780,6 +832,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
     case "FIRST_HALF":
       return (
         <Wrap eyebrow="First Half" title={`${g.year} 전반기`}
+          art={<PlayerBanner p={p} bg={groundOf(g.seasonLevel, true)} pose="ready" color={suit} />}
           desc={josa(`${team?.name ?? ""} · ${g.seasonLevel === "KBO" ? "1군" : "2군"} ${g.seasonRole}(으)로 시즌을 시작합니다.`)}>
           {g.seasonGoal && <GoalCard g={g} />}
           <Primary onClick={() => run({ type: "PLAY_FIRST_HALF" })} busy={busy} label="전반기 진행 중…">전반기 시작 ⚾</Primary>
@@ -830,11 +883,12 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
               <div className="px-4 pb-4 pt-3">
                 {g.allStarGame.clutchSituation && !g.allStarGame.clutch ? (
                   <ClutchCard
+                    art={{ p, color: suit, bg: "bg-night" }}
                     clutch={g.allStarGame.clutchSituation} busy={busy} dark
                     onPick={(id) => run({ type: "RESOLVE_CLUTCH", choice: id, where: "AS" })}
                   />
                 ) : g.allStarGame.clutch ? (
-                  <ClutchReveal r={g.allStarGame.clutch} />
+                  <ClutchReveal r={g.allStarGame.clutch} art={{ p, color: suit, bg: "bg-night" }} />
                 ) : null}
               </div>
             </div>
@@ -872,7 +926,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
 
     case "POSTSEASON":
       return (
-        <Wrap eyebrow="October" title="가을야구"
+        <Wrap eyebrow="October" title="가을야구" art={<PlayerBanner p={p} bg="bg-night" pose="ready" color={suit} />}
           desc={`정규시즌 ${g.teamRank}위로 포스트시즌에 진출했습니다.`}>
           {g.seasonLine && <Strip label="정규시즌 최종" line={g.seasonLine} where={whereLabel(g)} />}
           <Primary onClick={() => run({ type: "PLAY_POSTSEASON" })} busy={busy} label="가을야구 진행 중…">가을야구 시작 🍁</Primary>
@@ -897,6 +951,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
       if (!t) return null;
       return (
         <Wrap eyebrow="National Team" title={`${t.icon} ${t.name} 대표팀 발탁`}
+          art={<PlayerBanner p={p} bg="bg-day" pose="joy" color={NATIONAL_COLOR} />}
           desc={`개막을 앞두고 국가대표 예비 명단에 이름을 올렸습니다. 대회는 ${g.year}년 ${t.month}, ${t.slot === "PRE" ? "개막 전에" : t.slot === "POST" ? "시즌이 끝난 뒤" : "시즌 중에"} 치러집니다.`}>
           <div className="card mb-3 px-4 py-3">
             <div className="flex items-center justify-between text-[12.5px]">
@@ -930,7 +985,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
 
     case "MILITARY_CHOICE":
       return (
-        <Wrap eyebrow="Military Service" title="입영 통지"
+        <Wrap eyebrow="Military Service" title="입영 통지" art={<Banner scene="scene-army" h={210} className="mb-3" />}
           desc={`${MILITARY_DEADLINE}세가 되어 더 이상 병역을 미룰 수 없습니다.`
             + (canVolunteer(g) ? " 복무 형태를 선택하세요." : " 상무 지원 기회는 모두 지나갔습니다.")}>
           <div className="flex flex-col gap-2">
@@ -961,6 +1016,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
           {/* 전역까지 — 복무는 시즌이 아니라 개월로 센다 */}
           <div className="mb-3 overflow-hidden rounded-xl text-white"
             style={{ background: "linear-gradient(150deg, #3f4a36, #2b3327 60%, #161b13)" }}>
+            <Banner scene="scene-army" h={180} rounded={false} />
             <div className="flex items-center gap-3 px-4 py-3.5">
               <span className="text-[22px]">🎖️</span>
               <div className="min-w-0 flex-1">
@@ -1011,16 +1067,14 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
         <Wrap eyebrow="Media" title="시즌 결산 인터뷰"
           desc="대답에 따라 구단 신뢰 · 동료 관계 · 인지도가 갈립니다.">
           {/* 기자회견장 — 마이크 앞에 선 자리 */}
-          <div className="mb-3 overflow-hidden rounded-xl text-white"
-            style={{ background: "linear-gradient(150deg, #2b2f3a, #1b1e26 60%, #0d0f14)" }}>
-            <div className="px-4 pb-4 pt-3.5">
-              <div className="flex items-center gap-2">
-                <span className="text-[16px]">🎤</span>
-                <span className="text-[9.5px] font-black uppercase tracking-[0.18em] opacity-55">
-                  {q.eyebrow}
-                </span>
+          <div className="mb-3 overflow-hidden rounded-xl text-white" style={{ background: "#12151c" }}>
+            <Banner scene="scene-interview" color={suit} h={176} rounded={false} />
+            <div className="flex items-start gap-3 px-3.5 py-3.5">
+              <Avatar name="civ-reporter" size={46} className="bg-white/10" />
+              <div className="min-w-0 flex-1">
+                <div className="text-[9.5px] font-black uppercase tracking-[0.18em] opacity-55">{q.eyebrow}</div>
+                <p className="mt-0.5 text-[14px] font-extrabold leading-relaxed">{q.question}</p>
               </div>
-              <p className="mt-1.5 text-[14.5px] font-extrabold leading-relaxed">{q.question}</p>
             </div>
           </div>
 
@@ -1063,14 +1117,16 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
       if (!n) return null;
       const diff = n.offer - n.previous;
       return (
-        <Wrap eyebrow="Contract" title="연봉 협상"
+        <Wrap eyebrow="Contract" title="연봉 협상" art={<Banner scene="scene-contract" h={170} className="mb-3" />}
           desc={josa(`${team?.name ?? "구단"}이(가) 내년 연봉을 제시했습니다.`)}>
-          <div className="card mb-3 px-4 py-4 text-center">
-            <div className="eyebrow">구단 제시액</div>
-            <div className="tabular text-[26px] font-black">{formatMoney(n.offer)}</div>
-            <div className="tabular mt-0.5 text-[12px] text-[var(--ink-3)]">
-              지난해 {formatMoney(n.previous)}{" "}
-              <span style={{ color: diff >= 0 ? "var(--brand-2)" : "var(--danger)" }}>
+          <div className="card mb-3 flex items-center justify-between gap-3 px-4 py-2.5">
+            <div>
+              <div className="eyebrow">구단 제시액</div>
+              <div className="tabular text-[24px] font-black leading-tight">{formatMoney(n.offer)}</div>
+            </div>
+            <div className="tabular text-right text-[12px] text-[var(--ink-3)]">
+              지난해 {formatMoney(n.previous)}
+              <span className="block font-bold" style={{ color: diff >= 0 ? "var(--brand-2)" : "var(--danger)" }}>
                 ({diff >= 0 ? "+" : "−"}{formatMoney(Math.abs(diff))})
               </span>
             </div>
@@ -1106,11 +1162,42 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
     case "STOVE":
       return (
         <Wrap eyebrow="Stove League" title={`${g.year} 스토브리그`}
+          art={market && !g.transferRequested ? null : <HomeBanner g={g} />}
           desc={g.transferRequested
-            ? "이적 신청 결과를 확인했습니다. 다음 시즌을 준비하세요."
+            ? undefined
+            : market ? undefined
             : "다른 구단으로 이적을 신청하거나, 팀에 남아 다음 시즌을 준비합니다."}>
-          {!g.transferRequested && (
+          {g.transferRequested && (() => {
+            // 무산은 통보로 세우지 않으므로 이 자리가 유일하게 결과를 말한다
+            const res = g.logs.find((l) => l.year === g.year && l.title.startsWith("이적"));
+            return (
+              <div className="card mb-3 px-4 py-3">
+                <div className="text-[13.5px] font-extrabold" style={{ color: res?.tone === "bad" ? "var(--danger)" : "var(--brand)" }}>
+                  {res ? `${res.icon} ${res.title}` : "이적 신청을 마쳤습니다"}
+                </div>
+                {res && <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--ink-2)]">{josa(res.body)}</p>}
+              </div>
+            );
+          })()}
+          {!g.transferRequested && !market && !!g.pendingTransfers?.length && (
+            <button onClick={() => turn(() => { setAim(null); setMarket(true); })}
+              className="card mb-2 flex w-full items-center gap-3 px-4 py-3 text-left transition hover:!border-[var(--brand)]">
+              <span className="text-[20px]">🔁</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[13.5px] font-extrabold">이적 시장 보기</span>
+                <span className="block text-[11.5px] text-[var(--ink-3)]">
+                  {(() => {
+                    const best = [...g.pendingTransfers!].sort((a, b) => b.odds - a.odds)[0];
+                    return `가장 적극적인 구단은 ${teamById(best.teamId).short} · 성사 ${Math.round(best.odds * 100)}%`;
+                  })()}
+                </span>
+              </span>
+              <span className="text-[var(--ink-3)]">→</span>
+            </button>
+          )}
+          {!g.transferRequested && market && (
             <>
+              <button onClick={() => turn(() => setMarket(false))} className="btn btn-ghost mb-3 px-3 py-1.5 text-[12px]">← 집으로</button>
               <div className="eyebrow mb-2">이적 신청 · 구단별 영입 관심도</div>
               <p className="mb-2 text-[11px] leading-relaxed text-[var(--ink-3)]">
                 구단을 골라 신청하면 성사 여부가 결정됩니다. 실패하면 구단 신뢰가 떨어지고, 신청은 스토브리그마다 한 번만 할 수 있습니다.
@@ -1119,8 +1206,9 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
                 {g.pendingTransfers?.map((t) => {
                   const tm = teamById(t.teamId);
                   return (
-                    <button key={t.teamId} onClick={() => run({ type: "REQUEST_TRANSFER", teamId: t.teamId })} disabled={busy}
-                      className="card flex items-center gap-3 px-3.5 py-2.5 text-left transition hover:!border-[var(--brand)] disabled:opacity-50">
+                    <Fragment key={t.teamId}>
+                    <button onClick={() => setAim(aim === t.teamId ? null : t.teamId)} disabled={busy}
+                      className={`card flex items-center gap-3 px-3.5 py-2.5 text-left transition hover:!border-[var(--brand)] disabled:opacity-50 ${aim === t.teamId ? "!border-[var(--brand)] ring-2 ring-[var(--brand)]/20" : ""}`}>
                       <Emblem teamId={tm.id} size={32} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5">
@@ -1130,9 +1218,8 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
                           </Pill>
                           <span className="tabular shrink-0 text-[10px] text-[var(--ink-3)]">전력 {t.power}</span>
                         </span>
-                        <span className="block truncate text-[10.5px] text-[var(--ink-3)]">
-                          {t.outlook} · {t.note} · 예상 보직 {t.role}
-                        </span>
+                        <span className="block truncate text-[10.5px] text-[var(--ink-3)]">{t.outlook} · {t.note}</span>
+                        <span className="block text-[10.5px] font-bold text-[var(--ink-2)]">예상 보직 {t.role}</span>
                         <span className="mt-1 block h-[4px] w-full overflow-hidden rounded-full bg-[var(--line)]">
                           <span className="block h-full rounded-full bg-[var(--brand-2)]" style={{ width: `${t.interest}%` }} />
                         </span>
@@ -1142,11 +1229,19 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
                         <span className="tabular block text-[10px] text-[var(--ink-3)]">성사 {Math.round(t.odds * 100)}%</span>
                       </span>
                     </button>
+                    {/* 한 해에 한 번뿐이고 실패하면 신뢰가 깎인다 — 한 번 더 묻는다 */}
+                    {aim === t.teamId && (
+                      <Primary onClick={() => run({ type: "REQUEST_TRANSFER", teamId: t.teamId })} busy={busy}>
+                        {tm.short}에 이적 신청하기 · 성사 {Math.round(t.odds * 100)}%
+                      </Primary>
+                    )}
+                    </Fragment>
                   );
                 })}
               </div>
             </>
           )}
+          {(!market || g.transferRequested) && (<>
           {canVolunteer(g) && !g.sangmuApplied && (
             <button onClick={() => run({ type: "APPLY_SANGMU" })} disabled={busy}
               className="card mb-2 w-full px-4 py-3 text-left transition hover:border-[var(--brand)]">
@@ -1171,12 +1266,18 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
             {g.year + 1} 스프링캠프로 →
           </Primary>
           <RetireLink run={run} busy={busy} />
+          </>)}
         </Wrap>
       );
 
     case "FA":
       return (
         <Wrap eyebrow="Free Agent" title="FA 협상"
+          art={(
+            <Banner bg={homeOf(computeHof(g).earned).art} h={200} y={0.35} className="mb-3" actors={[{ name: "civ-agent", h: 184, x: 0.27, bottom: 0 }]}>
+              <div className="pl-[45%] text-[12.5px] font-extrabold leading-snug">에이전트가 제안서를 들고 찾아왔습니다.</div>
+            </Banner>
+          )}
           desc="구단 제안을 비교해 다음 행선지를 정합니다. 지금 계약이 마음에 들지 않으면 1년 미룰 수도 있습니다.">
           {(() => {
             /* 등급이 높을수록 보상이 무거워 붙는 구단이 줄어든다 */
@@ -1276,6 +1377,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
         <Wrap
           eyebrow="The End"
           title={forced ? "커리어의 끝" : "은퇴 권고"}
+          art={<Banner scene="scene-alone" color={suit} h={270} className="mb-3" />}
           desc={g.retireReason}>
           {forced ? (
             <Primary onClick={() => run({ type: "RETIRE" })} busy={busy}>유니폼을 벗는다 🎖️</Primary>
@@ -1312,6 +1414,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
         <Wrap
           eyebrow="After Baseball"
           title="유니폼을 벗고"
+          art={<Banner scene={farewellOf(p)} color={suit} h={300} className="mb-3" />}
           desc={`${p.name} 선수의 현역 생활이 끝났습니다. 이제 무엇을 하며 살아갈지 고릅니다.`}>
           <div className="flex flex-col gap-2">
             {opts.map((o) => (
@@ -1335,9 +1438,19 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
       const life = g.secondLife;
       return (
         <Section eyebrow="Career Summary" title="은퇴">
-          <div className="card px-4 py-5 text-center">
-            <div className="text-[32px]">🎖️</div>
-            <div className="mt-1 text-[18px] font-black">{hof.tier}</div>
+          <div className="card overflow-hidden px-4 pb-5 text-center">
+            <Banner scene={farewellOf(p)} h={epilogue === "sum" ? 300 : 180} rounded={false} className="-mx-4 mb-3"
+              color={teamById(retirementHonors(g)?.teamId ?? g.seasons[g.seasons.length - 1]?.teamId ?? "")?.color ?? suit}>
+              <div className="text-[10px] font-black uppercase tracking-[0.24em] opacity-60">{g.year} · Farewell</div>
+              <div className="text-[24px] font-black leading-tight">{p.name}</div>
+              <div className="mt-0.5 text-[15px] font-extrabold" style={{ color: "#ffd98a" }}>{hof.tier}</div>
+            </Banner>
+            <SubTabs value={epilogue} onChange={setEpilogue} items={[
+              { id: "sum", label: "커리어" },
+              { id: "vote", label: vote ? "전당 투표" : "은퇴 후" },
+              { id: "card", label: "성적표" },
+            ]} />
+            {epilogue === "sum" && (<>
             {(() => {
               const honor = retirementHonors(g);
               if (!honor) return null;
@@ -1379,8 +1492,9 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
               <span className="eyebrow">명예의 전당 점수</span>
               <div className="tabular text-[24px] font-black text-[var(--brand)]">{hof.score}</div>
             </div>
+            </>)}
 
-            {life && (
+            {epilogue === "vote" && life && (
               <div className="mt-3 rounded-xl border border-[var(--line)] px-3.5 py-3 text-left">
                 <div className="eyebrow mb-1">은퇴 후</div>
                 <div className="text-[13.5px] font-extrabold">
@@ -1391,19 +1505,18 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
               </div>
             )}
 
-            {vote && <HofVoteBox g={g} vote={vote} busy={busy} run={run} />}
+            {epilogue === "vote" && vote && <HofVoteBox g={g} vote={vote} busy={busy} run={run} />}
 
             {/*
               밖으로 나가는 한 장 — 열다섯 시즌을 걸어놓고 보여줄 게
               스크린샷뿐이면 아깝다. 서버가 없으므로 기기 안에서 그린다.
             */}
-            <div className="mt-5 text-left">
-              <div className="eyebrow mb-1">성적표</div>
+            {epilogue === "card" && <div className="text-left">
               <p className="text-[11.5px] leading-relaxed text-[var(--ink-3)]">
                 한 장으로 정리했습니다. 저장하거나 그대로 공유할 수 있습니다.
               </p>
               <ShareCardBox card={shareCard(g)} />
-            </div>
+            </div>}
 
             <Link href="/create" className="btn btn-primary mt-5 w-full py-3 text-[14px]">새로운 인생 시작하기</Link>
           </div>
@@ -1417,6 +1530,18 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
  * 통보 오버레이 — 콜업·이적·발탁처럼 커리어가 꺾이는 사건은
  * 로그 한 줄로 흘려보내지 않고 확인을 받고 넘어간다.
  */
+/** 겨울에 돌아가는 집 — 번 돈이 숫자가 아니라 방으로 보인다 */
+function HomeBanner({ g }: { g: GameState }) {
+  const home = homeOf(computeHof(g).earned);
+  return (
+    <Banner bg={home.art} h={200} y={0.35} className="mb-3">
+      <div className="text-[9.5px] font-black uppercase tracking-[0.2em] opacity-60">Home</div>
+      <div className="text-[15px] font-black">{home.name}</div>
+      <div className="text-[11.5px] opacity-80">{home.line}</div>
+    </Banner>
+  );
+}
+
 /** 지옥 훈련 — 커리어 두 번뿐인 도박 */
 function HellToggle({ g, on, onChange }: {
   g: GameState; on: boolean; onChange: (v: boolean) => void;
@@ -1481,7 +1606,8 @@ function SignModal({ g, onSign }: { g: GameState; onSign: () => void }) {
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 px-5 backdrop-blur-[2px]">
       <div className="pop max-h-[88dvh] w-full max-w-[420px] overflow-y-auto rounded-2xl bg-[var(--surface)] shadow-2xl">
-        <div className="pinstripe px-5 py-4 text-white" style={{ background: t.color }}>
+        <Banner scene="scene-contract" h={150} rounded={false} />
+        <div className="pinstripe px-5 py-4 text-white" style={{ backgroundColor: t.color }}>
           <div className="flex items-center gap-2.5">
             <Emblem teamId={t.id} size={34} />
             <div className="min-w-0 flex-1">
@@ -1544,18 +1670,18 @@ function Row2({ k, v, big }: { k: string; v: string; big?: boolean }) {
   );
 }
 
-function EventModal({ ev, busy, run }: {
-  ev: NonNullable<GameState["pendingEvent"]>; busy: boolean; run: (a: Action) => void;
+function EventModal({ g, ev, busy, run }: {
+  g: GameState; ev: NonNullable<GameState["pendingEvent"]>; busy: boolean; run: (a: Action) => void;
 }) {
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 px-5 backdrop-blur-[2px]">
       <div className="pop max-h-[86dvh] w-full max-w-[420px] overflow-y-auto rounded-2xl bg-[var(--surface)] shadow-2xl">
-        <div className="px-6 pt-6 text-center">
-          <div className="text-[44px] leading-none">{ev.icon}</div>
-          <div className="mt-2 text-[9.5px] font-black uppercase tracking-[0.2em] text-[var(--ink-3)]">
+        <ShotBanner shot={eventShot(ev.key)} p={g.player} color={g.contract ? teamById(g.contract.teamId).color : SCHOOL_COLOR} h={190} />
+        <div className="px-6 pt-4 text-center">
+          <div className="text-[9.5px] font-black uppercase tracking-[0.2em] text-[var(--ink-3)]">
             Turning Point
           </div>
-          <div className="text-[19px] font-black">{josa(ev.title)}</div>
+          <div className="text-[19px] font-black">{ev.icon} {josa(ev.title)}</div>
         </div>
         <div className="px-5 py-4">
           <p className="text-[12.5px] leading-relaxed text-[var(--ink-2)]">{josa(ev.body)}</p>
@@ -1580,7 +1706,9 @@ function EventModal({ ev, busy, run }: {
   );
 }
 
-function NoticeOverlay({ notice, onClose }: { notice: Notice; onClose: () => void }) {
+function NoticeOverlay({ g, notice, onClose }: { g: GameState; notice: Notice; onClose: () => void }) {
+  const suit = notice.eyebrow === "National Team" ? NATIONAL_COLOR
+    : g.contract ? teamById(g.contract.teamId).color : SCHOOL_COLOR;
   const accent = notice.accent
     ?? (notice.tone === "bad" ? "var(--danger)" : notice.tone === "epic" ? "var(--gold)" : "var(--brand)");
   return (
@@ -1588,15 +1716,15 @@ function NoticeOverlay({ notice, onClose }: { notice: Notice; onClose: () => voi
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-5 backdrop-blur-[2px]"
       onClick={onClose}>
       <div
-        className="pop w-full max-w-[420px] overflow-hidden rounded-2xl bg-[var(--surface)] shadow-2xl"
+        className="pop max-h-[92dvh] w-full max-w-[420px] overflow-y-auto rounded-2xl bg-[var(--surface)] shadow-2xl"
         onClick={(e) => e.stopPropagation()}>
-        <div className="px-6 pt-6 text-center" style={{ background: `${accent}12` }}>
-          <div className="text-[44px] leading-none">{notice.icon}</div>
-          <div className="mt-2 text-[9.5px] font-black uppercase tracking-[0.2em] text-[var(--ink-3)]">
+        <ShotBanner shot={noticeShot(notice, g.manager?.styleId)} p={g.player} color={suit} h={190} />
+        <div className="px-6 pt-4 text-center">
+          <div className="text-[9.5px] font-black uppercase tracking-[0.2em] text-[var(--ink-3)]">
             {notice.eyebrow}
           </div>
-          <div className="mt-0.5 pb-5 text-[20px] font-black" style={{ color: accent }}>
-            {notice.title}
+          <div className="mt-0.5 text-[20px] font-black" style={{ color: accent }}>
+            {notice.icon} {notice.title}
           </div>
         </div>
 
@@ -1946,7 +2074,10 @@ function SquadBoard({ g }: { g: GameState }) {
               background: isBlocker && ovr > myOvr ? "color-mix(in srgb, var(--gold) 9%, transparent)" : "var(--surface-2)",
               boxShadow: isBlocker && ovr > myOvr ? "inset 0 0 0 1px var(--gold)" : undefined,
             }}>
-            <span className="jersey shrink-0 text-[10px]">{m.player.number}</span>
+            <span className="relative shrink-0">
+              <Avatar name={mateArt(m)} color={g.contract ? teamById(g.contract.teamId).color : undefined} size={42} />
+              <span className="jersey absolute -bottom-1 -right-1 rounded bg-[var(--brand)] px-1 text-[9px] text-white">{m.player.number}</span>
+            </span>
             <span className="min-w-0 flex-1">
               <span className="flex flex-wrap items-center gap-1.5">
                 <b className="text-[12.5px]">{m.name}</b>
@@ -1996,24 +2127,33 @@ function CareerTab({ g }: { g: GameState }) {
   const potmTotal = g.seasons.reduce((a, s) => a + (s.potm?.length ?? 0), 0);
   if (potmTotal) counted["이달의 선수"] = potmTotal;
 
+  const [view, setView] = useState<"line" | "class" | "nation">("line");
+
   return (
     <div className="mx-auto w-full max-w-[460px]">
-      <Section eyebrow="KBO" title="프로 통산 기록">
+      <div className="px-4 pt-4">
+        <SubTabs value={view} onChange={setView} items={[
+          { id: "line", label: "통산 기록" }, { id: "class", label: "동기" }, { id: "nation", label: "국가대표" },
+        ]} />
+      </div>
+      {view === "class" && !g.rivals?.length && <Section><Empty>드래프트를 거치면 동기 여섯 명이 생깁니다.</Empty></Section>}
+      {view === "nation" && !g.intlResults.length && <Section><Empty>아직 태극마크를 단 적이 없습니다.</Empty></Section>}
+      {view === "line" && <Section eyebrow="KBO" title="프로 통산 기록">
         {kbo.length === 0
           ? <Empty>아직 1군 기록이 없습니다.</Empty>
           : <SeasonTable seasons={kbo} kind={g.player.kind} totals={totals as unknown as Record<string, number>} />}
-      </Section>
+      </Section>}
 
-      {!!g.rivals?.length && (
+      {view === "class" && !!g.rivals?.length && (
         <Section eyebrow="Draft Class" title={`${g.rivals.length + 1}인의 동기`}>
-          <Fold title="같은 해에 지명받은 선수들"
+          <Fold open title="같은 해에 지명받은 선수들"
             count={`통산 WAR ${myRankAmong(g.rivals, (totals as unknown as Record<string, number>).war)}위 / ${g.rivals.length + 1}명`}>
             <RivalBoard g={g} myWar={(totals as unknown as Record<string, number>).war} />
           </Fold>
         </Section>
       )}
 
-      {allTimeRanks(g.seasons, g.player.kind).length > 0 && (
+      {view === "line" && allTimeRanks(g.seasons, g.player.kind).length > 0 && (
         <Section eyebrow="All-Time" title="KBO 역대 순위">
           <div className="card flex flex-wrap gap-2 px-4 py-3.5">
             {allTimeRanks(g.seasons, g.player.kind).map((r) => (
@@ -2030,7 +2170,7 @@ function CareerTab({ g }: { g: GameState }) {
         </Section>
       )}
 
-      {g.intlResults.length > 0 && (
+      {view === "nation" && g.intlResults.length > 0 && (
         <Section eyebrow="National Team" title="국가대표 전적">
           <ul className="flex flex-col gap-2">
             {g.intlResults.map((r, i) => (
@@ -2063,7 +2203,7 @@ function CareerTab({ g }: { g: GameState }) {
         </Section>
       )}
 
-      {Object.keys(counted).length > 0 && (
+      {view === "line" && Object.keys(counted).length > 0 && (
         <Section eyebrow="Awards" title="수상 내역">
           <div className="card flex flex-wrap gap-1.5 px-4 py-3.5">
             {Object.entries(counted).sort((a, b) => b[1] - a[1])
@@ -2072,7 +2212,7 @@ function CareerTab({ g }: { g: GameState }) {
         </Section>
       )}
 
-      {other.length > 0 && (
+      {view === "line" && other.length > 0 && (
         <div className="px-4 py-4">
           {/* 1군 기록이 먼저다 — 그 아래 기록은 찾아볼 때만 편다 */}
           <Fold title="아마추어 · 2군 · 군 복무" count={`${other.length}시즌`} tone="card">
@@ -2094,10 +2234,17 @@ function PlayerTab({ g }: { g: GameState }) {
   const nick2 = nickname(g);
   const team = g.contract ? teamById(g.contract.teamId) : null;
   const ab = p.abilities as unknown as Record<string, number>;
+  const [view, setView] = useState<"ability" | "team" | "info">("ability");
 
   return (
     <>
-      {g.league && g.contract && (
+      <div className="px-4 pt-4">
+        <SubTabs value={view} onChange={setView} items={[
+          { id: "ability", label: "능력" }, { id: "team", label: "우리 팀" }, { id: "info", label: "정보" },
+        ]} />
+      </div>
+      {view === "team" && !g.contract && <Section><Empty>아직 프로 구단에 입단하지 않았습니다.</Empty></Section>}
+      {view === "team" && g.league && g.contract && (
         <Section eyebrow="League" title="리그 판도">
           <Fold title="올해 구단 전력" count={`${teamById(g.contract.teamId).short} ${rankOf(g, g.contract.teamId)}위권`}>
             <div className="flex flex-col gap-1">
@@ -2129,10 +2276,10 @@ function PlayerTab({ g }: { g: GameState }) {
         </Section>
       )}
 
-      {g.manager && g.contract && (
+      {view === "team" && g.manager && g.contract && (
         <Section eyebrow="Manager" title="감독">
           <div className="card flex items-center gap-3 px-4 py-3.5">
-            <span className="text-[20px]">🧢</span>
+            <Avatar name={managerArt(g.manager.styleId)} color={teamById(g.contract.teamId).color} size={58} />
             <span className="min-w-0 flex-1">
               <span className="flex flex-wrap items-center gap-1.5">
                 <b className="text-[13.5px]">{g.manager.name}</b>
@@ -2154,13 +2301,37 @@ function PlayerTab({ g }: { g: GameState }) {
         </Section>
       )}
 
-      {!!g.squad?.length && g.contract && (
+      {view === "team" && !!g.squad?.length && g.contract && (
         <Section eyebrow="Clubhouse" title="우리 팀">
-          <Fold title="같이 뛰는 선수들" count={`${g.squad.length}명`}>
+          <Fold open title="같이 뛰는 선수들" count={`${g.squad.length}명`}>
             <SquadBoard g={g} />
           </Fold>
         </Section>
       )}
+
+      {view === "ability" && (<>
+      <Section eyebrow="Ability" title="능력치"
+        action={
+          <div className="flex gap-1.5">
+            <Pill tone="brand">OVR {ovr}</Pill>
+            <Pill tone="gold">잠재 {scout.known ? scout.lo : `${scout.lo}~${scout.hi}`}</Pill>
+          </div>
+        }>
+        <div className="card grid gap-2.5 px-4 py-4 sm:grid-cols-2 sm:gap-x-8">
+          {abilityKeys(p.kind).map((k) => {
+            const sc = scoutedPotential(p, k, proYears, g.createdAt);
+            return (
+              <AbilityBar key={k} k={k} value={ab[k]}
+                potential={sc.lo} potentialHi={sc.hi} known={sc.known} />
+            );
+          })}
+        </div>
+        <p className="mt-2 text-[11px] leading-relaxed text-[var(--ink-3)]">
+          {scout.known
+            ? "프로에서 충분히 뛰어 잠재력이 확정되었습니다."
+            : `잠재력은 스카우트의 추정치입니다. 프로 시즌을 보낼수록 범위가 좁혀집니다 (현재 ${proYears}시즌).`}
+        </p>
+      </Section>
 
       {!!g.perks?.length && (
         <Section eyebrow="Specials" title="특수능력" >
@@ -2190,30 +2361,9 @@ function PlayerTab({ g }: { g: GameState }) {
           </p>
         </Section>
       )}
+      </>)}
 
-      <Section eyebrow="Ability" title="능력치"
-        action={
-          <div className="flex gap-1.5">
-            <Pill tone="brand">OVR {ovr}</Pill>
-            <Pill tone="gold">잠재 {scout.known ? scout.lo : `${scout.lo}~${scout.hi}`}</Pill>
-          </div>
-        }>
-        <div className="card grid gap-2.5 px-4 py-4 sm:grid-cols-2 sm:gap-x-8">
-          {abilityKeys(p.kind).map((k) => {
-            const sc = scoutedPotential(p, k, proYears, g.createdAt);
-            return (
-              <AbilityBar key={k} k={k} value={ab[k]}
-                potential={sc.lo} potentialHi={sc.hi} known={sc.known} />
-            );
-          })}
-        </div>
-        <p className="mt-2 text-[11px] leading-relaxed text-[var(--ink-3)]">
-          {scout.known
-            ? "프로에서 충분히 뛰어 잠재력이 확정되었습니다."
-            : `잠재력은 스카우트의 추정치입니다. 프로 시즌을 보낼수록 범위가 좁혀집니다 (현재 ${proYears}시즌).`}
-        </p>
-      </Section>
-
+      {view === "info" && (<>
       <Section eyebrow="Status" title="상태">
         <div className="grid grid-cols-2 gap-2">
           <Gauge label="컨디션" value={p.condition} />
@@ -2290,6 +2440,7 @@ function PlayerTab({ g }: { g: GameState }) {
           )}
         </dl>
       </Section>
+      </>)}
     </>
   );
 }
@@ -2321,40 +2472,36 @@ function Row({ k, v }: { k: string; v: React.ReactNode }) {
 
 /** 커리어 기록 — 연도별로 묶는다 */
 function TimelineTab({ g }: { g: GameState }) {
-  const byYear = new Map<number, GameState["logs"]>();
-  for (const l of g.logs) {
-    const arr = byYear.get(l.year);
-    if (arr) arr.push(l); else byYear.set(l.year, [l]);
-  }
-  const years = [...byYear.keys()].sort((a, b) => b - a);
+  const years = [...new Set(g.logs.map((l) => l.year))].sort((a, b) => b - a);
+  // 고르지 않았으면 늘 가장 최근 해 — 시즌을 넘기고 돌아와도 옛 해에 머물지 않는다
+  const [picked, setPicked] = useState<number | null>(null);
   if (!years.length) return <Section eyebrow="Timeline" title="커리어 기록"><Empty>아직 기록이 없습니다.</Empty></Section>;
+  const year = picked !== null && years.includes(picked) ? picked : years[0];
+  const rec = g.seasons.find((s) => s.year === year);
 
   return (
     <Section eyebrow="Timeline" title="커리어 기록">
-      <div className="flex flex-col gap-4">
-        {years.map((year) => {
-          const rec = g.seasons.find((s) => s.year === year);
-          return (
-            <div key={year}>
-              <div className="mb-2 flex items-center gap-2">
-                <span className="tabular text-[15px] font-black">{year}</span>
-                {rec && (
-                  <>
-                    <span className="text-[11px] font-bold text-[var(--ink-3)]">
-                      {rec.age}세 · {rec.teamName}
-                    </span>
-                    <Pill tone={rec.level === "KBO" ? "brand" : "neutral"}>
-                      {LEVEL_SHORT[rec.level] ?? rec.level}{rec.level !== "ARMY" ? ` ${rec.role}` : ""}
-                    </Pill>
-                  </>
-                )}
-                <span className="h-px flex-1 bg-[var(--line)]" />
-              </div>
-              <LogList logs={byYear.get(year)!} />
-            </div>
-          );
-        })}
+      {/* 열다섯 해를 세로로 다 펴면 여섯 화면이 된다 — 한 해씩 넘겨 본다 */}
+      <div className="no-bar -mx-4 mb-3 flex gap-1.5 overflow-x-auto px-4">
+        {years.map((y) => (
+          <button key={y} type="button" onClick={() => setPicked(y)} aria-pressed={y === year}
+            className="num shrink-0 rounded-lg px-3 py-1.5 text-[13px] font-bold transition"
+            style={y === year
+              ? { background: "var(--brand)", color: "#fff" }
+              : { background: "var(--surface)", color: "var(--ink-3)", border: "1px solid var(--line)" }}>
+            {y}
+          </button>
+        ))}
       </div>
+      {rec && (
+        <div className="mb-2 flex items-center gap-2">
+          <span className="text-[12px] font-bold text-[var(--ink-2)]">{rec.age}세 · {rec.teamName}</span>
+          <Pill tone={rec.level === "KBO" ? "brand" : "neutral"}>
+            {LEVEL_SHORT[rec.level] ?? rec.level}{rec.level !== "ARMY" ? ` ${rec.role}` : ""}
+          </Pill>
+        </div>
+      )}
+      <LogList logs={g.logs.filter((l) => l.year === year)} />
     </Section>
   );
 }
@@ -2370,8 +2517,7 @@ function LogList({ logs }: { logs: GameState["logs"] }) {
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline gap-2">
               <span className="text-[13px] font-extrabold" style={{ color: tone[l.tone] }}>{l.title}</span>
-              <span className="tabular text-[10.5px] text-[var(--ink-3)]">{l.year}</span>
-            </div>
+              </div>
             <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--ink-2)]">{l.body}</p>
           </div>
         </li>

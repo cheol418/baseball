@@ -15,6 +15,8 @@ import { schoolOf } from "@/lib/school";
 import { saveGame } from "@/lib/storage";
 import { TEAMS } from "@/lib/teams";
 import { Emblem } from "@/components/emblem";
+import { Banner, Figure } from "@/components/art";
+import { bodyOfStyle, portraitFor, SCHOOL_COLOR, type ArtName } from "@/lib/art";
 import type { ArmSlot, Hand, Kind, Position } from "@/lib/types";
 
 const HANDS: Hand[] = ["R", "L", "S"];
@@ -152,6 +154,9 @@ export default function CreatePage() {
     </button>
   );
 
+  const body = kind === "PITCHER" ? "pit" : bodyOfStyle(styleId);
+  const face = portraitFor(body, "rookie");
+
   return (
     <main className="pb-28">
       {intro && <Intro onDone={closeIntro} />}
@@ -269,9 +274,14 @@ export default function CreatePage() {
           <div className="flex flex-col gap-2">
             {styles.map((s) => (
               <button key={s.id} onClick={() => setStyleId(s.id)}
-                className={`card px-4 py-3 text-left transition ${styleId === s.id ? "!border-[var(--brand)] ring-2 ring-[var(--brand)]/20" : ""}`}>
-                <div className="text-[14px] font-extrabold">{s.name}</div>
-                <div className="mt-0.5 text-[12px] text-[var(--ink-3)]">{s.desc}</div>
+                className={`card relative h-[92px] overflow-hidden py-3 pl-[104px] pr-4 text-left transition ${styleId === s.id ? "!border-[var(--brand)] ring-2 ring-[var(--brand)]/20" : ""}`}>
+                {/* 유형이 몸을 정한다 — 고르기 전에 체형부터 보인다 */}
+                <span aria-hidden className="absolute inset-y-0 left-0 block w-[90px] overflow-hidden bg-[var(--surface-2)]">
+                  <Figure name={(kind === "PITCHER" ? "pit-rookie-set" : `${bodyOfStyle(s.id)}-rookie-stance`) as ArtName}
+                    color={SCHOOL_COLOR} h={196} style={{ position: "absolute", top: kind === "PITCHER" ? 8 : -26, left: "50%", transform: "translateX(-50%)" }} />
+                </span>
+                <div className="text-[14.5px] font-extrabold">{s.name}</div>
+                <div className="mt-0.5 text-[12px] leading-relaxed text-[var(--ink-3)]">{s.desc}</div>
               </button>
             ))}
           </div>
@@ -338,6 +348,10 @@ export default function CreatePage() {
             <button onClick={() => { setBaseSeed(Math.floor(Math.random() * 1e9)); setPicked(null); }}
               className="btn btn-ghost shrink-0 px-3 py-1.5 text-[12px]">🎲 다시 뽑기</button>
           ) : undefined}>
+          <Banner {...(face ? { scene: face } : { bg: "bg-school" as const, actors: [{ name: `${body}-rookie-stance` as ArtName, color: SCHOOL_COLOR, h: 250, x: 0.68, bottom: -72 }] })}
+            color={SCHOOL_COLOR} h={200} className="mb-3">
+            <div className="text-[18px] font-black">{name.trim() || "이름없음"} <span className="num opacity-70">#{number}</span></div>
+          </Banner>
           {opened.length < candidates.length && (
             <div className="mb-3 flex items-center gap-2">
               <p className="flex-1 text-[11.5px] text-[var(--ink-3)]">

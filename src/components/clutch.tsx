@@ -1,7 +1,64 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
+import { Art, Figure, SceneArt } from "@/components/art";
+import { bodyOf, figureOf, type ArtName } from "@/lib/art";
 import type { Clutch, ClutchOutcome, ClutchResult } from "@/lib/clutch";
+import type { Player } from "@/lib/types";
+
+/** 승부처에 설 사람과 무대 */
+export interface ClutchArt { p: Player; color: string; bg: ArtName }
+
+/**
+ * 타석(마운드) 뒤에서 본 장면.
+ * 글로만 "9회말 2사 만루"라고 하면 표를 고르는 일이 된다 — 상대가 눈앞에 서 있어야 한다.
+ */
+function DuelStage({ art, clutch }: { art: ClutchArt; clutch: Clutch }) {
+  const pit = art.p.kind === "PITCHER";
+  const body = bodyOf(art.p);
+  // 뒷모습은 한 벌뿐이라 체형은 폭으로만 살린다
+  const sx = body === "heavy" ? 1.14 : body === "slim" ? 0.93 : 1;
+  const at = (x: number, bottom: number): React.CSSProperties => ({ position: "absolute", left: `${x}%`, bottom });
+  return (
+    <div className="relative mb-3 h-[226px] overflow-hidden rounded-xl">
+      <Art name={art.bg} y={pit ? 0.42 : 0.6} eager style={{ position: "absolute", inset: 0 }} />
+      {pit ? (
+        <>
+          <Figure name="opp-umpire" h={78} style={at(30, 92)} />
+          <Figure name="opp-catcher" h={52} style={at(31, 84)} />
+          <Figure name="opp-batter" h={96} className="art-shadow" style={at(12, 78)} />
+          <Figure name="back-set" color={art.color} h={262} className="art-shadow" style={{ ...at(54, -58), transform: `scaleX(${sx})` }} />
+        </>
+      ) : (
+        <>
+          <Figure name="opp-pitcher" h={92} className="art-shadow" style={at(56, 92)} />
+          <Figure name="back-stance" color={art.color} h={236} className="art-shadow" style={{ ...at(6, -34), transform: `scaleX(${sx})` }} />
+        </>
+      )}
+      <div className="absolute inset-x-0 top-0 px-3 pb-6 pt-2.5" style={{ background: "linear-gradient(rgba(4,12,24,.72), transparent)" }}>
+        <div className="text-[10px] font-black uppercase tracking-[0.2em] opacity-75">
+          Clutch · {clutch.monthLabel}{clutch.opponent ? ` · vs ${clutch.opponent}` : ""}
+        </div>
+        <div className="text-[12px] font-bold">{clutch.eyebrow}</div>
+      </div>
+    </div>
+  );
+}
+
+/** 성공 확률 눈금 — 숫자만 있으면 넷을 견주는 데 품이 든다 */
+function OddsRing({ odds }: { odds: number }) {
+  const pct = Math.round(odds * 100);
+  const tone = pct >= 55 ? "#8cc79a" : pct >= 38 ? "#e3c07a" : "#dba498";
+  return (
+    <span className="relative flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full"
+      aria-label={`성공 ${pct}%`}
+      style={{ background: `conic-gradient(${tone} ${pct}%, rgba(255,255,255,.14) 0)` }}>
+      <span className="num flex h-[33px] w-[33px] items-center justify-center rounded-full bg-[#0b1a2d] text-[12px] font-bold">
+        {pct}<span className="text-[8px] opacity-70">%</span>
+      </span>
+    </span>
+  );
+}
 
 /**
  * 승부처 선택 카드.
@@ -34,8 +91,23 @@ function PerkRow({ perks, dark }: { perks: { name: string; icon: string; delta: 
   );
 }
 
-export function ClutchCard({ clutch, onPick, busy, dark = false }: {
-  clutch: Clutch; onPick: (id: string) => void; busy: boolean;
+/**
+ * 확정 버튼 — 고른 선택지 바로 아래에 붙는다.
+ * 맨 밑에 두면 작은 폰에서는 고르고 나서 한 화면을 더 내려가야 했다 (실제로 겪음).
+ */
+function Decide({ dark, busy, onClick }: { dark?: boolean; busy: boolean; onClick: () => void }) {
+  return (
+    <button onClick={onClick} disabled={busy}
+      className={dark
+        ? "w-full rounded-xl bg-white/90 py-2.5 text-[13px] font-extrabold text-[#0e2a4d] transition hover:bg-white disabled:opacity-40"
+        : "btn btn-primary w-full py-3 text-[14px]"}>
+      이대로 승부한다 ⚾
+    </button>
+  );
+}
+
+export function ClutchCard({ clutch, onPick, busy, dark = false, art }: {
+  clutch: Clutch; onPick: (id: string) => void; busy: boolean; art: ClutchArt;
   /** 중계 화면(어두운 배경) 안에서 쓰는가 */
   dark?: boolean;
 }) {
@@ -43,10 +115,13 @@ export function ClutchCard({ clutch, onPick, busy, dark = false }: {
   if (dark) {
     return (
       <div className="pop">
-        <div className="text-[10px] font-black uppercase tracking-[0.2em] opacity-60">
-          Clutch · {clutch.monthLabel}{clutch.opponent ? ` · vs ${clutch.opponent}` : ""}
-        </div>
-        <div className="mt-1 text-[12px] font-bold opacity-80">{clutch.eyebrow}</div>
+        <DuelStage art={art} clutch={clutch} />
+        {/* 고르자마자 터져야 하는 그림이라 미리 받아 둔다 */}
+        <span aria-hidden className="absolute h-0 w-0 overflow-hidden">
+          <Art name={art.p.kind === "PITCHER" ? "cut-pitch" : "cut-hit"} color={art.color} eager />
+          <Art name={figureOf(art.p, "joy")} color={art.color} eager />
+          <Art name={figureOf(art.p, "down")} color={art.color} eager />
+        </span>
         <div className="text-[22px] font-black leading-tight">{clutch.title}</div>
         <p className="mt-1.5 text-[12.5px] leading-relaxed opacity-85">{clutch.body}</p>
 
@@ -54,34 +129,29 @@ export function ClutchCard({ clutch, onPick, busy, dark = false }: {
           {clutch.options.map((o) => {
             const on = sel === o.id;
             return (
+              <Fragment key={o.id}>
               <button
-                key={o.id}
                 onClick={() => setSel(o.id)}
                 disabled={busy}
-                className={`rounded-xl px-3 py-2 text-left transition disabled:opacity-50 ${
-                  on ? "bg-white/22 ring-1 ring-white/60" : "bg-white/10 hover:bg-white/16"
+                className={`flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition disabled:opacity-50 ${
+                  on ? "bg-white/25 ring-1 ring-white/70" : "bg-black/30 hover:bg-black/20"
                 }`}
               >
+                <OddsRing odds={o.odds} />
+                <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5">
-                  <span className="text-[12.5px] font-extrabold">{o.label}</span>
-                  <span className="tabular rounded-full bg-black/25 px-1.5 py-[1px] text-[9.5px] font-black opacity-90">
-                    성공 {Math.round(o.odds * 100)}%
-                  </span>
+                  <span className="text-[13px] font-extrabold">{o.label}</span>
                   <span className="ml-auto text-[9px] font-bold opacity-60">{o.leans}</span>
                 </span>
                 <span className="mt-0.5 block text-[10.5px] leading-relaxed opacity-70">{o.desc}</span>
                 {!!o.perks?.length && <PerkRow perks={o.perks} dark />}
+                </span>
               </button>
+              {on && <Decide dark busy={busy} onClick={() => onPick(o.id)} />}
+              </Fragment>
             );
           })}
         </div>
-        <button
-          onClick={() => sel && onPick(sel)}
-          disabled={busy || !sel}
-          className="mt-3 w-full rounded-xl bg-white/90 py-2.5 text-[13px] font-extrabold text-[#0e2a4d] transition hover:bg-white disabled:opacity-40"
-        >
-          {sel ? "이대로 승부한다 ⚾" : "승부 방법을 고르세요"}
-        </button>
       </div>
     );
   }
@@ -102,8 +172,8 @@ export function ClutchCard({ clutch, onPick, busy, dark = false }: {
           {clutch.options.map((o) => {
             const on = sel === o.id;
             return (
+              <Fragment key={o.id}>
               <button
-                key={o.id}
                 onClick={() => setSel(o.id)}
                 disabled={busy}
                 className={`rounded-xl border px-3.5 py-2.5 text-left transition disabled:opacity-50 ${
@@ -120,19 +190,14 @@ export function ClutchCard({ clutch, onPick, busy, dark = false }: {
                 <span className="mt-0.5 block text-[11px] leading-relaxed text-[var(--ink-3)]">{o.desc}</span>
                 {!!o.perks?.length && <PerkRow perks={o.perks} />}
               </button>
+              {on && <Decide busy={busy} onClick={() => onPick(o.id)} />}
+              </Fragment>
             );
           })}
         </div>
         <p className="mt-2 text-[10.5px] leading-relaxed text-[var(--ink-3)]">
           결과는 {clutch.monthLabel} 중계에서 공개됩니다. 기록에 그대로 반영됩니다.
         </p>
-        <button
-          onClick={() => sel && onPick(sel)}
-          disabled={busy || !sel}
-          className="btn btn-primary mt-2.5 w-full py-3 text-[14px]"
-        >
-          {sel ? "이대로 승부한다 ⚾" : "승부 방법을 고르세요"}
-        </button>
       </div>
     </div>
   );
@@ -173,20 +238,33 @@ export function DrawReveal({ pool, hit, title }: {
 }
 
 /** 중계 안에서 승부처 결과를 펼친다 */
-export function ClutchReveal({ r }: { r: ClutchResult }) {
-  const tone = r.success ? "#e3c07a" : "#dba498";
+export function ClutchReveal({ r, art }: { r: ClutchResult; art: ClutchArt }) {
+  const tone = r.success ? "#ffd98a" : "#f0b8aa";
+  const homer = r.success && art.p.kind === "HITTER" && r.outcome.title.includes("홈런");
   return (
-    <div className="pop">
-      <div className="text-[10px] font-black uppercase tracking-[0.2em] opacity-60">
-        Clutch · {r.monthLabel}
+    <div id="clutch-reveal" className="scroll-mt-[76px]">
+      <div className="relative h-[330px] overflow-hidden rounded-xl">
+        <Art name={art.bg} y={0.42} eager style={{
+          position: "absolute", inset: 0, filter: r.success ? "brightness(.9)" : "brightness(.42) saturate(.5)",
+        }} />
+        <Figure name={figureOf(art.p, r.success ? "joy" : "down", homer)} color={art.color} h={350} className="after-cut art-shadow"
+          style={{ position: "absolute", inset: "14px 0 auto", margin: "0 auto" }} />
+        <div className="after-cut absolute inset-x-0 bottom-0 px-4 pb-3.5 pt-16 text-center"
+          style={{ background: "linear-gradient(transparent, rgba(4,12,24,.92) 58%)" }}>
+          <div className="text-[11.5px] font-bold opacity-80">{r.monthLabel} · {r.optionLabel}</div>
+          <div className="text-[29px] font-black leading-tight" style={{ color: tone, textShadow: "0 3px 14px rgba(0,0,0,.7)" }}>
+            {r.outcome.title}
+          </div>
+        </div>
+        <span aria-hidden className="cut absolute inset-0 overflow-hidden">
+          <SceneArt name={art.p.kind === "PITCHER" ? "cut-pitch" : "cut-hit"} color={art.color} />
+        </span>
       </div>
-      <div className="mt-1 text-[13px] font-bold opacity-80">{r.optionLabel}</div>
-      <div className="mt-0.5 text-[24px] font-black leading-tight" style={{ color: tone }}>
-        {r.outcome.title}
-      </div>
-      <p className="mt-1.5 text-[12.5px] leading-relaxed opacity-85">{r.outcome.body}</p>
-      <div className="mt-3">
-        <DrawReveal pool={r.pool} hit={r.outcome.id} />
+      <div className="after-cut">
+        <p className="mt-2.5 text-[12.5px] leading-relaxed opacity-90">{r.outcome.body}</p>
+        <div className="mt-3">
+          <DrawReveal pool={r.pool} hit={r.outcome.id} />
+        </div>
       </div>
     </div>
   );

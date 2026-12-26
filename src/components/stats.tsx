@@ -136,6 +136,6 @@ function formatTotal(k: string, t: Record<string, number>) {
   if (["avg", "obp", "slg", "ops"].includes(k)) return fmt3(v);
   if (["era", "whip", "k9"].includes(k)) return fmt2(v);
   if (k === "war") return v.toFixed(1);
-  if (k === "ip") return v.toFixed(1);
+  if (k === "ip") return fmtIP(v);
   return v;
 }

@@ -1091,7 +1091,7 @@ function refreshManager(s: GameState, rng: RNG, teamId: string, years = 1) {
       tone: s.trust >= before ? "neutral" : "bad",
       body: `${cur?.name} 감독이 물러나고 ${next.name} 감독이 왔습니다. ${st.name} — ${st.desc}.`,
       change: [
-        { label: "감독 성향", from: managerStyle(cur!.styleId).name, to: st.name },
+        ...(cur!.styleId === next.styleId ? [] : [{ label: "감독 성향", from: managerStyle(cur!.styleId).name, to: st.name }]),
         { label: "구단 신뢰", from: `${before}`, to: `${s.trust}` },
         { label: "나를 보는 눈", from: "—", to: managerView(next, s) },
       ],
@@ -1232,7 +1232,8 @@ function openSeason(s: GameState, rng: RNG, campInjury = 0, availCap = 1) {
           : "몸 상태가 1군에서 뛸 수준에 미치지 못합니다.");
     notify(s, {
       icon: "🏥", eyebrow: "Injury", title: "부상자 명단 등재", tone: "bad",
-      body: `${reason} 1군 엔트리에서 말소되고 2군에서 재활에 들어갑니다.`
+      // 아직 개막 전이다 — 지나간 일처럼 적으면 뒤에 나오는 출장 기록과 부딪힌다
+      body: `${reason.replace("결장했습니다", "결장할 전망입니다")} 1군 엔트리에서 말소되고 2군에서 재활에 들어갑니다.`
         + " 몸이 올라오면 다시 콜업될 수 있습니다.",
       change: [{ label: "소속", from: "1군", to: "2군 재활" }],
     });
@@ -1321,7 +1322,7 @@ export function makeTransferTargets(s: GameState, rng: RNG): TransferTarget[] {
         : interest >= 68 ? "적극적으로 관심을 보인다"
         : interest >= 48 ? "영입을 검토할 만하다"
         : interest >= 30 ? "지켜보는 정도다"
-        : "당장은 자리가 없다",
+        : "영입에 소극적이다",
     };
   }).sort((a, b) => b.interest - a.interest);
 }
@@ -1368,7 +1369,10 @@ function shouldForceRetire(s: GameState): string | null {
    */
   const releaseBar = p.age >= 40 ? 82 : p.age >= 38 ? 79 : p.age >= 36 ? 75
     : p.age >= 34 ? 71 : p.age >= 32 ? 66 : 0;
-  if (releaseBar && ovr < releaseBar) {
+  // 홈런왕을 내보내는 구단은 없다 — 타이틀을 딴 이듬해 겨울에는 기량으로 자르지 않는다 (실제로 겪음)
+  const last = s.seasons[s.seasons.length - 1];
+  const crowned = p.age < 40 && last?.level === "KBO" && last.awards.some((a) => a !== "올스타");
+  if (releaseBar && ovr < releaseBar && !crowned) {
     // 계약이 남았는데 내보낸다면, 구단이 남은 돈을 떠안았다는 뜻이다
     if (underContract) return "구단이 남은 계약을 떠안고 방출을 결정했습니다.";
     return p.age >= 36 ? "재계약 대상에서 제외되었습니다." : "기량 저하가 뚜렷해져 구단에서 방출되었습니다.";
@@ -1454,7 +1458,10 @@ export function computeHof(s: GameState) {
     .filter((x) => x.level === "KBO" || x.level === "MINOR" || x.level === "ARMY")
     .reduce((a, r) => a + (r.salary ?? 0), 0);
   return {
-    score, tier, war: Math.round(war * 10) / 10, awards, mvp, rings,
+    score, tier,
+    // 화면에 적는 값은 1군 기록만 센다 — 2군을 오간 해를 통째로 더하면 성적표(40.4)와 어긋난다(43.6)
+    war: Math.round(seasonsAtLevel(s.seasons, "KBO").reduce((a, b) => a + b.line.war, 0) * 10) / 10,
+    awards, mvp, rings,
     seasons: kbo.length, medals, feats, earned,
   };
 }

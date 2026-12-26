@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Art } from "@/components/art";
 
 /**
  * 도입 연출.
@@ -66,7 +67,13 @@ export function Intro({ onDone }: { onDone: () => void }) {
       className="fixed inset-0 z-50 flex w-full flex-col justify-center px-7 text-left"
       style={{ background: "linear-gradient(165deg, #0a1a2e, #06182c 55%, #030d18)" }}
     >
-      <div className="mx-auto w-full max-w-[460px]">
+      {/* 첫 줄은 불 켜진 구장, 눈을 뜨는 순간 고교 운동장으로 바뀐다 */}
+      <span aria-hidden className="absolute inset-0 mx-auto block max-w-[460px]">
+        <Art name="bg-night" y={0.4} eager style={{ position: "absolute", inset: 0, opacity: done < 2 ? 0.75 : 0, transition: "opacity 1.1s" }} />
+        <Art name="bg-school" y={0.4} eager style={{ position: "absolute", inset: 0, opacity: done < 2 ? 0 : 0.7, transition: "opacity 1.1s" }} />
+        <span className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(3,13,24,.35), rgba(3,13,24,.82) 45%, rgba(3,13,24,.9))" }} />
+      </span>
+      <div className="relative mx-auto w-full max-w-[460px]">
         <div className="text-[10px] font-black uppercase tracking-[0.3em] text-white/35">
           Bottom of the 9th · 2 Outs
         </div>

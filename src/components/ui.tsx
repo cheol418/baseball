@@ -59,6 +59,26 @@ export function Section({ eyebrow, title, children, action }: {
   );
 }
 
+/**
+ * 화면 안의 작은 탭. 한 화면에 다 늘어놓는 대신 볼 것을 고르게 한다.
+ * 두 화면을 넘기는 자리에만 쓴다 — 한 화면이면 그냥 보여주는 편이 낫다.
+ */
+export function SubTabs<T extends string>({ items, value, onChange }: {
+  items: { id: T; label: string }[]; value: T; onChange: (v: T) => void;
+}) {
+  return (
+    <div className="mb-3 flex gap-1 rounded-xl bg-[var(--line)]/60 p-1">
+      {items.map((t) => (
+        <button key={t.id} type="button" onClick={() => onChange(t.id)} aria-pressed={t.id === value}
+          className={`flex-1 rounded-lg py-2 text-[12.5px] font-extrabold transition ${
+            t.id === value ? "bg-[var(--surface)] text-[var(--ink)] shadow-sm" : "text-[var(--ink-3)]"}`}>
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function AbilityBar({ k, value, potential, potentialHi, known = true }: {
   k: string; value: number; potential: number; potentialHi?: number; known?: boolean;
 }) {

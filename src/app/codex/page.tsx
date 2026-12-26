@@ -9,6 +9,7 @@
 
 import { useState } from "react";
 import { AppBar, Column, Container, Empty, Section } from "@/components/ui";
+import { HomeNav } from "@/components/homenav";
 import { Emblem } from "@/components/emblem";
 import { SECTIONS, type CodexEntry } from "@/lib/codex";
 import { POSITION_LABEL } from "@/lib/player";
@@ -28,10 +29,10 @@ export default function CodexPage() {
   const pct = total ? Math.round((filled / total) * 100) : 0;
 
   return (
-    <Container>
+    <Container className="screen">
       <AppBar title="도감" back="/" />
       <Column>
-        <div className="scoreboard mt-3 rounded-2xl px-4 py-4">
+        <div className="scoreboard mx-4 mt-3 rounded-2xl px-4 py-4">
           <div className="flex items-end justify-between">
             <span className="text-[12px] font-bold text-white/70">모은 것</span>
             <span className="text-white">
@@ -48,7 +49,7 @@ export default function CodexPage() {
           </p>
         </div>
 
-        <div className="mt-3 flex gap-1.5">
+        <div className="mx-4 mt-3 flex gap-1.5">
           {([["ALL", "전체"], ["HITTER", "야수"], ["PITCHER", "투수"]] as const).map(([k, label]) => (
             <button key={k} type="button" onClick={() => setFilter(k)}
               className="flex-1 rounded-lg py-2 text-[12px] font-extrabold transition"
@@ -131,6 +132,7 @@ export default function CodexPage() {
           )}
         </Section>
       </Column>
+      <HomeNav current="codex" />
     </Container>
   );
 }

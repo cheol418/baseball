@@ -216,7 +216,7 @@ const PIT_SCENES_SP: Scene[] = [
 const MINOR_SCENES: Scene[] = [
   { eyebrow: "퓨처스 9회말 2사", title: "1군이 보고 있다", body: "스카우트와 코칭스태프가 관중석에 앉아 있습니다. 여기서 보여줘야 합니다.", walkoff: true },
   { eyebrow: "콜업을 앞둔 한 경기", title: "마지막 시험대", body: "이 경기 결과로 1군 등록이 갈릴 수 있습니다." },
-  { eyebrow: "재활 경기 마지막 날", title: "몸은 다 만들었다", body: "오늘만 무사히 넘기면 1군으로 올라갑니다.", requires: (c) => c.injured },
+  { eyebrow: "재활 경기 마지막 날", title: "몸은 다 만들었다", body: "오늘을 무사히 넘겨야 1군 이야기를 꺼낼 수 있습니다.", requires: (c) => c.injured },
   { eyebrow: "관중 200명 앞에서", title: "아무도 보지 않아도", body: "빈 스탠드입니다. 그래도 기록은 남습니다." },
   { eyebrow: "강등 첫 경기", title: "내려온 자리에서", body: "어제까지 1군이었습니다. 다시 올라가려면 여기서 시작해야 합니다.", requires: (c) => c.hasKbo },
   { eyebrow: "퓨처스 올스타 출전", title: "2군의 간판", body: "이 무대에서 잘하면 1군 코칭스태프의 눈에 듭니다.", when: "SUMMER" },
@@ -828,7 +828,7 @@ const COLLEGE_SCENES_P: Scene[] = [
 const MINOR_SCENES_P: Scene[] = [
   { eyebrow: "퓨처스 9회 1점 차", title: "1군이 보고 있다", body: "스카우트와 코칭스태프가 관중석에 앉아 있습니다. 여기서 보여줘야 합니다." },
   { eyebrow: "콜업을 앞둔 등판", title: "마지막 시험대", body: "이 등판 결과로 1군 등록이 갈릴 수 있습니다." },
-  { eyebrow: "재활 등판 마지막 날", title: "팔은 다 만들었다", body: "오늘만 무사히 넘기면 1군으로 올라갑니다.", requires: (c) => c.injured },
+  { eyebrow: "재활 등판 마지막 날", title: "팔은 다 만들었다", body: "오늘을 무사히 넘겨야 1군 이야기를 꺼낼 수 있습니다.", requires: (c) => c.injured },
   { eyebrow: "관중 200명 앞에서", title: "아무도 보지 않아도", body: "빈 스탠드입니다. 그래도 기록은 남습니다." },
   { eyebrow: "강등 첫 등판", title: "내려온 자리에서", body: "어제까지 1군이었습니다. 다시 올라가려면 여기서 시작해야 합니다.", requires: (c) => c.hasKbo },
   { eyebrow: "퓨처스 올스타 등판", title: "2군의 별들", body: "이 무대에서 잘하면 1군 코칭스태프의 눈에 듭니다.", when: "SUMMER" },

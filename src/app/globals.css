@@ -58,6 +58,26 @@
   }
 }
 
+/* 바깥 화면 — 내용이 짧아도 아래 메뉴가 바닥에 붙는다 */
+.screen { position: relative; display: flex; flex-direction: column; min-height: 100dvh; }
+/* 타이틀은 스크롤 없이 딱 한 화면. 아주 낮은 창에서는 겹치지 않고 밀려난다 */
+.screen-fixed { height: 100dvh; min-height: 540px; }
+@media (min-width: 520px) {
+  .screen { min-height: calc(100dvh - 32px); }
+  .screen-fixed { height: min(calc(100dvh - 32px), 940px); min-height: 540px; }
+  .app-shell:has(> .screen-fixed) { min-height: 0; }
+}
+.no-bar { scrollbar-width: none; }
+.no-bar::-webkit-scrollbar { display: none; }
+.menu-title { font-family: var(--font-logo), "Pretendard", sans-serif; letter-spacing: -.01em; }
+/* 눌리는 단추 — 아래가 두꺼워 손가락에 걸린다 */
+.menu-key {
+  display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 14px;
+  border: 2px solid rgba(255, 255, 255, .85); box-shadow: 0 5px 0 rgba(0, 0, 0, .45);
+  transition: transform .08s, box-shadow .08s;
+}
+.menu-key:active { transform: translateY(4px); box-shadow: 0 1px 0 rgba(0, 0, 0, .45); }
+
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
@@ -254,6 +274,31 @@ body { margin: 0; }
   border: 1px solid rgba(255, 255, 255, .07);
   border-radius: 10%;
   pointer-events: none;
+}
+
+/* 배경 위에 선 사람의 그림자 */
+.art-shadow { filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .45)); }
+
+/**
+ * 승부처의 한 방.
+ * 고른 직후 타격·투구 순간이 화면을 덮었다가 걷히고, 그 다음에 결과가 열린다.
+ * 결과 글을 먼저 띄우면 그림이 뒷북이 된다 — `.after-cut`이 그만큼 늦게 나온다.
+ */
+@keyframes cutIn {
+  0% { opacity: 0; transform: scale(1.5); }
+  14% { opacity: 1; transform: scale(1.06); }
+  20% { transform: scale(1.06) translate(-6px, 4px); }
+  26% { transform: scale(1.06) translate(5px, -4px); }
+  34% { transform: scale(1.05); }
+  82% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.12); }
+}
+.cut { animation: cutIn 1.25s cubic-bezier(.2,.8,.3,1) both; pointer-events: none; }
+@keyframes afterCut { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.after-cut { animation: afterCut .36s ease 1.05s both; }
+@media (prefers-reduced-motion: reduce) {
+  .cut { display: none; }
+  .after-cut { animation: none; }
 }
 
 /* 서명 — 손으로 쓴 듯 기울여 나타난다 */

@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Oswald } from "next/font/google";
+import { Black_Han_Sans, Oswald } from "next/font/google";
 import "./globals.css";
 
 /**
@@ -16,6 +16,9 @@ const scoreboard = Oswald({
   display: "swap",
 });
 
+/** 타이틀 로고와 메뉴 단추. 한글은 조각으로 나뉘어 오므로 미리 받지 않는다 */
+const logo = Black_Han_Sans({ weight: "400", subsets: ["latin"], variable: "--font-logo", display: "block", preload: false });
+
 export const metadata: Metadata = {
   title: "야구는 9회말 2아웃부터 — 야구선수 커리어 시뮬레이션",
   description: "고교 3학년부터 드래프트, 프로 시즌, FA, 은퇴까지. 9회말 2아웃에서도 커리어는 뒤집힙니다.",
@@ -30,7 +33,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ko" className={scoreboard.variable}>
+    <html lang="ko" className={`${scoreboard.variable} ${logo.variable}`}>
       <body>
         <div className="app-shell">{children}</div>
       </body>
