@@ -75,12 +75,18 @@ export default function Home() {
             </Link>
           </>
         )}
-        <Link href="/create" className={`menu-key mt-2.5 justify-center ${hydrated ? "" : "invisible"}`}
-          style={last
-            ? { background: "linear-gradient(180deg, #2f6fb0, #1d4f86)", color: "#fff" }
-            : { background: "linear-gradient(180deg, #ffe58f, #ffc93c)", color: "#3a2500" }}>
-          <span className={`menu-title ${last ? "text-[18px]" : "py-1 text-[23px]"}`}>새로운 인생 시작</span>
-        </Link>
+        {/* 키우던 선수가 있으면 둘을 나란히 — 첫 화면은 스크롤이 없어 줄을 더 쌓지 않는다 */}
+        <div className={`mt-2.5 grid gap-2.5 ${last ? "grid-cols-[1.45fr_1fr]" : ""} ${hydrated ? "" : "invisible"}`}>
+          <Link href="/create" className="menu-key justify-center"
+            style={last
+              ? { background: "linear-gradient(180deg, #2f6fb0, #1d4f86)", color: "#fff", paddingInline: 8 }
+              : { background: "linear-gradient(180deg, #ffe58f, #ffc93c)", color: "#3a2500" }}>
+            <span className={`menu-title whitespace-nowrap ${last ? "text-[17px]" : "py-1 text-[23px]"}`}>새로운 인생 시작</span>
+          </Link>
+          <Link href="/derby" className="menu-key justify-center" style={{ background: "linear-gradient(180deg, #d9503f, #a62d22)", color: "#fff", paddingInline: 8 }}>
+            <span className="menu-title whitespace-nowrap text-[17px]">홈런 더비</span>
+          </Link>
+        </div>
       </div>
       <HomeNav current="home" />
     </main>

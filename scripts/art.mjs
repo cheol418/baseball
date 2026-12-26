@@ -27,6 +27,7 @@ const find = (hash) => {
 /** 초록 시트 — [원본 해시, 네 사람 이름] · `cut: "quarter"`는 서로 닿아 있어 4등분한다 */
 const HIT = ["stance", "swing", "joy", "down"];
 const PIT = ["set", "kick", "joy", "down"];
+const BAT = ["ready", "load", "hit", "finish"];
 const as = (p, l) => l.map((x) => `${p}-${x}`);
 const SHEETS = [
   ["3c86d464", as("mid-rookie", HIT)], ["d8ab4d75", as("mid-prime", HIT)], ["effb2628", as("mid-vet", HIT)],
@@ -36,6 +37,8 @@ const SHEETS = [
   ["33c4122e", as("run", ["lead", "sprint", "slide", "fist"])],
   ["72c3b5ca", as("hr", ["follow", "toss", "trot", "arms"])],
   ["b3e7cd89", as("back", ["stance", "swing", "set", "follow"])],
+  // 홈런 더비 — 포수 뒤에서 본 우타자. 네 동작이 같은 사람·같은 헬멧이다
+  ["3d648320", as("bat-mid", BAT)], ["0cd7924d", as("bat-heavy", BAT)],
   ["f835173a", as("mgr", ["stern", "warm", "analyst", "fiery"])],
   ["83032bba", as("mate", ["star", "catcher", "vet", "rookie"]), "quarter"],
   ["20474479", as("opp", ["pitcher", "batter", "catcher", "umpire"])],
@@ -54,6 +57,8 @@ const FULL = [[0, 0, 1, 1]];
 const FOOT = 0.88;
 /** 상반신 시트에서 ✦가 옷 위에 찍힌 사람 — 그 위에서 자른다 (시트 높이의 비율) */
 const HEM = { "mgr-fiery": 0.825, "civ-reporter": 0.825 };
+/** ✦가 발 옆 허공에 찍혀 자를 수 없는 사람 — 네모(0~1) 안의 반투명 조각만 배경과 함께 지운다 */
+const STRAY = { "bat-mid-finish": [.62, .78, .84, .93], "bat-heavy-finish": [.62, .78, .84, .93] };
 const SCENES = [
   ["b78cd1ed", "face-heavy-rookie", [[.38, .21, .67, .34], [.15, .38, .9, 1]]], ["7c577df4", "face-slim-rookie", FULL], ["aa45f3a5", "face-mid-rookie", FULL],
   ["79e12244", "face-heavy-prime", [[.05, .35, .97, .9]]],
@@ -243,6 +248,13 @@ async function sheet([hash, names, cut]) {
       // 옆 사람의 조각과 허공에 뜬 부스러기는 뺀다 — 몸에 붙은 반투명 테두리만 남긴다
       if (!cut && id[p] !== c.i && !near(p, c.i)) continue;
       px[o] = data[p * 4]; px[o + 1] = data[p * 4 + 1]; px[o + 2] = data[p * 4 + 2]; px[o + 3] = data[p * 4 + 3];
+    }
+    if (STRAY[name]) {
+      const [a, b, c2, d] = STRAY[name], solid = (x, y) => px[(y * cw + x) * 4 + 3] > 215, gone = [];
+      for (let y = Math.floor(b * ch); y < d * ch; y++) for (let x = Math.floor(a * cw); x < c2 * cw; x++) {
+        if (!solid(x, y) && !(solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1))) gone.push((y * cw + x) * 4 + 3);
+      }
+      for (const o of gone) px[o] = 0;
     }
     const mask = /^(opp|civ)-/.test(name) ? null : splitUniform(px, cw, ch, FULL);
     await save(name, px, cw, ch, mask, 80);

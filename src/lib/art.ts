@@ -43,6 +43,9 @@ export function figureOf(p: Player, pose: Pose, homer = false): ArtName {
     : { ready: "stance", act: "swing", joy: "joy", down: "down" }[pose];
   return `${body}-${stageOf(p.age)}-${word}` as ArtName;
 }
+/** 홈런 더비의 타석 — 포수 뒤에서 본 네 동작. 날씬한 체형은 보통 체형을 조금 좁혀 쓴다 */
+export type BatPose = "ready" | "load" | "hit" | "finish";
+export const atBat = (body: Body, pose: BatPose) => `bat-${body === "heavy" ? "heavy" : "mid"}-${pose}` as ArtName;
 
 /**
  * 상반신 초상. 쓸 만한 초상이 없으면 `null` — 그때는 전신 그림을 세운다.

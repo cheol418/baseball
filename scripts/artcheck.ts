@@ -3,7 +3,7 @@
  * 체형 × 나이 × 자세, 장면, 통보 전 종류, 그리고 구단색 마스크까지.
  */
 import fs from "node:fs";
-import { figureOf, farewellOf, groundOf, homeOf, managerArt, mateArt, noticeShot, portraitOf, faceOf, eventShot, FACE, FRAME, HEAD, COLUMN, sceneFit, bodyOfStyle, type ArtName, type Pose } from "../src/lib/art";
+import { atBat, figureOf, farewellOf, groundOf, homeOf, managerArt, mateArt, noticeShot, portraitOf, faceOf, eventShot, FACE, FRAME, HEAD, COLUMN, sceneFit, bodyOfStyle, type ArtName, type Pose } from "../src/lib/art";
 import { ART } from "../src/lib/artsize";
 import { STYLES } from "../src/lib/player";
 import type { Player } from "../src/lib/types";
@@ -88,6 +88,8 @@ console.log(`장면을 거는 자리 ${hung.length}곳`);
 bad += cut;
 console.log(`장면이 다 안 보이는 칸 ${cut}`);
 
+// 홈런 더비의 타석
+for (const b of ["mid", "heavy"] as const) for (const k of ["ready", "load", "hit", "finish"] as const) need(atBat(b, k), "홈런 더비");
 const idle = Object.keys(ART).filter((k) => !used.has(k));
 console.log(`통보 ${eyebrows.size}종 · 확인 ${n}회 · 쓰이는 그림 ${used.size}/${Object.keys(ART).length} · 빠진 그림 ${bad}`);
 if (idle.length) console.log(`아직 안 쓰는 그림: ${idle.join(", ")}`);
