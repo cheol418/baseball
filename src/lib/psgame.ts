@@ -10,6 +10,7 @@
  * 이닝을 더하면 점수. 내 타점은 그 회의 점수 안에, 내 자책은 내가 던진 회에 있다.
  * 검사는 `scripts/psgame.ts`.
  */
+import { ROUND_GAMES, winsNeeded } from "./postseason";
 import { RNG } from "./rng";
 import { emptyLine, isHitterLine, mergeLines, thirds } from "./sim";
 import type { HitterLine, PitcherLine, PostseasonResult, StatLine } from "./types";
@@ -41,15 +42,13 @@ export interface PsGame {
 }
 export interface PsSeries {
   name: string; opponent: string; win: boolean;
-  /** 와일드카드는 한 경기, 나머지는 `need`승을 먼저 */
-  need: number; maxGames: number;
+  /** 내가 · 상대가 이겨야 하는 경기 수. 와일드카드만 서로 다르다 (4위 1승 · 5위 2승) */
+  need: number; oppNeed: number; maxGames: number;
   myRank: number; oppRank: number;
   /** 우리 홈에서 여는 경기 번호 */
   homeGames: number[];
   games: PsGame[]; clutchGame: number;
 }
-
-const MAX: Record<string, number> = { 와일드카드: 1, 준플레이오프: 5, 플레이오프: 5, 한국시리즈: 7 };
 
 function hash(t: string): number {
   let h = 2166136261;
@@ -57,9 +56,9 @@ function hash(t: string): number {
   return h >>> 0;
 }
 
-/** 순위가 높은 쪽이 먼저 연다. 5전 2-2-1, 7전 2-3-2 */
+/** 순위가 높은 쪽이 먼저 연다. 와일드카드는 모두 4위 홈, 5전 2-2-1, 7전 2-3-2 */
 function homeOf(name: string, upper: boolean): boolean[] {
-  const top = name === "와일드카드" ? [true]
+  const top = name === "와일드카드" ? [true, true]
     : name === "한국시리즈" ? [true, true, false, false, false, true, true]
       : [true, true, false, false, true];
   return top.map((x) => x === upper);
@@ -101,8 +100,9 @@ function combos(n: number, k: number, from = 0): number[][] {
   return out;
 }
 
-function plansOf(w: number, l: number, line: StatLine, home: boolean[], scene: string | null): Plan[] {
-  const n = w + l, win = w > l, hitter = isHitterLine(line);
+/** `win`은 따로 받는다 — 와일드카드는 1승 1패로도 4위가 올라간다 */
+function plansOf(w: number, l: number, win: boolean, line: StatLine, home: boolean[], scene: string | null): Plan[] {
+  const n = w + l, hitter = isHitterLine(line);
   // 마지막 경기는 시리즈를 끝낸 쪽이 이긴다
   const orders = combos(n - 1, win ? w - 1 : w).map((ws) => Array.from({ length: n }, (_, i) => (i === n - 1 ? win : ws.includes(i))));
   let sets = [Array.from({ length: n }, (_, i) => i)];
@@ -138,7 +138,7 @@ const scoreOf = (score: string) => (score.match(/\d+/g) ?? ["0", "0"]).map(Numbe
 /** 그 시리즈에서 실제로 벌어질 수 있는 장면인가 — `rollStageClutch`가 장면을 거를 때 쓴다 */
 export function canStage(ps: PostseasonResult, i: number, scene: string): boolean {
   const r = ps.rounds[i], [w, l] = scoreOf(r.score);
-  return plansOf(w, l, r.before ?? r.line, homeOf(r.name, isUpper(ps.seed, i)), scene).length > 0;
+  return plansOf(w, l, r.win, r.before ?? r.line, homeOf(r.name, isUpper(ps.seed, i)), scene).length > 0;
 }
 
 function planOf(ps: PostseasonResult, i: number, key: string): Plan {
@@ -146,9 +146,9 @@ function planOf(ps: PostseasonResult, i: number, key: string): Plan {
   const line = r.before ?? r.line, home = homeOf(r.name, isUpper(ps.seed, i));
   const sit = i === ps.rounds.length - 1 ? ps.clutchSituation : undefined;
   const scene = sit ? `${sit.eyebrow} ${sit.title}` : null;
-  let all = plansOf(w, l, line, home, scene);
-  if (!all.length) all = plansOf(w, l, line, home, sit ? "" : null);
-  if (!all.length) all = [{ order: Array.from({ length: w + l }, (_, k) => (w > l ? k >= l : k < w)), mine: [w + l - 1], clutch: sit ? w + l - 1 : -1 }];
+  let all = plansOf(w, l, r.win, line, home, scene);
+  if (!all.length) all = plansOf(w, l, r.win, line, home, sit ? "" : null);
+  if (!all.length) all = [{ order: Array.from({ length: w + l }, (_, k) => (r.win ? k >= l : k < w)), mine: [w + l - 1], clutch: sit ? w + l - 1 : -1 }];
   // 자리를 못 박지 않은 장면은 시리즈의 가장 늦은 경기에 건다
   const late = Math.max(...all.map((p) => p.clutch));
   return new RNG(hash(`${key}|plan`)).pick(all.filter((p) => p.clutch === late));
@@ -550,11 +550,14 @@ export function seriesOf(ps: PostseasonResult, i: number, who: string, year: num
     };
   });
 
-  const max = MAX[r.name] ?? w + l;
+  // 예전 세이브의 5위는 1승만으로 올라갔다 — 그 시리즈는 한 경기짜리로 그린다
+  const old = r.name === "와일드카드" && ps.seed === 5 && r.win && w === 1;
+  const max = old ? 1 : ROUND_GAMES[r.name] ?? w + l;
+  const [need, oppNeed] = old ? [1, 1] : winsNeeded(r.name, ps.seed);
   return {
-    name: r.name, opponent: r.opponent, win: r.win, need: Math.ceil(max / 2), maxGames: max,
+    name: r.name, opponent: r.opponent, win: r.win, need, oppNeed, maxGames: max,
     myRank: ps.seed, oppRank: oppRankOf(r.name, ps.seed, new RNG(hash(`${key}|rank`))),
-    homeGames: home.flatMap((h, k) => (h ? [k + 1] : [])),
+    homeGames: home.slice(0, max).flatMap((h, k) => (h ? [k + 1] : [])),
     games, clutchGame: plan.clutch,
   };
 }

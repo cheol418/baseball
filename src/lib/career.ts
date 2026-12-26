@@ -24,7 +24,7 @@ import { advanceLeague, newLeague, powerOf, projectedRanks, teamPhase } from "./
 import { josa } from "./josa";
 import { applyInterview, INTERVIEWS, mediaContext, pickInterview } from "./media";
 import { advanceRivals, makeRivals, settleTitles } from "./rivals";
-import { PS_CUT, simPostseason } from "./postseason";
+import { PS_CUT, evenNote, simPostseason } from "./postseason";
 import { canStage, clutchGameWon } from "./psgame";
 import {
   defaultRoleOf, isEverydayRole, isFranchiseRole, isRotationRole, minorRoleOf, roleShift, roleTier,
@@ -2911,7 +2911,7 @@ export function advance(prev: GameState, action: Action): GameState {
           icon: s.postseason.champion ? "🏆" : "🍁",
           title: s.postseason.champion ? "한국시리즈 제패" : `${last?.name ?? "가을야구"} 탈락`,
           tone: s.postseason.champion ? "epic" : "neutral",
-          body: s.postseason.rounds.map((r) => `${r.name} ${r.win ? "승" : "패"}(${r.score})`).join(" · "),
+          body: s.postseason.rounds.map((r) => `${r.name} ${r.win ? "승" : "패"}(${r.score}${evenNote(r.score)})`).join(" · "),
         });
       }
       runTournament(s, rng, "POST");

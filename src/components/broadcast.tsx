@@ -19,7 +19,7 @@ import { sfx, useBgm } from "@/lib/sound";
 import type { SfxName } from "@/lib/soundlist";
 import { TEAMS, teamById } from "@/lib/teams";
 import { powerOf } from "@/lib/league";
-import { LADDER } from "@/lib/postseason";
+import { LADDER, evenNote } from "@/lib/postseason";
 import { seriesOf, type PsGame, type PsSeries } from "@/lib/psgame";
 import { MatchPanel, PsGamePanel, type Sides } from "@/components/psboard";
 import type {
@@ -1046,7 +1046,7 @@ function RoundPanel({ step, p, color }: { step: Extract<Step, { kind: "round" }>
           {step.win ? "승리" : "패배"}
         </span>
       </div>
-      <div className="tabular mt-1.5 text-[12.5px] opacity-80">시리즈 전적 {step.score}</div>
+      <div className="tabular mt-1.5 text-[12.5px] opacity-80">시리즈 전적 {step.score}{evenNote(step.score)}</div>
       <div className="mt-3 rounded-xl bg-black/20 px-3 py-2">
         <div className="text-[11px] font-bold opacity-60">시리즈 내 기록</div>
         <div className="tabular mt-0.5 flex flex-wrap gap-x-3 text-[12px] font-bold">

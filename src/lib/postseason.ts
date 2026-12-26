@@ -13,9 +13,25 @@ export const LADDER: Record<number, string[]> = {
 };
 
 /** 라운드별 최대 경기 수 */
-const ROUND_GAMES: Record<string, number> = {
+export const ROUND_GAMES: Record<string, number> = {
   와일드카드: 2, 준플레이오프: 5, 플레이오프: 5, 한국시리즈: 7,
 };
+
+/**
+ * 통과하려면 **실제로** 몇 번 이겨야 하는가 — `[나, 상대]`.
+ *
+ * 와일드카드는 4위가 1승을 안고 시작한다: 4위는 한 번, 5위는 두 번 다 이겨야 한다.
+ * 안고 시작한 1승을 전적에 더하면 안 한 경기가 기록에 남으므로, 전적이 아니라
+ * 이쪽에서 덜어낸다. (예전엔 4위가 한 경기도 안 하고 "1승 0패"로 올라갔다)
+ */
+export function winsNeeded(name: string, seed: number): [number, number] {
+  if (name === "와일드카드") return seed === 4 ? [1, 2] : [2, 1];
+  const n = Math.ceil(ROUND_GAMES[name] / 2);
+  return [n, n];
+}
+
+/** 1승 1패로 끝나는 시리즈는 와일드카드뿐이다 — 왜 갈렸는지 덧붙인다 */
+export const evenNote = (score: string) => (score === "1승 1패" ? " · 4위가 1승을 안고 시작" : "");
 
 /** 가을야구 진출 커트라인 */
 export const PS_CUT = 5;
@@ -43,14 +59,10 @@ export function simPostseason(
   for (let i = 0; i < ladder.length && alive; i++) {
     const name = ladder[i];
     const opp = pool[Math.min(i, pool.length - 1)];
-    const maxG = ROUND_GAMES[name];
-    const need = name === "와일드카드" ? 1 : Math.ceil(maxG / 2);
-
-    // 와일드카드는 4위가 1승 어드밴티지를 안고 시작한다
-    let myWins = name === "와일드카드" && seed === 4 ? 1 : 0;
-    let oppWins = 0;
+    const [need, oppNeed] = winsNeeded(name, seed);
+    let myWins = 0, oppWins = 0;
     const edge = clamp(0.5 + (myPower - power(opp.id)) * 0.011, 0.22, 0.78);
-    while (myWins < need && oppWins < need) {
+    while (myWins < need && oppWins < oppNeed) {
       if (rng.chance(edge)) myWins++;
       else oppWins++;
     }

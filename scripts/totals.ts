@@ -57,7 +57,8 @@ for (const [kind, pos, style] of [
         if (l.h !== h) { bad++; show.push(`${s.year} 가을야구 안타 합계 ${l.h} vs 시리즈합 ${h}`); }
       } else {
         const er = ps.rounds.reduce((a, r) => a + (r.line as PitcherLine).er, 0);
-        const ip = Math.round(ps.rounds.reduce((a, r) => a + (r.line as PitcherLine).ip, 0) * 10) / 10;
+        // 아웃 수로 센다 — 0.1로 반올림하면 1⅓이닝이 1.3이 되어 맞는 ERA를 틀렸다고 한다
+        const ip = Math.round(ps.rounds.reduce((a, r) => a + (r.line as PitcherLine).ip, 0) * 3) / 3;
         const exp = ip ? Math.round(((er * 9) / ip) * 100) / 100 : 0;
         if (Math.abs((l as PitcherLine).era - exp) > 0.02) {
           bad++; show.push(`${s.year} 가을야구 ERA ${(l as PitcherLine).era} vs 시리즈합 ${exp}`);
