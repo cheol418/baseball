@@ -100,13 +100,21 @@ const NOTE: Record<MonthForm, { hitter: string[]; pitcher: string[] }> = {
   },
 };
 
+/** 1군에만 있는 것 — 월간 MVP와 중계는 퓨처스에 없다 */
+const KBO_ONLY = /월간 MVP|리그를|중계 화면/;
+
 /** 그 달을 한 줄로 */
-export function formNote(line: StatLine, form: MonthForm, seed: number, starter = true): string {
+export function formNote(
+  line: StatLine, form: MonthForm, seed: number, starter = true, level: LevelTag = "KBO",
+): string {
   // 불펜에게 "로테이션을 지켰다"·"조기 강판이 잦았다"고 하지 않는다
   // 홈런 한 개로 "담장을 계속 넘겼다"고 하지 않는다
   const hr = isHitterLine(line) ? line.hr : 0;
-  const pool = isHitterLine(line) ? NOTE[form].hitter.filter((t) => hr >= 3 || !t.includes("담장"))
-    : NOTE[form].pitcher.filter((t) => starter || !/로테이션|조기 강판/.test(t));
+  // 점수를 준 달에 "무실점 행진"이라고 하지 않는다
+  const er = isHitterLine(line) ? 0 : line.er;
+  const pool = (isHitterLine(line) ? NOTE[form].hitter.filter((t) => hr >= 3 || !t.includes("담장"))
+    : NOTE[form].pitcher.filter((t) => (starter || !/로테이션|조기 강판/.test(t)) && (er === 0 || !t.includes("무실점"))))
+    .filter((t) => level === "KBO" || !KBO_ONLY.test(t));
   return pool[Math.abs(seed) % pool.length];
 }
 

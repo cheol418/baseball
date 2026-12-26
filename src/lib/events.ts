@@ -141,10 +141,16 @@ const injuryReturn: ChainDef = {
 const HITTER_SHIFT: Partial<Record<Position, Position | Position[]>> = {
   SS: "3B", "2B": "1B", "3B": "1B", CF: ["LF", "RF"], LF: "DH", RF: "DH", "1B": "DH",
 };
-const shiftTo = (pos: Position, rng: RNG): Position | null => {
-  const to = HITTER_SHIFT[pos];
+/**
+ * 어디로 옮기는가 — **제안과 실제가 같아야 한다.**
+ * 주사위로 고르면 제안할 때와 옮길 때 두 번 굴려, "좌익수 전환 제안"을
+ * 받아들였는데 우익수가 된다. 어깨가 정하게 둔다 (강하면 우익수).
+ */
+const shiftTo = (p: GameState["player"]): Position | null => {
+  const to = HITTER_SHIFT[p.position];
   if (!to) return null;
-  return Array.isArray(to) ? rng.pick(to) : to;
+  if (!Array.isArray(to)) return to;
+  return getAb(p.abilities, "arm" as never) >= 70 ? "RF" : "LF";
 };
 
 const positionChange: ChainDef = {
@@ -159,7 +165,7 @@ const positionChange: ChainDef = {
   },
   prompt: (s) => {
     const p = s.player;
-    const nextPos = p.kind === "HITTER" ? shiftTo(p.position, new RNG(s.seed + p.age)) : null;
+    const nextPos = p.kind === "HITTER" ? shiftTo(p) : null;
     const to = p.kind === "PITCHER" ? (closerFit(p) ? "마무리" : "불펜") : POSITION_LABEL[nextPos!];
     const from = p.kind === "PITCHER" ? "선발" : POSITION_LABEL[p.position];
     return {
@@ -169,8 +175,12 @@ const positionChange: ChainDef = {
         ? `구단이 선발 대신 ${to}(으)로 뛰는 안을 제시했습니다. 이닝은 줄지만 몸에 무리가 덜합니다.`
         : `수비 범위가 예전 같지 않습니다. 구단이 ${to}(으)로 옮기는 안을 제시했습니다.`,
       options: [
-        { id: "accept", label: `${to}(으)로 옮긴다`, desc: "수비 부담이 줄어 방망이·구위에 집중할 수 있습니다. 대신 포지션 가치는 낮아집니다." },
-        { id: "refuse", label: `${from} 자리를 지킨다`, desc: "익숙한 자리를 고수합니다. 수비가 버텨준다면 더 높은 평가를 받습니다.", risky: true },
+        { id: "accept", label: `${to}(으)로 옮긴다`, desc: p.kind === "PITCHER"
+          ? "짧게 던지는 만큼 구위에 집중할 수 있습니다. 대신 이닝이 줄어 평가는 낮아집니다."
+          : "수비 부담이 줄어 방망이에 집중할 수 있습니다. 대신 포지션 가치는 낮아집니다." },
+        { id: "refuse", label: `${from} 자리를 지킨다`, desc: p.kind === "PITCHER"
+          ? "로테이션에 남습니다. 긴 이닝을 버텨낸다면 더 높은 평가를 받습니다."
+          : "익숙한 자리를 고수합니다. 수비가 버텨준다면 더 높은 평가를 받습니다.", risky: true },
       ],
     };
   },
@@ -188,7 +198,7 @@ const positionChange: ChainDef = {
             : "선발 로테이션을 떠나 불펜으로 자리를 옮깁니다.",
         });
       } else {
-        const to = shiftTo(p.position, rng) ?? p.position;
+        const to = shiftTo(p) ?? p.position;
         p.position = to;
         log({ icon: "🔄", title: "포지션 전환", tone: "neutral", body: `${POSITION_LABEL[to]}(으)로 자리를 옮깁니다. 수비 부담이 줄었습니다.` });
       }
@@ -196,7 +206,9 @@ const positionChange: ChainDef = {
       s.trust = clamp(s.trust + 5, 0, 100);
     } else {
       s.trust = clamp(s.trust - 6, 0, 100);
-      log({ icon: "🛡️", title: "자리를 지키다", tone: "neutral", body: "익숙한 포지션을 고수하기로 했습니다. 이제 수비로 증명해야 합니다." });
+      log({ icon: "🛡️", title: "자리를 지키다", tone: "neutral", body: p.kind === "PITCHER"
+        ? "선발 자리를 고수하기로 했습니다. 이제 긴 이닝으로 증명해야 합니다."
+        : "익숙한 포지션을 고수하기로 했습니다. 이제 수비로 증명해야 합니다." });
     }
   },
   resolve: (s, choice, rng, log) => {
@@ -204,7 +216,9 @@ const positionChange: ChainDef = {
       for (const k of (s.player.kind === "HITTER" ? ["contact", "power"] : ["velocity", "breaking"])) {
         bump(s, k, rng.int(2, 5));
       }
-      log({ icon: "✅", title: "새 자리 적응 완료", tone: "good", body: "수비 부담을 덜자 공격에 집중할 여유가 생겼습니다." });
+      log({ icon: "✅", title: "새 자리 적응 완료", tone: "good", body: s.player.kind === "PITCHER"
+        ? "이닝 부담을 덜자 공 하나하나에 힘이 실립니다."
+        : "수비 부담을 덜자 공격에 집중할 여유가 생겼습니다." });
     } else {
       const def = getAb(s.player.abilities, (s.player.kind === "HITTER" ? "defense" : "stamina") as never);
       if (def >= 72 && rng.chance(0.55)) {
@@ -213,7 +227,9 @@ const positionChange: ChainDef = {
       } else {
         bump(s, s.player.kind === "HITTER" ? "defense" : "stamina", -rng.int(3, 6));
         s.trust = clamp(s.trust - 8, 0, 100);
-        log({ icon: "📉", title: "결국 밀려나다", tone: "bad", body: "수비에서 문제가 반복됐습니다. 다음엔 선택의 여지가 없을지도 모릅니다." });
+        log({ icon: "📉", title: "결국 밀려나다", tone: "bad", body: s.player.kind === "PITCHER"
+          ? "중반을 넘기지 못하는 경기가 반복됐습니다. 다음엔 선택의 여지가 없을지도 모릅니다."
+          : "수비에서 문제가 반복됐습니다. 다음엔 선택의 여지가 없을지도 모릅니다." });
       }
     }
   },
@@ -229,12 +245,12 @@ const turningPoint: ChainDef = {
     const kbo = s.seasons.filter((r) => r.level === "KBO").slice(-2);
     return kbo.length === 2 && kbo.every((r) => r.line.war < 0.8) && s.player.age >= 26;
   },
-  prompt: () => ({
+  prompt: (s) => ({
     key: "TURNING_POINT", icon: "🌫️",
     title: "커리어의 전환점",
     body: "두 시즌 연속 기대에 못 미쳤습니다. 무언가 바꿔야 할 시점입니다.",
     options: [
-      { id: "rebuild", label: "타격폼/투구폼을 뜯어고친다", desc: "익숙한 것을 버리고 처음부터 다시 만든다. 성공하면 완전히 달라진다.", risky: true },
+      { id: "rebuild", label: s.player.kind === "PITCHER" ? "투구폼을 뜯어고친다" : "타격폼을 뜯어고친다", desc: "익숙한 것을 버리고 처음부터 다시 만든다. 성공하면 완전히 달라진다.", risky: true },
       { id: "trust", label: "하던 대로 밀고 간다", desc: "흔들리지 않고 해오던 것을 반복한다. 큰 변화는 없다." },
     ],
   }),
@@ -527,7 +543,7 @@ const slumpTalk: ChainDef = {
       log({ icon: "📊", title: "원인을 찾는다", tone: "neutral", body: "겨울 내내 영상을 돌려봤습니다." });
     } else {
       s.player.condition = clamp(s.player.condition + 14, 25, 100);
-      log({ icon: "🌴", title: "잠시 내려놓다", tone: "neutral", body: "배트를 두 달 잡지 않았습니다." });
+      log({ icon: "🌴", title: "잠시 내려놓다", tone: "neutral", body: `${s.player.kind === "PITCHER" ? "공을" : "배트를"} 두 달 잡지 않았습니다.` });
     }
   },
   resolve: (s, choice, rng, log) => {
@@ -542,7 +558,8 @@ const slumpTalk: ChainDef = {
       if (rng.chance(0.5)) {
         s.player.condition = clamp(s.player.condition + 8, 25, 100);
         bump(s, "mental", rng.int(3, 6));
-        log({ icon: "🌤️", title: "머리가 맑아졌다", tone: "good", body: "쉬고 나니 공이 다시 보이기 시작했습니다." });
+        log({ icon: "🌤️", title: "머리가 맑아졌다", tone: "good", body: s.player.kind === "PITCHER"
+          ? "쉬고 나니 손끝 감각이 돌아왔습니다." : "쉬고 나니 공이 다시 보이기 시작했습니다." });
       } else {
         for (const k of abilityKeys(s.player.kind).slice(0, 1)) bump(s, k, -rng.int(2, 5));
         log({ icon: "🌧️", title: "감각이 돌아오지 않았다", tone: "bad", body: "쉬는 동안 손에서 감이 빠져나갔습니다." });
@@ -558,12 +575,12 @@ const overseasLook: ChainDef = {
     const rec = lastKbo(s);
     return !!rec && rec.line.war >= 4.5 && s.player.age >= 26 && s.player.age <= 31;
   },
-  prompt: () => ({
+  prompt: (s) => ({
     key: "OVERSEAS_LOOK", icon: "✈️",
     title: "해외 구단의 눈",
     body: "해외 구단 스카우트가 경기를 보러 왔습니다. 당장 갈 수 있는 건 아니지만, 보는 눈이 늘었습니다.",
     options: [
-      { id: "aim", label: "보여주겠다고 마음먹는다", desc: "더 크게 휘두르고 더 세게 던진다. 눈에 띄지만 몸에 무리가 간다.", risky: true },
+      { id: "aim", label: "보여주겠다고 마음먹는다", desc: `${s.player.kind === "PITCHER" ? "더 세게 던진다" : "더 크게 휘두른다"}. 눈에 띄지만 몸에 무리가 간다.`, risky: true },
       { id: "ignore", label: "여기에 집중한다", desc: "지금 팀에서 할 일이 남았다." },
     ],
   }),

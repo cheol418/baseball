@@ -202,7 +202,7 @@ function buildSteps(g: GameState, kind: BroadcastKind): Step[] {
       line: m.line,
       cume,
       form,
-      note: formNote(m.line, form, g.seed + i, isRotationRole(m.role)),
+      note: formNote(m.line, form, g.seed + i, isRotationRole(m.role), m.level),
       potm: m.potm,
       level: m.level,
       role: m.role,

@@ -1,4 +1,4 @@
-import { isEverydayRole } from "./roles";
+import { isEverydayRole, isRotationRole } from "./roles";
 import { RNG } from "./rng";
 import { isHitterLine } from "./sim";
 import type { SeasonRecord, StatLine } from "./types";
@@ -100,6 +100,21 @@ export function seasonHeadline(rec: SeasonRecord): string {
   return "제 몫을 해낸 시즌";
 }
 
+/**
+ * 선발에게만 할 수 있는 말.
+ *
+ * 투수 풀을 하나로 두니 60경기를 던진 마무리에게 "로테이션을 든든하게 지켰다"가
+ * 붙었다. 구원 투수는 이 말들을 빼고 `RELIEF`를 대신 쓴다.
+ */
+const STARTER_ONLY = /로테이션|에이스|제 차례|이닝을 먹어|이닝은 먹어|등판일만/;
+const RELIEF: Record<Tier, string[]> = {
+  star: ["뒤에 이 투수가 있으면 6회부터 마음이 편하다.", "불펜에 이런 투수 하나 있는 게 얼마나 큰지 알았다."],
+  good: ["불펜을 든든하게 지켰다.", "급할 때 믿고 올릴 수 있는 투수다."],
+  solid: ["기복은 있었지만 불펜에서 제 몫은 했다.", "궂은 이닝을 맡아준 게 어디냐."],
+  fringe: ["다음 시즌엔 더 중요한 이닝을 맡았으면."],
+  bad: [],
+};
+
 /** 팬 반응 — 타자/투수와 보직에 맞는 말만 나오게 한다 */
 const FEED: Record<Tier, { hit: string[]; pit: string[] }> = {
   star: {
@@ -192,7 +207,7 @@ const AM_FEED: Record<AmTier, { hit: string[]; pit: string[] }> = {
     pit: [
       "스카우트들이 단체로 포수 뒤에 자리를 잡았다.",
       "이번 세대 투수 중에선 단연 눈에 띈다.",
-      "이 공을 고교에서 치라는 건 무리다.",
+      "이 공을 또래더러 치라는 건 무리다.",
       "상위 지명은 떼어 놓은 당상이라는 말이 돈다.",
     ],
   },
@@ -301,7 +316,9 @@ export function fanFeed(rec: SeasonRecord, seed: number, count = 4): string[] {
   const tier = tierOf(rec);
   // 충분히 뛴 사람에게 "이닝이 적다"고 하지 않는다
   const few = isHitterLine(l) ? l.pa < 200 : l.ip < 40;
-  const pool = (isHitterLine(l) ? FEED[tier].hit : FEED[tier].pit)
+  const relief = !isHitterLine(l) && !isRotationRole(rec.role);
+  const pool = (isHitterLine(l) ? FEED[tier].hit
+    : relief ? [...FEED[tier].pit.filter((t) => !STARTER_ONLY.test(t)), ...RELIEF[tier]] : FEED[tier].pit)
     .filter((t) => few || !/적어 평가|기회를 더 받/.test(t))
     // 서른 넘은 선수에게 "이제 증명할 차례"라고 하지 않는다
     .filter((t) => rec.age < 30 || !/증명할 차례|풀타임을|로테이션에 자리/.test(t));

@@ -302,7 +302,7 @@ const HIT_SAY: Say[] = [
   { id: "h_slump1", text: "이 정도면 좀 쉬게 해주는 게 낫지 않나", when: (f) => f.form === "slump" },
   { id: "h_slump2", text: "잘할 때가 있었으니 또 올라오겠지", when: (f) => f.form === "slump" },
   { id: "h_k1", text: "헛스윙이 너무 많아졌다", when: (f) => f.kRate >= 0.28 },
-  { id: "h_hr0", text: "장타가 한 개도 안 나오는 달이 있네", when: (f) => f.played && f.hr === 0 && f.b2 + f.b3 <= 2 },
+  { id: "h_hr0", text: "큰 타구가 좀처럼 안 나오는 달이네", when: (f) => f.played && f.hr === 0 && f.b2 + f.b3 <= 2 },
 
   // --- 결장 ---
   { id: "h_out1", text: "몸 상태가 걱정이다 무리하지 마라", when: (f) => !f.played },
@@ -393,7 +393,7 @@ const PIT_SAY: Say[] = [
   { id: "p_out4", text: "마운드에 없으니까 빈자리가 보인다", when: (f) => !f.played },
   { id: "p_out5", text: "복귀 소식만 기다리는 중", when: (f) => !f.played },
   { id: "p_out6", text: "한 달이 이렇게 길었나", when: (f) => !f.played },
-  { id: "p_out2", text: "로테이션에 이름이 없으니 불안하네", when: (f) => !f.played && f.fame >= 55 },
+  { id: "p_out2", text: "로테이션에 이름이 없으니 불안하네", when: (f) => !f.played && f.starter && f.fame >= 55 },
 
   // --- 인지도 ---
   { id: "p_fame1", text: "이 선수 선발 예고 뜨면 표부터 끊는다", when: (f) => f.fame >= 75 && f.starter && f.form !== "cold" && f.form !== "slump" },
@@ -426,7 +426,7 @@ const MINOR_SAY: Say[] = [
   { id: "m_hot1", text: "퓨처스에서 이 정도면 올려봐야 하는 거 아닌가", when: (f) => f.form === "hot" || f.form === "peak" },
   { id: "m_hot2", text: "2군에서 할 건 다 한 것 같은데", when: (f) => f.form === "peak" },
   { id: "m_hot3", text: "콜업 명단 볼 때마다 이 이름 찾는다", when: (f) => (f.form === "hot" || f.form === "peak") && f.fame >= 40 },
-  { id: "m_norm1", text: "조급해하지 말고 한 해만 더 다듬자", when: (f) => f.form === "normal" },
+  { id: "m_norm1", text: "조급해하지 말고 한 해만 더 다듬자", when: (f) => f.form === "normal" && f.age < 30 },
   { id: "m_norm2", text: "퓨처스 성적이 그대로 1군에서 나오는 건 아니니까", when: (f) => f.form === "normal" || f.form === "hot" },
   { id: "m_cold1", text: "2군에서도 이러면 좀 곤란한데", when: (f) => f.form === "cold" || f.form === "slump" },
   { id: "m_cold2", text: "올라갈 기회는 계속 오니까 버텨라", when: (f) => f.form === "cold" || f.form === "slump" },
@@ -469,7 +469,7 @@ const MINOR_SAY: Say[] = [
 const TEAM_SAY: Record<string, Say[]> = {
   SEO: [
     { id: "t_seo1", text: "우리 구장이 넓어서 그렇지 다른 데였으면 열 개는 더 쳤다", when: (f) => f.hitter && f.hr >= 3 },
-    { id: "t_seo2", text: "잠실에서 이 성적이면 환산해서 봐야 한다", when: (f) => f.form === "hot" || f.form === "peak" },
+    { id: "t_seo2", text: "잠실에서 이 성적이면 환산해서 봐야 한다", when: (f) => f.hitter && (f.form === "hot" || f.form === "peak") },
   ],
   JAM: [
     { id: "t_jam1", text: "우리는 원래 이런 선수 키워내는 팀이었다", when: (f) => f.age <= 24 && (f.form === "hot" || f.form === "peak") },
@@ -518,12 +518,22 @@ const REPLIES = [
   "경기는 보고 쓰는 거 맞냐",
 ];
 
+/**
+ * 닉네임도 **읽히는 글자**다.
+ *
+ * 한 풀을 같이 쓰다가 투수의 월별 카드에 "타격폼분석"이 떴다 (실제로 겪음).
+ * 쓴 사람 이름일 뿐이지만 화면에서는 내 기록을 분석한 말처럼 보인다.
+ * 누구에게나 붙는 것만 공용에 두고, 치는 말과 던지는 말은 갈라 둔다.
+ */
 const NICKS = [
-  "야구보는직장인", "9회말2아웃", "불펜방화범", "직관러", "중계만봄",
-  "어제도졌다", "데이터덕후", "스탯충", "응원단장", "치킨먹으며",
-  "삼진만세", "외야석1열", "라커룸청소부", "유니폼수집가", "새벽에재방",
-  "홈런공줍기", "타격폼분석", "구속측정기", "선발예고확인", "야알못",
+  "야구보는직장인", "9회말2아웃", "직관러", "중계만봄", "어제도졌다",
+  "데이터덕후", "스탯충", "응원단장", "치킨먹으며", "외야석1열",
+  "라커룸청소부", "유니폼수집가", "새벽에재방", "야알못",
 ];
+const NICKS_HIT = ["홈런공줍기", "타격폼분석", "타구속도측정", "라인업확인", "배트수집가", "밀어치기장인"];
+const NICKS_PIT = ["삼진만세", "투구폼분석", "구속측정기", "등판일체크", "포수미트소리", "변화구감별사"];
+/** 검증 스크립트도 같은 풀을 본다 */
+export const nicksFor = (hitter: boolean) => [...NICKS, ...(hitter ? NICKS_HIT : NICKS_PIT)];
 
 /* ------------------------------------------------------------------ */
 /* 조립                                                                */
@@ -566,7 +576,7 @@ export function buzzOf(c: BuzzCtx): Buzz {
 
   // 고른 것을 섞어 힌트·어그로가 늘 맨 위에 오지 않게 한다
   const order = shuffle(picked, rng);
-  const nicks = shuffle(NICKS, rng);
+  const nicks = shuffle(nicksFor(f.hitter), rng);
 
   const comments: BuzzComment[] = order.map((s, idx) => ({
     nick: nicks[idx % nicks.length],

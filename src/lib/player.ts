@@ -165,7 +165,7 @@ export const STYLES: StyleDef[] = [
   { id: "gap", name: "중장거리형", desc: "담장을 맞히는 2루타 생산자", kind: "HITTER", weights: { power: 9, contact: 8, eye: 3, speed: 2, defense: -2 } },
   { id: "toolsy", name: "호타준족", desc: "치고 달리는 만능형", kind: "HITTER", weights: { speed: 11, contact: 4, power: 3, defense: 4 } },
   { id: "speedster", name: "대도", desc: "발 하나로 상대를 흔든다", kind: "HITTER", weights: { speed: 17, contact: 5, defense: 3, power: -10, arm: -2 } },
-  { id: "defense", name: "수비형", desc: "글러브로 먹고사는 내야의 핵", kind: "HITTER", weights: { defense: 15, arm: 6, contact: -3, power: -7 } },
+  { id: "defense", name: "수비형", desc: "글러브로 먹고사는 수비의 핵", kind: "HITTER", weights: { defense: 15, arm: 6, contact: -3, power: -7 } },
   { id: "cannon", name: "강견형", desc: "주자를 묶어 세우는 어깨", kind: "HITTER", weights: { arm: 16, defense: 8, power: 2, contact: -5, speed: -4 } },
   { id: "ironman_h", name: "철인형", desc: "다치지 않고 매 경기 나간다", kind: "HITTER", weights: { durability: 15, mental: 7, contact: 4, speed: -3, power: -3 } },
   { id: "clutch_h", name: "해결사", desc: "큰 경기, 중요한 타석에서 강하다", kind: "HITTER", weights: { mental: 15, power: 6, contact: 4, eye: 2, speed: -4 } },

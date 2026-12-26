@@ -39,7 +39,7 @@ export function makeSeasonGoal(s: GameState, rng: RNG): SeasonGoal | null {
       if (style === "slugger") bench.push({ id: "hr15", label: "12홈런", desc: "적은 타석에서도 12홈런을 넘긴다.", reward: 11, penalty: -6 });
       if (style === "contact") bench.push({ id: "avg295b", label: "타율 .285", desc: "300타석 이상에서 타율 .285.", reward: 10, penalty: -6 });
       if (style === "toolsy") bench.push({ id: "sb15", label: "14도루", desc: "기회를 얻을 때마다 베이스를 훔친다.", reward: 10, penalty: -5 });
-      if (style === "defense") bench.push({ id: "def1", label: "수비 기여", desc: "수비만으로도 팀에 보탬이 된다 — WAR 1.5.", reward: 10, penalty: -5 });
+      if (style === "defense" && p.position !== "DH") bench.push({ id: "def1", label: "수비 기여", desc: "수비만으로도 팀에 보탬이 된다 — WAR 1.5.", reward: 10, penalty: -5 });
       return rng.pick(bench);
     }
 
@@ -67,7 +67,8 @@ export function makeSeasonGoal(s: GameState, rng: RNG): SeasonGoal | null {
       { id: "ops820", label: "OPS .820", desc: "규정타석(400타석)을 채우고 OPS .820.", reward: 10, penalty: -7 },
       { id: "hr15sb15", label: "12홈런-12도루", desc: "호타준족의 증명 — 12홈런 12도루.", reward: 12, penalty: -7 },
     );
-    else pool.push(
+    // 지명타자는 글러브를 끼지 않는다 — 아래에서 제 몫의 목표를 따로 받는다
+    else if (p.position !== "DH") pool.push(
       { id: "war3d", label: "WAR 3.0 (수비형)", desc: "방망이보다 글러브로 3승을 만든다.", reward: 11, penalty: -6 },
       { id: "avg275", label: "타율 .262", desc: "수비형이라도 규정타석(400타석)에서 타율 .262.", reward: 10, penalty: -6 },
     );
