@@ -150,7 +150,7 @@ export function drawCard(cv: HTMLCanvasElement, c: ShareCard) {
       rows[rows.length - 1].push(p); used += p.w + 14;
     }
     /*
-     * **두 줄까지만 그린다.** 긴 훈장(🎽 독수리비행단 영구결번)이 여섯 개 붙으면
+     * **두 줄까지만 그린다.** 긴 훈장(🎽 파이어윙스 영구결번)이 여섯 개 붙으면
      * 세 줄이 되어 아래 점수판을 덮는다. 훈장은 이미 중요한 순서라
      * 넘치는 쪽을 버리면 가장 덜 중요한 것이 빠진다.
      */
