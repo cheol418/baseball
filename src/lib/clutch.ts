@@ -1,6 +1,7 @@
 import { getAb, overall } from "./player";
 import { clamp, n50, RNG } from "./rng";
 import { isRotationRole } from "./roles";
+import { thirds } from "./sim";
 import { TEAMS } from "./teams";
 import type { AmateurTournament, GameState, HitterLine, PitcherLine, StatLine } from "./types";
 import { clutchBonus, type ClutchTag } from "./ability";
@@ -129,11 +130,11 @@ interface Scene {
 
 /** 장면이 말이 되는지 따지는 데 필요한 것들 */
 export interface SceneContext {
-  /** 1군에서 뛰어본 적이 있는가 (이번 시즌 포함) */
+  /** 막 1군에서 내려왔는가 — 석 달째 2군인 사람에게 "어제까지 1군"이 떴다 (실제로 겪음) */
   hasKbo: boolean;
   /** 지금 팀이 아닌 팀에서 뛰어본 적이 있는가 */
   hasFormerTeam: boolean;
-  /** 올해 다쳤는가 */
+  /** 부상으로 빠졌다가 막 돌아온 달인가 — 석 달 전에 다친 사람에게 "재활 마지막 날"이 떴다 */
   injured: boolean;
   /** 올해 지금까지의 승·세이브·홈런 — "20승 도전"은 그만큼 이긴 해에만 */
   w: number; sv: number; hr: number;
@@ -141,13 +142,16 @@ export interface SceneContext {
   careerSv: number;
 }
 
-export function sceneContext(s: GameState, soFar?: StatLine): SceneContext {
+/** 바로 앞 달과 견준 지금의 처지 */
+export interface Turn { justDown: boolean; justBack: boolean }
+
+export function sceneContext(s: GameState, soFar?: StatLine, turn: Turn = { justDown: false, justBack: false }): SceneContext {
   const now = (soFar ?? {}) as Partial<HitterLine & PitcherLine>;
   const pro = s.seasons.filter((r) => r.level === "KBO" || r.level === "MINOR");
   return {
-    hasKbo: !!s.seasonByLevel?.KBO || s.seasons.some((r) => r.level === "KBO"),
+    hasKbo: turn.justDown,
     hasFormerTeam: !!s.contract && pro.some((r) => r.teamId !== s.contract!.teamId),
-    injured: !!s.seasonNote || s.seasonAvailability < 0.95,
+    injured: turn.justBack,
     w: now.w ?? 0, sv: now.sv ?? 0, hr: now.hr ?? 0,
     careerSv: s.seasons.reduce((a, r) => a + (r.level === "KBO" ? ((r.line as PitcherLine).sv ?? 0) : 0), 0),
   };
@@ -947,6 +951,8 @@ export function amateurSlot(
 
 /** 그 무대에서 실제로 벌어진 일 — 장면이 이걸 넘어서 말하면 안 된다 */
 export interface StageFacts {
+  /** 인지도 — 이름 없는 선수가 "최다 득표"를 하지 않는다 */
+  fame?: number;
   /** 가을야구 시리즈 이름 / 국제대회 라운드 이름 */
   round?: string;
   /** 그 시리즈의 경기 수 · 진 경기 수 · 몇 번째 시리즈인가 */
@@ -962,6 +968,7 @@ export interface StageFacts {
  */
 function stageFits(sc: Scene, f: StageFacts): boolean {
   const t = `${sc.eyebrow} ${sc.title}`;
+  if (/팬 투표 1위/.test(t)) return (f.fame ?? 0) >= 60;
   if (/7차전/.test(t)) return f.round === "한국시리즈" && f.games === 7;
   if (/2패 뒤 3차전/.test(t)) return (f.round === "준플레이오프" || f.round === "플레이오프") && (f.losses ?? 0) >= 2;
   if (/길어진 시리즈/.test(t)) return (f.games ?? 0) >= 5;
@@ -995,7 +1002,7 @@ export function rollStageClutch(
     stage === "HS" ? (hitter ? HS_SCENES : HS_SCENES_P)
       : stage === "COLLEGE" ? (hitter ? COLLEGE_SCENES : COLLEGE_SCENES_P)
         : (hitter ? STAGE_SCENES : STAGE_SCENES_P)[stage];
-  const scene = rng.pick(!amateur ? pool.filter((sc) => stageFits(sc, { opponent, ...facts })) : pool.filter((sc) =>
+  const scene = rng.pick(!amateur ? pool.filter((sc) => stageFits(sc, { opponent, fame: s.player.fame, ...facts })) : pool.filter((sc) =>
     amateurSlot(sc, tours) && !(freshman && /4학년|지명 앞둔|3년 동안/.test(`${sc.eyebrow}${sc.body}`))));
   if (amateur) teamWon = amateurSlot(scene, tours)?.won;
   return {
@@ -1064,9 +1071,10 @@ export function fitClutchScene(
   when: "OPENER" | "SUMMER" | "FINALE" | null = null,
   /** 올해 이 달까지의 기록 */
   soFar?: StatLine,
+  turn?: Turn,
 ): Clutch {
   const hitter = s.player.kind === "HITTER";
-  const scene = pickScene(hitter, level, role, rng, sceneContext(s, soFar), when);
+  const scene = pickScene(hitter, level, role, rng, sceneContext(s, soFar, turn), when);
   /**
    * 장면을 갈아 끼우면 **버튼과 태그도 같이 갈아 끼운다.**
    * 글만 바꿨더니 만루가 아닌 장면에 "밀어내기" 버튼이 붙고, 특수능력 보정도
@@ -1266,7 +1274,7 @@ export function applyClutchToLine(line: StatLine, r: ClutchResult): StatLine {
     h.ops = Math.round((h.obp + h.slg) * 1000) / 1000;
   } else {
     const p = out as unknown as PitcherLine;
-    p.ip = Math.round((p.ip + 0.3) * 10) / 10;
+    p.ip = thirds(p.ip + 1 / 3);
     // 자책은 내보낸 주자 수를 넘지 못한다 — "역전 피홈런(3자책)"이 한 경기짜리
     // 줄에 얹히면 주자 없이 3점을 준 기록이 된다 (sim.ts와 같은 규칙)
     p.er = Math.min(p.er, p.h + p.bb);

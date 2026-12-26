@@ -76,6 +76,8 @@ export interface Buzz {
 /* ------------------------------------------------------------------ */
 
 interface Facts {
+  /** 그달에 나선 경기 */
+  games: number;
   hitter: boolean;
   form: MonthForm;
   level: LevelTag;
@@ -140,6 +142,7 @@ function factsOf(c: BuzzCtx): Facts {
     clutchWon: c.clutchWon,
     starter: isRotationRole(c.role),
     played: hitter ? h.pa >= 8 : p.ip >= 3,
+    games: c.line.g,
 
     pa: h.pa, h: h.h, hr: h.hr, rbi: h.rbi, r: h.r,
     bb: h.bb, so: hitter ? h.so : p.so, sb: h.sb, cs: h.cs, b2: h.b2, b3: h.b3,
@@ -180,7 +183,7 @@ function headlineOf(f: Facts, c: BuzzCtx): string {
   const m = c.month;
 
   if (f.level === "MINOR") {
-    if (!f.played) return `${who}, ${m} 퓨처스 경기 출장 없어`;
+    if (!f.played) return f.games > 0 ? `${who}, ${m} 퓨처스 ${f.games}경기 출장` : `${who}, ${m} 퓨처스 경기 출장 없어`;
     if (f.form === "peak" || f.form === "hot") {
       return f.hitter
         ? `${who}, 퓨처스에서 ${m} 타율 ${fmtAvg(f.avg)}… 콜업 목소리`
@@ -209,7 +212,8 @@ function headlineOf(f: Facts, c: BuzzCtx): string {
     return plain[Math.abs(c.seed) % plain.length];
   }
 
-  if (!f.played) return `${who}, ${m} 한 달 통째로 결장`;
+  // 두 이닝을 던진 달도 있다 — 뛴 달에 "통째로"라고 쓰지 않는다 (실제로 겪음)
+  if (!f.played) return f.games > 0 ? `${who}, ${m} ${f.games}경기 출장에 그쳐` : `${who}, ${m} 한 달 통째로 결장`;
 
   if (f.potm) return `${who}, ${m} 이달의 선수 선정`;
 
@@ -221,8 +225,17 @@ function headlineOf(f: Facts, c: BuzzCtx): string {
     if (f.ops >= 0.95) return `${who} ${m} OPS ${fmtAvg(f.ops)}, 중심을 잡았다`;
     if (f.form === "slump") return `${who}, ${m} 타율 ${fmtAvg(f.avg)}… 길어지는 침묵`;
     if (f.form === "cold") return `${who}의 ${m}, 방망이가 무거웠다`;
-    if (f.rbi >= 20) return `${who}, ${m} ${f.rbi}타점… 주자만 있으면`;
-    return `${who}의 ${m}, 타율 ${fmtAvg(f.avg)} ${f.hr}홈런 ${f.rbi}타점`;
+    // 조건 하나에 제목 하나를 걸면 다섯 달 내리 같은 기사가 된다 — 그달에 맞는 것 가운데 고른다
+    const fit = [
+      `${who}의 ${m}, 타율 ${fmtAvg(f.avg)} ${f.hr}홈런 ${f.rbi}타점`,
+      ...(f.rbi >= 22 ? [`${who}, ${m} ${f.rbi}타점… 주자만 있으면`, `${who}, ${m}에 ${f.rbi}명을 불러들였다`] : []),
+      ...(f.h >= 28 ? [`${who}, ${m} ${f.h}안타… 방망이가 쉬지 않는다`] : []),
+      ...(f.r >= 18 ? [`${who}, ${m} ${f.r}득점… 나가면 들어온다`] : []),
+      ...(f.sb >= 4 ? [`${who}, ${m} ${f.sb}도루… 틈이 보이면 뛴다`] : []),
+      ...(f.bb >= 14 ? [`${who}, ${m} 볼넷 ${f.bb}개… 공을 고른다`] : []),
+      ...(f.b2 >= 7 ? [`${who}, ${m} 2루타 ${f.b2}개… 외야를 갈랐다`] : []),
+    ];
+    return fit[Math.abs(c.seed) % fit.length];
   }
 
   if (f.sv >= 8) return `${who}, ${m}에만 ${f.sv}세이브… 뒷문은 잠겼다`;

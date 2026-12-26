@@ -1,6 +1,6 @@
 import { isEverydayRole, isRotationRole } from "./roles";
 import { RNG } from "./rng";
-import { isHitterLine } from "./sim";
+import { isHitterLine, missedGames } from "./sim";
 import type { SeasonRecord, StatLine } from "./types";
 
 
@@ -28,7 +28,10 @@ function amTierOf(rec: SeasonRecord): AmTier {
   const mvp = ts.some((t) => t.award);
   const hot = isHitterLine(l) ? l.ops >= 0.95 : l.era <= 2.6;
 
-  if (wins >= 1 || mvp || (finals >= 1 && hot)) return "amStar";
+  // 팀이 우승해도 타율 .000이면 "단연 눈에 띄는" 선수는 아니다 (실제로 겪음)
+  const cold = isHitterLine(l) ? l.ops < 0.62 : l.era >= 5;
+  if (cold && !mvp) return "amPlain";
+  if (mvp || (finals >= 1 && hot)) return "amStar";
   if (finals >= 1 || deep >= 2 || hot) return "amGood";
   return "amPlain";
 }
@@ -47,7 +50,7 @@ function tierOf(rec: SeasonRecord): Tier {
 }
 
 /** 그해 다쳤는가 — `note`에는 1군·2군을 오간 안내도 들어가므로 글자를 본다 */
-const wasHurt = (rec: SeasonRecord) => !!rec.note?.includes("결장");
+const wasHurt = (rec: SeasonRecord) => missedGames(rec.note) >= 20;
 
 /** 시즌 총평 한 줄 */
 export function seasonHeadline(rec: SeasonRecord): string {
@@ -75,10 +78,12 @@ export function seasonHeadline(rec: SeasonRecord): string {
   if (rec.level === "MINOR") {
     // 다쳐서 한 해를 비운 간판타자는 콜업을 준비한 게 아니다
     const few = isHitterLine(l) ? l.pa < 150 : l.ip < 40;
+    if (rec.byLevel?.KBO) return "1군과 2군을 오간 시즌";
     return wasHurt(rec) && few ? "재활에 매달린 시즌" : "1군 콜업을 준비한 시즌";
   }
   if (rec.level === "ARMY") return rec.role === "복무" ? "야구를 잠시 떠난 시즌" : "실전 감각을 지킨 시즌";
   if (wasHurt(rec) && l.war < 2) return "부상과 싸운 시즌";
+  if (rec.half?.g === 0 && l.g > 0 && !wasHurt(rec)) return "그라운드로 돌아온 시즌";
 
   if (isHitterLine(l)) {
     if (l.pa < 150) return "기회를 기다린 시즌";
@@ -164,6 +169,10 @@ const FEED: Record<Tier, { hit: string[]; pit: string[] }> = {
       "기회를 더 받았으면 좋겠다.",
       "1군에서 제대로 증명할 차례다.",
       "타석이 적어 평가하기 이르다.",
+      "대타로 나올 때마다 눈이 간다.",
+      "선발 라인업에서 더 자주 보고 싶다.",
+      "벤치에 두기엔 아까운 방망이다.",
+      "꾸준히 내보내면 어디까지 할지 궁금하다.",
       "다음 시즌엔 풀타임을 소화해줬으면.",
     ],
     pit: [

@@ -1,4 +1,5 @@
 import { H1_MONTHS, H2_MONTHS } from "./career";
+import { missedGames } from "./sim";
 import type { GameState } from "./types";
 
 /**
@@ -24,7 +25,8 @@ const EMPTY = 0.02;
 
 function causeOf(g: GameState): string {
   // "햄스트링 부상(중간) — 약 38경기를 …"에서 이름만
-  const named = g.seasonNote?.split("(")[0].trim();
+  // 참고 뛴 부상은 이유가 못 된다
+  const named = missedGames(g.seasonNote) > 0 ? g.seasonNote?.split("(")[0].trim() : null;
   if (named) return named;
   if (g.logs.some((l) => l.year === g.year && l.title === "캠프 중 부상")) return "캠프에서 다친 몸";
   if (g.seasons[g.seasons.length - 1]?.level === "ARMY") return "전역 뒤 덜 올라온 몸";

@@ -134,13 +134,13 @@ export const ABILITIES: AbilityDef[] = [
   },
   {
     id: "first_pitch", name: "초구 노림수", icon: "🔥", kind: "HITTER",
-    desc: "`초구부터 노린다` +8%p", how: "그 선택으로 6승",
+    desc: "초구를 노리는 선택 +8%p", how: "그 선택으로 6승",
     effect: { clutchOption: { swing: 0.08 } },
     gain: (c) => c.opt("swing").win >= 6,
   },
   {
     id: "good_eye", name: "선구안의 대가", icon: "🔥", kind: "HITTER",
-    desc: "`끝까지 골라낸다` +8%p · 볼넷률 +0.6%p", how: "그 선택으로 5승 또는 출루율 1위",
+    desc: "공을 끝까지 고르는 선택 +8%p · 볼넷률 +0.6%p", how: "그 선택으로 5승 또는 출루율 1위",
     effect: { clutchOption: { patient: 0.08 }, bbAdd: 0.006 },
     gain: (c) => c.awards("출루율 1위") > 0 ? "출루율 1위" : c.opt("patient").win >= 5 && `끝까지 골라내 ${c.opt("patient").win}번 살아나감`,
   },
@@ -165,7 +165,7 @@ export const ABILITIES: AbilityDef[] = [
   },
   {
     id: "wild", name: "볼넷 남발", icon: "💧", blue: true, kind: "PITCHER",
-    desc: "`코너를 노린다` −8%p", how: "그 선택으로 5패",
+    desc: "코너를 노리는 선택 −8%p", how: "그 선택으로 5패",
     effect: { clutchOption: { corner: -0.08 } },
     gain: (c) => c.opt("corner").lose >= 5,
     lose: (c) => c.ability("control") >= 85,
@@ -234,7 +234,7 @@ export const ABILITIES: AbilityDef[] = [
   /* --- C. 커리어 --- */
   {
     id: "leader", name: "라커룸 리더", icon: "🔥",
-    desc: "매 시즌 구단 신뢰 +3 · 동료 관계 +2", how: "주장 완장을 차고 10시즌 이상",
+    desc: "매 시즌 구단 신뢰 +3 · 동료 관계 +2", how: "주장을 맡고 1군 10시즌 이상",
     effect: { trustPerSeason: 3, teammatePerSeason: 2 },
     gain: (c) => c.kbo.length >= 10 && c.s.logs.some((l) => l.title.includes("주장 선임")),
   },

@@ -651,12 +651,12 @@ export function Broadcast({ g, kind, onDone, onAction, busy = false }: {
               <button
                 onClick={() => setPaused((v) => !v)}
                 aria-label={paused ? "중계 재생" : "중계 일시정지"}
-                className="rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold hover:bg-white/25"
+                className="rounded-full bg-white/15 px-3 py-1.5 text-[11.5px] font-bold hover:bg-white/25"
               >
                 {paused ? "▶ 재생" : "❚❚ 멈춤"}
               </button>
             )}
-            <button onClick={onDone} className="rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold hover:bg-white/25">
+            <button onClick={onDone} className="rounded-full bg-white/15 px-3 py-1.5 text-[11.5px] font-bold hover:bg-white/25">
               건너뛰기
             </button>
           </div>

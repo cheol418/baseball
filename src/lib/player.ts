@@ -1114,8 +1114,13 @@ export function hellOdds(p: Player): number {
  * 성장 여지는 참고용으로만 보여준다 — 여지가 없어도 한계 돌파가 일어날 수 있다.
  */
 export function makeTrainingOptions(p: Player, _rng: RNG): TrainingOption[] {
-  const roomOf = (ks: AbilityKey[]) =>
-    Math.max(0, ...ks.map((k) => getAb(p.potential, k) - getAb(p.abilities, k)));
+  // 가장 큰 하나만 적으니 곁가지 하나가 겹치면 다섯 방향이 45·45·45로 같았다 (실제로 겪음).
+  // 훈련이 붙는 비율대로(주력 1 · 곁가지 0.5) 평균을 낸다
+  const roomOf = (main: AbilityKey[], sub: AbilityKey[]) => {
+    const gap = (k: AbilityKey) => Math.max(0, getAb(p.potential, k) - getAb(p.abilities, k));
+    const sum = main.reduce((a, k) => a + gap(k), 0) + sub.reduce((a, k) => a + gap(k) * 0.5, 0);
+    return Math.round(sum / (main.length + sub.length * 0.5));
+  };
 
   return TRAINING_PATHS.filter((t) => t.kind === p.kind).map((t) => ({
     id: t.id,
@@ -1127,6 +1132,6 @@ export function makeTrainingOptions(p: Player, _rng: RNG): TrainingOption[] {
     gain: 5.6,
     risk: 0.05,
     conditionCost: 9,
-    room: roomOf([...t.main, ...t.sub]),
+    room: roomOf(t.main, t.sub),
   }));
 }

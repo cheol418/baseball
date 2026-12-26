@@ -119,7 +119,7 @@ export function makeSeasonGoal(s: GameState, rng: RNG): SeasonGoal | null {
     return rng.pick<SeasonGoal>([
       { id: "sv25", label: "25세이브", desc: "9회를 책임진다.", reward: 12, penalty: -7 },
       { id: "era280cp", label: "평균자책 3.35", desc: "40경기 이상에서 평균자책 3.35 이하.", reward: 12, penalty: -7 },
-      { id: "sv20era300", label: "20세이브-방어율 3.30", desc: "안정적으로 뒷문을 잠근다.", reward: 12, penalty: -7 },
+      { id: "sv20era300", label: "20세이브-평균자책 3.30", desc: "안정적으로 뒷문을 잠근다.", reward: 12, penalty: -7 },
     ]);
   }
 
@@ -212,7 +212,7 @@ export function judgeSeasonGoal(
     /* 투수 — 불펜 */
     case "sv25": return ok(p.sv >= 25, `25세이브에 미치지 못했습니다 (${p.sv}세이브).`);
     case "sv20era300": return ok(p.sv >= 20 && p.era <= 3.30,
-      `20세이브-방어율 3.30에 미치지 못했습니다 (${p.sv}세이브 ${p.era.toFixed(2)}).`);
+      `20세이브-평균자책 3.30에 미치지 못했습니다 (${p.sv}세이브 ${p.era.toFixed(2)}).`);
     case "era280cp": return gGate(40, p.era <= 3.35, `평균자책 3.35를 넘겼습니다 (${p.era.toFixed(2)}).`);
     case "era350": return gGate(40, p.era <= 3.80, `평균자책 3.80을 넘겼습니다 (${p.era.toFixed(2)}).`);
     case "app50": return ok(p.g >= 50, `50경기 등판에 미치지 못했습니다 (${p.g}경기).`);
@@ -298,7 +298,8 @@ const totalOf = (rows: SeasonRecord[], kind: Kind) => {
 /** 이번 시즌에 새로 넘어선 통산 이정표 */
 export function newMilestones(seasons: SeasonRecord[], kind: Kind): string[] {
   const kbo = seasons.filter((r) => r.level === "KBO");
-  if (kbo.length < 1) return [];
+  // 올해가 1군이 아니면 새로 넘은 것도 없다 — 작년 이정표를 또 발표했다 (실제로 겪음)
+  if (kbo.length < 1 || seasons[seasons.length - 1].level !== "KBO") return [];
   const before = totalOf(kbo.slice(0, -1), kind);
   const after = totalOf(kbo, kind);
   const marks = kind === "HITTER" ? HIT_MARKS : PIT_MARKS;

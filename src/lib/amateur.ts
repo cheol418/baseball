@@ -81,7 +81,9 @@ export function simAmateurTournament(
   // 강팀에서는 큰 경기에 다 나가지 못할 수도 있다.
   const seasonGames = level === "COLLEGE" ? 38 : 24;
   const share = (rounds.length / seasonGames)
-    * (school ? playingShare(school.power, overall(player)) : 1);
+    * (school ? playingShare(school.power, overall(player)) : 1)
+    // 큰 대회에서는 에이스가 몰아 던진다
+    * (player.kind === "PITCHER" ? 1.6 : 1);
   const base = {
     player, level, teamPower: Math.round(56 + (teamPower - 55) * 0.35),
     availability: 1, rng, share,
@@ -114,7 +116,7 @@ export function simAmateurTournament(
       ? line.ab >= rounds.length * 3
         && (line.avg >= 0.320 || (line.hr >= 2 && line.ops >= 0.950))
         && line.ops >= 0.850
-      : line.era > 0 && line.era <= 2.20 && (line as PitcherLine).ip >= rounds.length * 3.5;
+      : line.era > 0 && line.era <= 2.20 && (line as PitcherLine).ip >= rounds.length * 1.8;
     if (great && rng.chance(placeIdx === 4 ? 0.55 : 0.25)) {
       award = placeIdx === 4 ? "최우수선수상" : "우수선수상";
     }

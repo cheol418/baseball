@@ -84,8 +84,9 @@ const PLAY_TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: "log", label: "기록", icon: <NavIcon d="M6 3h12v18H6zM9 8h6M9 12h6M9 16h4" /> },
 ];
 
-/** 큰 장면을 거는 단계 — 같은 사람이 머리와 장면에 두 번 크게 서지 않게 한다 */
-const SCENE_PHASES = new Set<GameState["phase"]>(["DRAFT", "MILITARY_CHOICE", "MILITARY_SEASON", "INTERVIEW", "NEGOTIATION", "RETIRE_CHOICE"]);
+/** 그림을 거는 단계 — 같은 사람이 머리와 장면에 두 번 크게 서지 않게 한다 */
+const SCENE_PHASES = new Set<GameState["phase"]>(["DRAFT", "MILITARY_CHOICE", "MILITARY_SEASON", "INTERVIEW", "NEGOTIATION", "RETIRE_CHOICE",
+  "HS_SEASON", "COLLEGE_SEASON", "SPRING_CAMP", "FIRST_HALF", "POSTSEASON", "INTERNATIONAL", "FA"]);
 
 function PlayScreen() {
   const id = useSearchParams().get("id") ?? "";
@@ -208,13 +209,16 @@ function PlayScreen() {
   // 총평에서는 올해 기록이 이미 seasons에 들어 있다 — 더하면 첫해가 "2년차"가 된다
   const thisYearDone = g.seasons.some((r) => r.year === g.year && r.level !== "HS" && r.level !== "COLLEGE");
   // 중계 중과 은퇴 뒤에는 머리를 낮춘다 — 바로 아래에 같은 사람이 크게 서 있다
-  // 장면이 크게 걸리는 단계도 같다 — 머리를 낮춰야 그림과 선택지가 한 화면에 들어온다
-  const hero = !anim && !retired && !(tab === "season" && SCENE_PHASES.has(g.phase));
+  // 기록을 보는 탭도 낮춘다. 장면이 크게 걸리는 단계도 같다 — 머리를 낮춰야 그림과 선택지가 한 화면에 들어온다
+  const hero = !anim && !retired && (tab === "season"
+    ? !SCENE_PHASES.has(g.phase) && !(g.phase === "SEASON_END" && last && seasonShot(last)) : tab === "player");
   const proYears = retired ? proSeasons : g.contract ? proSeasons + (g.seasonLevel && !thisYearDone ? 1 : 0) : 0;
 
   const club = team ? team.name
     : g.military === "SANGMU" || g.military === "ACTIVE" ? "군 복무"
     : g.phase === "COLLEGE_SEASON" || g.seasons.some((r) => r.level === "COLLEGE") ? "대학 야구부" : "고교 야구부";
+  // 부대에 있는 동안 "1군 주전"이 붙어 있으면 어디 있는지 알 수 없다
+  const serving = g.military === "SANGMU" || g.military === "ACTIVE";
   const who = [
     POSITION_LABEL[p.position], styleOf(p).name, `${p.age}세`, `${HAND_LABEL[p.throws]}투${HAND_LABEL[p.bats]}타`,
     ...(proYears > 0 ? [`프로 ${proYears}년차`] : []),
@@ -265,8 +269,8 @@ function PlayScreen() {
               )}
               {retired ? (
                 <span className="shrink-0 rounded bg-white/20 px-1.5 py-[2px] text-[10px] font-extrabold">은퇴</span>
-              ) : levelNow && <LevelBadge level={levelNow} role={roleNow} />}
-              {(g.military === "SANGMU" || g.military === "ACTIVE") && (
+              ) : levelNow && !serving && <LevelBadge level={levelNow} role={roleNow} />}
+              {serving && (
                 <span className="rounded bg-white/20 px-1.5 py-[1px] text-[9.5px] font-bold">
                   🪖 {g.military === "SANGMU" ? "상무" : "현역"} 복무중
                 </span>
@@ -280,16 +284,18 @@ function PlayScreen() {
               </div>
             ) : (
               <div className="mt-0.5 text-[11.5px] opacity-85">
-                {[club, ...who].map((w, i) => <span key={w} className="inline-block whitespace-pre">{i > 0 ? " · " : ""}{w}</span>)}
+                {[club, ...who].map((w, i) => <span key={w} className="inline-block whitespace-pre">{w}{i < who.length ? " · " : ""}</span>)}
               </div>
             )}
           </div>
         </div>
         {/* 중계 중에는 숫자판을 내린다 — 승부처 선택지 네 개가 한 화면에 들어와야 한다 */}
         <div className={`mt-3 grid-cols-4 gap-1.5 text-white ${anim ? "hidden" : "grid"}`}>
-          <MiniStat label="연봉" value={g.contract ? formatMoney(g.contract.salary) : "—"} />
+          {/* 학생에게는 연봉도 구단도 없다 */}
+          {g.contract ? <MiniStat label="연봉" value={formatMoney(g.contract.salary)} />
+            : <MiniStat label="인지도" value={`${Math.round(p.fame)}`} />}
           <MiniStat label="OVR" value={`${gradeOf(ovr)} ${ovr}`} />
-          <MiniStat label="구단 신뢰" value={`${Math.round(g.trust)}`} />
+          <MiniStat label={g.contract ? "구단 신뢰" : "감독 신뢰"} value={`${Math.round(g.trust)}`} />
           {g.military === "PENDING" ? (
             <MiniStat label="병역" value={`D-${Math.max(0, MILITARY_DEADLINE - p.age)}년`} alert />
           ) : g.military === "EXEMPT" ? (
@@ -375,7 +381,7 @@ function LevelBadge({ level, role }: { level: string; role: string | null }) {
 function MiniStat({ label, value, alert }: { label: string; value: string; alert?: boolean }) {
   return (
     <div className={`rounded-lg px-1.5 py-1.5 text-center ${alert ? "bg-black/60 ring-1 ring-white/35" : "bg-black/50"}`}>
-      <div className="text-[8.5px] font-black uppercase tracking-[0.14em] opacity-60">{label}</div>
+      <div className="text-[9.5px] font-black uppercase tracking-[0.08em] opacity-70">{label}</div>
       <div className="scoreboard-num text-[13px] font-black">{value}</div>
     </div>
   );
@@ -773,8 +779,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
       return (
         <Wrap eyebrow="Spring Camp" title={`${g.year} 스프링캠프`}
           // 훈련을 고르는 장에서는 그림을 내린다 — 선택지가 첫 화면에 들어와야 한다
-          art={camp === "train" ? null : <PlayerBanner p={p} bg="bg-gym" pose="act" color={suit} h={140} />}
-          desc={camp === "resolve" ? "먼저 올해를 어떤 마음으로 치를지 정합니다." : undefined}>
+          art={camp === "train" ? null : <PlayerBanner p={p} bg="bg-gym" pose="act" color={suit} h={132} />}>
           <div ref={campRef} className="scroll-mt-[64px]" />
           <SubTabs value={camp} onChange={(v) => turn(() => setCamp(v))} items={[
             { id: "resolve", label: "1. 올해의 각오" }, { id: "train", label: "2. 훈련" },
@@ -790,7 +795,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
           )}
           {camp === "resolve" && (<>
           <p className="mb-2 text-[11px] leading-relaxed text-[var(--ink-3)]">
-            한 해를 어떤 마음으로 치를지 정합니다. <b>성적·부상·성장·구단 신뢰에 한 해 내내 걸립니다.</b>
+            올해를 어떤 마음으로 치를지 정합니다. <b>성적·부상·성장·구단 신뢰에 한 해 내내 걸립니다.</b>
             {" "}몸을 만든 해의 보상은 <b>다음 겨울</b>에 돌아옵니다.
           </p>
           <div className="mb-4 grid grid-cols-2 gap-2">
@@ -997,7 +1002,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
       return (
         <Wrap eyebrow="Military Service" title="입영 통지" art={<Banner scene="scene-army" p={p} h={290} className="mb-3" />}
           desc={`${MILITARY_DEADLINE}세가 되어 더 이상 병역을 미룰 수 없습니다.`
-            + (canVolunteer(g) ? " 복무 형태를 선택하세요." : " 상무 지원 기회는 모두 지나갔습니다.")}>
+            + (canVolunteer(g) ? " 복무 형태를 선택하세요." : " 상무는 그 전에 지원해 합격해야 갈 수 있어, 이제 현역 입대만 남았습니다.")}>
           <div className="flex flex-col gap-2">
             {/* 상무는 스토브리그에 지원해서 뽑혀야 간다 — 입영 통지 시점에는 대개 현역뿐이다 */}
             {MILITARY_OPTIONS.filter((o) => o.id === "ACTIVE" || canVolunteer(g)).map((o) => (
@@ -1230,7 +1235,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
                           <span className="tabular shrink-0 text-[10px] text-[var(--ink-3)]">전력 {t.power}</span>
                         </span>
                         <span className="block truncate text-[10.5px] text-[var(--ink-3)]">{t.outlook} · {t.note}</span>
-                        <span className="block text-[10.5px] font-bold text-[var(--ink-2)]">예상 보직 {t.role}</span>
+                        <span className="block text-[10.5px] font-bold text-[var(--ink-2)]">예상 보직 {t.level === "MINOR" ? "2군 " : ""}{t.role}</span>
                         <span className="mt-1 block h-[4px] w-full overflow-hidden rounded-full bg-[var(--line)]">
                           <span className="block h-full rounded-full bg-[var(--brand-2)]" style={{ width: `${t.interest}%` }} />
                         </span>
@@ -1361,7 +1366,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
                     </div>
                     <div className="num mt-1 flex items-baseline gap-2 text-[11.5px]">
                       <span className="w-[34px] shrink-0 font-extrabold text-[var(--gold)]">옵션</span>
-                      <span className="font-extrabold">{formatMoney(o.incentive)}</span>
+                      <span className="font-extrabold">{o.incentive > 0 ? formatMoney(o.incentive) : "없음"}</span>
                       <span className="truncate text-[var(--ink-3)]">{o.incentiveNote}</span>
                     </div>
                   </div>

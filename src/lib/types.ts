@@ -459,6 +459,10 @@ export interface GameState {
   seasonRole: string | null;
   /** 이번 시즌 출장 가능 비율 (부상 반영) */
   seasonAvailability: number;
+  /** 다쳐서 2군에서 개막한 해 — 몸이 돌아오면 1군으로 올라간다 */
+  rehab?: boolean;
+  /** 그해의 출장 운 0~1 — 건강해도 해마다 같은 경기 수를 뛰지는 않는다 */
+  seasonUsage?: number;
   /** 달마다의 가동률 — 부상은 달력 위의 연속 구간으로 놓인다 */
   monthAvail?: number[] | null;
   /**
@@ -682,6 +686,8 @@ export interface TransferTarget {
   odds: number;
   /** 예상 보직 */
   role: string;
+  /** 그 보직이 2군이면 "2군 주전"이라고 밝힌다 */
+  level?: LevelTag;
   note: string;
   /** 구단 전력 (0~100) */
   power: number;

@@ -12,11 +12,11 @@ import type {
 
 export const TOURNAMENTS: Record<TournamentId, Tournament> = {
   ASIAN_GAMES: {
-    id: "ASIAN_GAMES", name: "아시안게임", short: "AG", month: "9월", icon: "🥇",
+    id: "ASIAN_GAMES", name: "아시안게임", short: "AG", month: "9월", icon: "🏟️",
     exemption: "금메달 시 병역 면제", bar: 76, slot: "LATE",
   },
   PREMIER12: {
-    id: "PREMIER12", name: "프리미어12", short: "P12", month: "11월", icon: "🏅",
+    id: "PREMIER12", name: "프리미어12", short: "P12", month: "11월", icon: "⚾",
     exemption: null, bar: 80, slot: "POST",
   },
   OLYMPIC: {
@@ -302,17 +302,21 @@ export function simTournament(
     (t.id === "ASIAN_GAMES" && medal === "금") ||
     (t.id === "OLYMPIC" && medal !== null);
 
-  const perf = isHitterLine(total)
-    ? `${total.g}경기 타율 ${total.avg.toFixed(3).replace(/^0/, "")} ${total.hr}홈런`
-    : `${total.g}경기 ${fmtIP((total as PitcherLine).ip)}이닝 평균자책 ${(total as PitcherLine).era.toFixed(2)}`;
-
   return {
     year: s.year,
     tournamentId: t.id,
     tournamentName: t.name,
     rank, medal, line: total, games, exempted,
-    note: medal ? `${medal}메달 · ${perf}` : `${rank}위 · ${perf}`,
+    note: intlNote(medal, rank, total),
   };
+}
+
+/** 대회를 한 줄로 — 승부처를 얹은 뒤에도 다시 부른다. 문구만 옛 기록에 남았다 (실제로 겪음) */
+export function intlNote(medal: string | null, rank: number, l: StatLine): string {
+  const perf = isHitterLine(l)
+    ? `${l.g}경기 타율 ${l.avg.toFixed(3).replace(/^0/, "")} ${l.hr}홈런`
+    : `${l.g}경기 ${fmtIP(l.ip)}이닝 평균자책 ${l.era.toFixed(2)}`;
+  return `${medal ? `${medal}메달` : `${rank}위`} · ${perf}`;
 }
 
 /* ------------------------------------------------------------------ */

@@ -1,6 +1,6 @@
 import { clamp } from "./rng";
 import { roleTier } from "./roles";
-import { MAJOR_TITLES } from "./sim";
+import { MAJOR_TITLES, missedGames } from "./sim";
 import type { GameState, SeasonRecord } from "./types";
 
 /* ------------------------------------------------------------------ */
@@ -71,10 +71,12 @@ export function mediaContext(s: GameState, rec: SeasonRecord): MediaContext {
   const kbo = s.seasons.filter((r) => r.level === "KBO");
   return {
     s, rec,
-    war: rec.line.war,
+    // 전역하고 반 시즌만 뛴 해는 한 해치로 늘려 본다
+    war: rec.line.war * (s.seasons[s.seasons.length - 2]?.level === "ARMY" ? 1.8 : 1),
     titles: rec.awards.filter((a) => MAJOR_TITLES.includes(a)).length,
     champion: !!rec.champion,
-    injured: !!rec.note?.includes("결장"),
+    // 여드레 빠진 144경기 주전에게 "많은 경기를 놓쳤다"고 물었다 (실제로 겪음)
+    injured: missedGames(rec.note) >= 25,
     demoted: rec.level === "MINOR" || roleTier(rec.role) <= 1,
     rookie: kbo.length === 0 || (kbo.length === 1 && rec.level === "KBO"),
     prospect: kbo.length === 0,
@@ -108,7 +110,7 @@ export const INTERVIEWS: InterviewQ[] = [
     options: [
       { id: "team", label: "\"이 우승은 팀 전체의 것입니다\"", desc: "공을 나눈다. 라커룸이 단단해진다.", trust: 5, teammate: 10, fame: 2 },
       { id: "me", label: "\"제가 해냈습니다\"", desc: "가슴을 편다. 팬은 환호하지만 더그아웃은 조용해진다.", trust: -2, teammate: -8, fame: 14 },
-      { id: "next", label: "\"연패하겠습니다\"", desc: "다음을 약속한다. 구단이 반긴다 — 못 지키면 부담이 된다.", trust: 8, teammate: 2, fame: 7, needsWar: 3.5, backfire: "우승했지만 내 몫이 크지 않았다는 말이 돌았습니다." },
+      { id: "next", label: "\"내년에도 우승하겠습니다\"", desc: "다음을 약속한다. 구단이 반긴다 — 못 지키면 부담이 된다.", trust: 8, teammate: 2, fame: 7, needsWar: 3.5, backfire: "우승했지만 내 몫이 크지 않았다는 말이 돌았습니다." },
     ],
   },
   {
@@ -138,7 +140,7 @@ export const INTERVIEWS: InterviewQ[] = [
     question: "부상으로 많은 경기를 놓쳤습니다. 몸 상태는 어떻습니까?",
     when: (c) => c.injured,
     options: [
-      { id: "ready", label: "\"내년 개막에 맞추겠습니다\"", desc: "복귀를 약속한다. 구단이 자리를 비워 둔다.", trust: 7, teammate: 2, fame: 3, condition: -4, needsWar: 0.8, backfire: "몸이 따라주지 않아 빈말로 들렸습니다." },
+      { id: "ready", label: "\"내년 개막에 맞추겠습니다\"", desc: "복귀를 약속한다. 구단이 자리를 비워 두지만, 팬은 무리할까 걱정한다.", trust: 7, teammate: 2, fame: -1, condition: -4 },
       { id: "careful", label: "\"서두르지 않겠습니다\"", desc: "무리하지 않겠다고 한다. 몸이 편해진다.", trust: 1, teammate: 3, fame: -2, condition: 8 },
       { id: "thanks", label: "\"기다려준 팬들께 미안합니다\"", desc: "팬에게 말한다.", trust: 2, teammate: 1, fame: 5 },
     ],
@@ -159,7 +161,7 @@ export const INTERVIEWS: InterviewQ[] = [
     when: (c) => c.rookie && !c.prospect,
     options: [
       { id: "respect", label: "\"선배들께 배우겠습니다\"", desc: "고개를 숙인다. 라커룸이 받아들인다.", trust: 4, teammate: 9, fame: 0 },
-      { id: "goal", label: "\"내년엔 주전이 목표입니다\"", desc: "자리를 달라고 말한다.", trust: 3, teammate: -3, fame: 7 },
+      { id: "goal", label: "\"내년엔 확실한 제 자리를 갖겠습니다\"", desc: "자리를 달라고 말한다.", trust: 3, teammate: -3, fame: 7 },
       HUMBLE,
     ],
   },

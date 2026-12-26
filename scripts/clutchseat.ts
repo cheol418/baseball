@@ -48,8 +48,13 @@ for (let i = 0; i < 120; i++) {
   const kind = i % 2 ? "HITTER" : "PITCHER";
   const p = rollCandidate({ name: "표본", number: 1, kind, position: i % 2 ? "CF" : "SP", bats: "R", throws: "R", styleId: i % 2 ? "gap" : "power_p", armSlot: i % 2 ? undefined : "OVER" }, rng);
   const seen = new Set<string>();
+  /** 그해 지나온 달 — 반기가 바뀌면 화면에는 앞 반기가 남지 않는다 */
+  const past = new Map<number, { label: string; level: string; g: number }[]>();
   autoPlay(newGame(p, "DAG", i * 23), {
     onStep: (g: GameState) => {
+      const year = past.get(g.year) ?? [];
+      past.set(g.year, year);
+      for (const x of g.monthLines ?? []) if (!year.some((y) => y.label === x.label)) year.push({ label: x.label, level: x.level, g: x.line.g });
       for (const m of g.monthLines ?? []) {
         if (!m.clutchSituation) continue;
         const key = `${g.year}${m.label}`;
@@ -70,7 +75,9 @@ for (let i = 0; i < 120; i++) {
         if (/친정팀/.test(text) && !g.seasons.some((r) => r.teamName === c.opponent)) setBad.push(`뛴 적 없는 친정팀: ${c.opponent}`);
         if (!c.opponent) setBad.push(`상대가 비었다: ${c.eyebrow}`);
         const from = ORIGIN.get(m.clutchSituation.eyebrow);
-        const ctx = sceneContext(g);
+        // 장면 고르는 쪽의 판단을 그대로 되묻지 않는다 — 앞 달을 여기서 따로 본다
+        const prev = year[year.findIndex((x) => x.label === m.label) - 1] ?? null;
+        const ctx = { ...sceneContext(g), hasKbo: prev?.level === "KBO" && m.level === "MINOR", injured: !!prev && prev.g === 0 };
         if (from) {
           rows.push({
             level: m.level, role: m.role, eyebrow: m.clutchSituation.eyebrow, from, month: m.label,
@@ -102,10 +109,10 @@ roleBad.slice(0, 6).forEach((r) => console.log(`  [${r.role}] "${r.eyebrow}" ←
  * 다친 적 없는 해의 "재활 마지막 날" — 그리고 9월에 뜨는 "개막전".
  */
 const HISTORY: { mark: string; ok: (r: Row) => boolean; why: string }[] = [
-  { mark: "강등 첫", ok: (r) => r.hasKbo, why: "1군 경험이 없다" },
+  { mark: "강등 첫", ok: (r) => r.hasKbo, why: "앞 달에 1군이 아니었다" },
   { mark: "친정팀", ok: (r) => r.hasFormerTeam, why: "한 팀에서만 뛰었다" },
-  { mark: "재활", ok: (r) => r.injured, why: "올해 다친 적이 없다" },
-  { mark: "부상 복귀", ok: (r) => r.injured, why: "올해 다친 적이 없다" },
+  { mark: "재활", ok: (r) => r.injured, why: "앞 달을 비우지 않았다" },
+  { mark: "부상 복귀", ok: (r) => r.injured, why: "앞 달을 비우지 않았다" },
   { mark: "무더위", ok: (r) => r.month === "7월" || r.month === "8월", why: "한여름이 아니다" },
   { mark: "100번째", ok: (r) => r.month === "7월" || r.month === "8월", why: "100경기째가 아니다" },
   { mark: "개막전", ok: (r) => r.month === "4월", why: "개막 달이 아니다" },

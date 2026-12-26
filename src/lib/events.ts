@@ -1,5 +1,6 @@
 import { RNG, clamp } from "./rng";
 import { roleTier } from "./roles";
+import { isHitterLine, missedGames } from "./sim";
 import { ABILITY_LABEL, ABILITY_MAX, abilityKeys, getAb, overall, setAb } from "./player";
 import { HITTER_POSITIONS, POSITION_LABEL } from "./player";
 import type { ChainPrompt, GameState, LogEntry, Position } from "./types";
@@ -37,7 +38,7 @@ const firstCallup: ChainDef = {
     title: "첫 1군 시즌을 마치고",
     body: `${s.player.name} 선수가 처음으로 1군 무대를 밟았습니다. 다음 시즌을 어떻게 준비할지 정하세요.`,
     options: [
-      { id: "aggressive", label: "주전 자리를 노린다", desc: "경쟁에 정면으로 부딪힌다. 성공하면 단숨에 자리를 잡지만, 밀리면 2군으로 내려간다.", risky: true },
+      { id: "aggressive", label: "더 큰 자리를 노린다", desc: "경쟁에 정면으로 부딪힌다. 성공하면 단숨에 자리를 잡지만, 밀리면 2군으로 내려간다.", risky: true },
       { id: "steady", label: "차분히 배운다", desc: "선배들을 보며 기본기를 다진다. 극적이진 않아도 흔들리지 않는다." },
     ],
   }),
@@ -45,7 +46,7 @@ const firstCallup: ChainDef = {
     if (choice === "aggressive") {
       s.trust = clamp(s.trust + 4, 0, 100);
       s.player.condition = clamp(s.player.condition - 8, 25, 100);
-      log({ icon: "🔥", title: "주전 경쟁 선언", tone: "neutral", body: "코칭스태프에게 자리를 달라고 요구했습니다. 이제 결과로 보여줘야 합니다." });
+      log({ icon: "🔥", title: "자리 경쟁 선언", tone: "neutral", body: "코칭스태프에게 자리를 달라고 요구했습니다. 이제 결과로 보여줘야 합니다." });
     } else {
       s.teammate = clamp(s.teammate + 6, 0, 100);
       bump(s, "mental", rng.int(2, 5));
@@ -364,6 +365,8 @@ const swingChange: ChainDef = {
   when: (s) => {
     const rec = lastKbo(s);
     return s.player.kind === "HITTER" && !!rec && rec.line.war < 1.5
+      // 출장이 적어 WAR이 낮은 해를 부진이라 하지 않는다 — 우승하고 목표도 채운 해에 떴다 (실제로 겪음)
+      && isHitterLine(rec.line) && rec.line.pa >= 100 && rec.line.ops < 0.74 && !rec.champion
       && s.player.age >= 24 && s.player.age <= 33;
   },
   prompt: () => ({
@@ -526,6 +529,8 @@ const slumpTalk: ChainDef = {
     const kbo = s.seasons.filter((r) => r.level === "KBO");
     if (kbo.length < 4) return false;
     const last = kbo[kbo.length - 1], prev = kbo[kbo.length - 2];
+    // 군대를 다녀온 반 시즌, 다쳐서 비운 해는 "작년과 같은 선수가 아니다"가 아니다
+    if (s.seasons.slice(-2).some((r) => r.level === "ARMY") || missedGames(last.note) >= 40) return false;
     return last.line.war < prev.line.war - 2.2 && last.line.war < 1.2;
   },
   prompt: () => ({

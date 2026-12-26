@@ -150,7 +150,12 @@ export function simHitter(inp: SimInput): HitterLine {
   const b3 = cnt(hIn - b2, clamp(0.015 + 0.035 * Math.max(0, n50(a("speed"))), 0, 0.07));
   const h = hIn + hr;
 
-  const sbAttempt = cnt(games, clamp((0.02 + 0.45 * Math.max(0, n50(a("speed")))) * (PK.sbMul ?? 1), 0, 0.7));
+  /**
+   * 뛰는 횟수는 발이 빠를수록 **가파르게** 는다 — 웬만한 주력은 안 뛰고, 대도는 나가면 뛴다.
+   * 곧은 식으로 두니 대도를 골라도 전성기가 평균 25도루였다 (플레이로 발견, `legs.ts`).
+   */
+  const fast = Math.max(0, n50(a("speed")));
+  const sbAttempt = cnt(games, clamp((0.02 + 0.32 * fast + 1.1 * fast * fast) * (PK.sbMul ?? 1), 0, 0.72));
   const sbSucc = clamp(0.62 + 0.18 * n50(a("speed")), 0.45, 0.92);
   const sb = Math.round(sbAttempt * sbSucc);
   const cs = Math.max(0, sbAttempt - sb);
@@ -236,20 +241,25 @@ export function simPitcher(inp: SimInput): PitcherLine {
   const isSP = isRotationRole(role);
   const isCP = role === "마무리";
 
+  /**
+   * 학교는 한 해 스물네 경기·서른여덟 경기를 한다.
+   * 프로 등판 수를 그대로 쓰면 고교생이 30선발 162이닝, 55등판 18세이브를 한다 (실제로 겪음).
+   */
+  const sched = schoolLoad(level);
   let g: number, gs: number, ip: number;
   if (isSP) {
-    gs = allocate(inp, 30 * availability);
+    gs = allocate(inp, 30 * sched * availability);
     g = gs;
     const ipPerStart = clamp(5.75 + 1.95 * n50(a("stamina")) + (PKP.ipPerStartAdd ?? 0), 3.6, 7.6);
-    ip = Math.round(gs * ipPerStart * 10) / 10;
+    ip = thirds(gs * ipPerStart);
   } else if (isCP) {
-    g = allocate(inp, 58 * availability);
+    g = allocate(inp, 58 * sched * availability);
     gs = 0;
-    ip = Math.round(g * 0.98 * 10) / 10;
+    ip = thirds(g * 0.98);
   } else {
-    g = allocate(inp, 64 * availability * (ROLE_PT[role] ?? 1));
+    g = allocate(inp, 64 * sched * availability * (ROLE_PT[role] ?? 1));
     gs = 0;
-    ip = Math.round(g * 1.08 * 10) / 10;
+    ip = thirds(g * 1.08);
   }
   if (ip < 1) return emptyPitcher();
 
@@ -343,7 +353,7 @@ export function simPitcher(inp: SimInput): PitcherLine {
   const war = Math.round(((replRa - ra9) / 10) * (ip / 9) * lev * levelScale * 10) / 10;
 
   return {
-    g, gs, ip: Math.round(ip * 10) / 10, w, l, sv, hld, h, hrAllowed: hrA, bb, so, er,
+    g, gs, ip, w, l, sv, hld, h, hrAllowed: hrA, bb, so, er,
     era: Math.round(era * 100) / 100, whip, k9: Math.round(((so / ip) * 9) * 100) / 100, war,
   };
 }
@@ -384,7 +394,7 @@ export function leagueLeaders(rng: RNG) {
     hr: rng.int(32, 41),
     rbi: rng.int(139, 160),
     r: rng.int(95, 110),
-    sb: rng.int(24, 40),
+    sb: rng.int(28, 46),
     obp: rng.float(0.394, 0.418),
     slg: rng.float(0.546, 0.612),
     // 투수
@@ -502,6 +512,16 @@ export const POSITION_GROUP = (pos: Position) =>
  * 161과 3분의 2이닝은 `161.2`라고 적지 `161.7`이라고 적지 않는다.
  * 계산은 실수로 하되(ERA·WHIP), 화면·문구에 낼 때만 .0 / .1 / .2로 바꾼다.
  */
+/** 시즌 안내에서 빠진 경기 수 — "약 38경기를 결장"의 38 */
+export const missedGames = (note?: string | null) => Number(note?.match(/약 (\d+)경기를 결장/)?.[1] ?? 0);
+
+/** 학교 투수가 프로 등판의 얼마만큼 던지는가 — 경기는 적지만 몇 안 되는 투수가 나눠 맡는다 */
+export const schoolLoad = (level: LevelTag) =>
+  level === "HS" || level === "COLLEGE" ? (LEVEL_GAMES[level] / LEVEL_GAMES.KBO) * 1.6 : 1;
+
+/** 이닝은 아웃 수로 센다 — 0.1로 반올림해 두면 2⅓이닝 1자책이 4.09로 찍힌다 (실제로 겪음) */
+export const thirds = (v: number) => Math.round((Math.round(v * 3) / 3) * 1000) / 1000;
+
 export const fmtIP = (v: number) => {
   const whole = Math.floor(v + 1e-9);
   const third = Math.round((v - whole) * 3);
@@ -563,7 +583,7 @@ export function mergeLines(lines: (StatLine | null | undefined)[]): StatLine {
     hrAllowed: a.hrAllowed + l.hrAllowed, bb: a.bb + l.bb, so: a.so + l.so,
     er: a.er + l.er, war: a.war + l.war, era: 0, whip: 0, k9: 0,
   }), emptyPitcher());
-  t.ip = Math.round(t.ip * 10) / 10;
+  t.ip = thirds(t.ip);
   t.era = t.ip ? r2((t.er * 9) / t.ip) : 0;
   t.whip = t.ip ? r2((t.h + t.bb) / t.ip) : 0;
   t.k9 = t.ip ? r2((t.so / t.ip) * 9) : 0;
@@ -595,7 +615,7 @@ export function subtractLine(full: StatLine, part: StatLine): StatLine {
   }
   const f = full as PitcherLine, p = part as PitcherLine;
   const t: PitcherLine = {
-    g: f.g - p.g, gs: f.gs - p.gs, ip: Math.round((f.ip - p.ip) * 10) / 10,
+    g: f.g - p.g, gs: f.gs - p.gs, ip: thirds(f.ip - p.ip),
     w: f.w - p.w, l: f.l - p.l, sv: f.sv - p.sv, hld: f.hld - p.hld,
     h: f.h - p.h, hrAllowed: f.hrAllowed - p.hrAllowed, bb: f.bb - p.bb,
     so: f.so - p.so, er: f.er - p.er,

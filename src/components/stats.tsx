@@ -42,7 +42,7 @@ export function KeyStats({ line, awards }: { line: StatLine; awards?: string[] }
             className="flex flex-col items-center px-1 py-2.5"
             style={title ? { background: "rgba(255,209,102,.12)" } : undefined}
           >
-            <span className="text-[8.5px] font-black uppercase tracking-[0.16em] text-white/45">
+            <span className="text-[9.5px] font-black uppercase tracking-[0.12em] text-white/55">
               {title ? "👑 " : ""}{c.k}
             </span>
             <span className="scoreboard-num mt-0.5 text-[16px] font-black">{c.v}</span>
