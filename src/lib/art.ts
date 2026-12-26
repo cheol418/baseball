@@ -175,26 +175,39 @@ export const HEAD: Partial<Record<ArtName, readonly [number, number]>> = {
 
 /** 화면 한 열의 최대 폭 — `.app-shell` */
 export const COLUMN = 460;
-const HEAD_ROOM = 12, CHIN_ROOM = 8, TEXT_ROOM = 34;
+
+/**
+ * 장면에서 **꼭 보여야 하는 세로 범위** [위, 아래] (0~1).
+ *
+ * 예전에는 머리만 안 잘리게 맞췄다. 그랬더니 계약 그림에서 악수도 계약서도 잘려 나가
+ * 웃는 얼굴만 남고, **무슨 장면인지 알 수 없었다** (실제로 겪음).
+ * 얼굴이 아니라 "무슨 일이 벌어지는가"(악수 · 트로피 · 마이크 · 거수경례)가 들어와야 한다.
+ */
+export const FRAME: Partial<Record<ArtName, readonly [number, number]>> = {
+  "scene-contract": [.19, .95], "scene-contract-heavy": [.29, .95],
+  "scene-interview": [.19, .86], "scene-interview-heavy": [.28, .9],
+  "scene-champion": [.13, .84], "scene-champion-heavy": [.16, .92],
+  "scene-award": [.2, .8], "scene-award-heavy": [.22, .8],
+  "scene-draft": [.19, .74], "scene-draft-heavy": [.22, .78],
+  "scene-injury": [.19, .86], "scene-injury-heavy": [.33, .98],
+  "scene-army": [.19, .86], "scene-army-heavy": [.22, .92],
+  "scene-winter": [.09, .97], "scene-winter-heavy": [.25, .98],
+  "scene-alone": [.19, .97], "scene-alone-heavy": [.3, .99],
+  "bye-heavy": [.14, .76], "bye-mid": [.19, .82], "bye-pit": [.19, .84], "bye-slim": [.2, .8],
+  "face-mid-prime": [.19, .8], "face-mid-rookie": [.19, .8], "face-pit-prime": [.19, .8], "face-pit-rookie": [.19, .8], "face-slim-prime": [.18, .72],
+  "cut-hit": [.11, .98], "cut-pitch": [.17, .93], "cut-hit-heavy": [.13, .98],
+};
 
 /**
  * 장면을 가로 칸에 거는 법.
  *
- * `object-position`의 %로 맞추면 **폭이 달라질 때마다 다른 곳이 잘린다** —
- * 390px에서 멀쩡하던 인터뷰가 460px에서 모자를 잃었다 (실제로 겪음).
- * 그림은 늘 칸 폭에 맞추고, 머리 꼭대기를 칸 위에서 정해진 만큼 띄운다.
- * 칸이 머리보다 낮으면 칸을 키운다.
+ * 범위가 칸 높이에 딱 차도록 그림의 크기를 정한다. 칸보다 좁아지면 양옆은 같은 그림을
+ * 흐리게 깔아 메운다. 칸이 좁아 그림이 폭에 먼저 닿으면 **칸이 낮아진다** — 어느 폭에서도
+ * 범위 밖이 잘릴 뿐, 범위 안은 잘리지 않는다.
  */
-export function sceneFit(name: ArtName, h: number, text: boolean) {
-  const [w0, h0] = ART[name];
-  const [top, chin] = HEAD[name] ?? [0.2, 0.4];
-  const ratio = h0 / w0;
-  const room = HEAD_ROOM + CHIN_ROOM + (text ? TEXT_ROOM : 0);
-  return {
-    /** 그림을 올리는 양: 폭의 배수와 고정 픽셀 */
-    up: top * ratio, room: HEAD_ROOM,
-    /** 칸 높이의 바닥: 폭의 배수와 고정 픽셀 */
-    need: (chin - top) * ratio, pad: room,
-    heightAt: (w: number) => Math.max(h, (chin - top) * ratio * w + room),
-  };
+export function sceneFit(name: ArtName, h: number) {
+  const [w0, h0] = ART[name], [top, bottom] = FRAME[name] ?? [0.1, 0.9];
+  /** 칸 폭 대비 높이의 한계 */
+  const most = (bottom - top) * (h0 / w0);
+  return { top, most, width: h / most, heightAt: (w: number) => Math.min(h, w * most) };
 }

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Black_Han_Sans, Oswald } from "next/font/google";
+import { SoundRoot } from "@/components/sound";
 import "./globals.css";
 
 /**
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="ko" className={`${scoreboard.variable} ${logo.variable}`}>
       <body>
+        <SoundRoot />
         <div className="app-shell">{children}</div>
       </body>
     </html>

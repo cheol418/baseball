@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
+import { SoundButton } from "@/components/sound";
 import { ABILITY_LABEL, ABILITY_MAX } from "@/lib/player";
 
 /**
@@ -35,6 +36,7 @@ export function AppBar({ title, back, right }: { title: string; back?: string; r
         )}
         <h1 className="flex-1 truncate text-[15px] font-extrabold">{title}</h1>
         {right}
+        <SoundButton className="-my-2 -mr-2" />
       </Container>
     </header>
   );

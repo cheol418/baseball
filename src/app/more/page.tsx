@@ -4,6 +4,7 @@
 
 import { BackupPanel } from "@/components/backup";
 import { HomeNav } from "@/components/homenav";
+import { SoundPanel } from "@/components/sound";
 import { AppBar, Section } from "@/components/ui";
 import { MILITARY_DEADLINE } from "@/lib/career";
 
@@ -12,6 +13,9 @@ export default function MorePage() {
     <main className="screen">
       <AppBar title="더보기" back="/" />
       <div className="flex-1">
+        <Section eyebrow="Sound" title="소리">
+          <SoundPanel />
+        </Section>
         <Section eyebrow="Backup" title="기록 옮기기">
           <BackupPanel />
         </Section>

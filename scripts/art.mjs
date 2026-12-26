@@ -65,7 +65,7 @@ const SCENES = [
   ["8526bc68", "cut-hit", [[.06, .06, 1, 1]], 178, 1, [[.8, 0, 1, .3]]],
   ["9297ff88", "cut-pitch", [[.1, .15, .9, 1]]],
   ["e3209130", "scene-champion", [[.25, .2, .87, .5], [0, .51, 1, 1]]],
-  ["08d2ae42", "scene-interview", [[.36, .16, .65, .34], [.08, .36, .92, .88]]],
+  ["08d2ae42", "scene-interview", [[.36, .16, .65, .34], [.05, .345, .97, .88]]],
   ["1c84bce0", "scene-alone", [[.14, .32, .87, .77], [.38, .7, .66, .95]]],
   ["3f52b636", "scene-draft"], ["409f3950", "scene-contract"], ["7d0eae7c", "scene-injury"],
   ["adc33539", "scene-award", null, 0, .7], ["e451b3ab", "scene-army"], ["a814c502", "scene-winter"],

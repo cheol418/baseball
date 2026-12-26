@@ -164,9 +164,11 @@ stacking context를 만들어, 그 안에서 그린 `fixed`는 sticky 탭 바보
   `이름-heavy`가 있으면 `sceneOf(이름, p)`가 그것을 고른다. 화면은 `Banner`에 **`p`를 꼭 넘긴다**. 투수는 체형이 하나다
 - 원본에 찍혀 나오는 생성 도구의 ✦는 굽는 자리(`FOOT` · `HEM`)에서 **잘라낸다.** 그 대신 더보기 화면의
   "게임 속 그림은 AI로 만들었으며" 문구는 **지우지 않는다.** `SCENES`의 네모는 원본 높이, `HEAD`·`FACE`는 자른 뒤의 높이로 잰다
-- **가로 칸에 거는 장면은 `sceneFit`을 지난다.** `object-position`의 %로 맞추면 폭마다 다른 곳이
-  잘린다 — 390px에서 멀쩡하던 인터뷰가 460px에서 모자를 잃었다 (실제로 겪음).
-  새 장면을 넣으면 `HEAD`에 머리 꼭대기·턱의 높이를 적는다. `artcheck`가 280~460px을 전부 본다
+- **가로 칸에 거는 장면은 `sceneFit`을 지난다.** `object-position`의 %로 맞추면 폭마다 다른 곳이 잘린다.
+  머리만 안 잘리게 했더니 계약 그림에서 악수와 계약서가 사라져 **무슨 장면인지 알 수 없었다** (실제로 겪음).
+  장면마다 꼭 보여야 할 세로 범위를 `FRAME`에 적고, 칸은 그 범위를 다 담는다. 남는 양옆은 같은 그림을 흐리게 깐다.
+  새 장면을 넣으면 `HEAD`와 `FRAME`을 적는다. `artcheck`가 거는 자리마다 280~460px을 전부 본다
+- 큰 장면을 거는 단계(`SCENE_PHASES`)는 위쪽 선수 머리를 낮춘다 — 같은 사람이 두 번 크게 서지 않게
 - 그림과 색은 **한 겹으로 묶어 디코딩이 끝난 뒤** 켠다. 마스크가 먼저 도착해 얼굴 없는
   유니폼만 떠 있었다 (실제로 겪음)
 - **초상은 `portraitFor`가 있을 때만 준다.** 거포 전부와 어린 날쌘돌이, 노장은 `null`이고
@@ -179,6 +181,18 @@ stacking context를 만들어, 그 안에서 그린 `fixed`는 sticky 탭 바보
 - `public/art`와 `lib/artsize.ts`는 `node scripts/art.mjs <원본 폴더>`가 굽는다. 손으로 고치지 않는다.
   원본은 저장소에 없다. 안 쓰는 그림은 `IDLE`에 적어 번들에서 뺀다
 - 화면을 고쳤으면 **340 · 390 · 460px에서 직접 플레이하며 본다.** 한 폭만 보고 넘어가지 않는다
+
+#### 소리
+
+화면은 이름만 부른다 — `useBgm(곡, 무게)` · `sfx(이름)` · `useSfxOnce(열쇠, …)` (`lib/sound.ts`).
+
+- **남의 음원을 쓰지 않는다.** 가락도 악기도 `node scripts/sound.mjs`가 계산해서 굽는다(ffmpeg 필요).
+  `public/sound`와 `lib/soundlist.ts`는 손으로 고치지 않는다
+- 곡은 여섯 — 바깥 `title` · 시즌 밖 `lounge` · 중계 `game` · 가을/국대 `stage` · 승부처 `clutch` · 은퇴 `farewell`.
+  겹치면 무게가 큰 쪽이 이긴다(단계 0 · 중계 1 · 승부처 2)
+- 첫 터치 전의 효과음은 **버린다.** 누르는 소리는 `SoundRoot`가 한 곳에서 낸다 — 다른 소리를 낼 단추에는 `data-sfx`를 단다
+- **평범한 달에는 함성을 지르지 않는다** — 다 지르면 좋은 달이 좋은 줄 모른다. 같은 소식에 팡파르를 두 번 울리지 않는다
+- 바꿨으면 `node scripts/soundcheck.mjs` (이음매 · 찢어짐 · 안 쓰는 소리)
 
 ### 6. 보직 판정은 `roles.ts`만 쓴다
 `role.includes("선발")` 같은 문자열 비교를 새로 쓰지 않는다.
@@ -233,6 +247,7 @@ stacking context를 만들어, 그 안에서 그린 `fixed`는 sticky 탭 바보
 | `backup.ts` | **세이브 내보내기·가져오기** — 나중에 클라우드 동기화가 그대로 쓴다 |
 | `art.ts` | **그림의 단일 소스** — 체형·나이·자세·장면·통보마다 어느 그림인지, 머리 자리(`HEAD`)와 거는 법(`sceneFit`) |
 | `artsize.ts` | 그림 크기표 (`scripts/art.mjs`가 만든다 — 손대지 않는다) |
+| `sound.ts` | **소리의 단일 소스** — 설정 · 배경음악 · 효과음 (음원 목록은 `soundlist.ts`) |
 | `absence.ts` | **다쳐서 비운 달의 까닭** — 월별 카드의 "부상 결장"과 복귀 시점 |
 | `phases.ts` | 단계 이름 — 타이틀의 이어하기와 선수단이 같이 쓴다 |
 | `storage.ts` | localStorage + `useSyncExternalStore` |
@@ -552,7 +567,7 @@ Vercel 기본 주소(`baseball-<해시>-levilee-s-projects`)도 쓰지 않는다
 `titles`(성적 대비 수상), `titlebar`(부문별 기준선·수상률), `nego`(협상 도박 균형), `negotext`(협상 통보 문구), `integrity`(기록 불변식), `valuecheck`(값의 범위), `goaltext`(목표 표기↔판정), `campreport`(훈련 몫 ↔ 나이 몫), `logic`(칸 사이의 모순), `ceiling`(천장·훈련 몫), `headroom`(성장 여지), `traincover`(훈련 방향의 덮개), `injurybal`(부상 빈도·무게), `earlygame`(초반 여덟 시즌), `rolebar`(OVR ↔ 보직), `fair`(자리만 바꿨을 때의 격차), `stylewar`(같은 OVR에서 유형의 값), `styledrift`(유형 격차가 어디서 오는가), `stylestart`(고른 유형 ↔ 생성 능력치), `styletrain`(훈련 방향 ↔ 유형 변화), `roleswitch`(보직·포지션 전환), `traingrade`(훈련 성과 분포), `agency`(선택의 무게), `decisions`(결정 밀도), `repeat`(장면 반복), `oddscheck`(표기 확률 검수), `rivals`(동기 분포·타이틀 중복), `fame`(인지도 눈금), `leagueavg`(리그 평균 기준), `injurymonth`(부상의 달력 배치), `wish`(희망 구단의 무게), `park`(구장 효과 크기), `scenefit`(장면↔자리 일치), `service2`(복무 방침의 값), `ability`(특수능력 보유·상실), `abilitysim`(구현 전 드라이런), `media`(인터뷰의 무게), `backup`(내보내기 왕복·합치기 규칙), `squad`(동료 교체·자리 경쟁), `squadsim`(구현 전 드라이런), `manager`(재임·성향 중립성), `league`(판도 변화·평균 고정), `powerfit`(전력 ↔ 보직), `worldcheck`(동료·감독·리그의 상태 모순), `wl`(투수 승패), `randomcreate`(랜덤 조합 정합성), `agelimit`(AG 연령 제한), `wl`(투수 승패), `ipfmt`(이닝 표기), `titlebar`(부문별 기준선), `asscore`(올스타 스코어↔승패), `asorder`(올스타 정보 유출), `textcheck`(문구 빈칸),
 `service_fa`(서비스타임 ↔ FA 도달), `titlemark`(타이틀↔기록 대응),
 `monthform`(월별 단계 분포·이달의 선수), `mvppay`(성적 대비 제시액),
-`artcheck`(그림 파일·머리 잘림), `determinism`(같은 시드 ↔ 같은 커리어), `namecheck`(실존 야구인 이름), `codex`(도감이 실제로 채워지는가), `cardcheck`(은퇴 성적표의 빈칸·숫자·팀), `roleshift`(보직 이동 통보의 방향), `abilitygate`(특수능력 조건 ↔ 통보 문구), `clutch`(승부처 선택지 균형), `clutchwin`(승부처 문구 ↔ 경기 결과), `clutchgame`(승부처 ↔ 출장 기록), `clutchseat`(장면 ↔ 그 달의 자리), `clutchsay`(승부처 버튼의 가짓수), `buzz`(기사·댓글 ↔ 그달 기록), `teamname`(옛 구단명이 남았는지 · 옛 세이브 변환), `acecheck`(에이스 = 선발 계산), `voice`(투수·타자·보직에 맞는 말), `feedcheck`(시즌 총평·인터뷰 ↔ 그해 뛴 자리), `clutchbase`(승부처 장면·버튼·결과 ↔ 주자·실제 경기), `fagate`(FA를 막는 조건), `absence`(빈 달의 안내 ↔ 그 달 기록),
+`artcheck`(그림 파일·장면이 다 보이는가), `soundcheck`(음원·이음매), `determinism`(같은 시드 ↔ 같은 커리어), `namecheck`(실존 야구인 이름), `codex`(도감이 실제로 채워지는가), `cardcheck`(은퇴 성적표의 빈칸·숫자·팀), `roleshift`(보직 이동 통보의 방향), `abilitygate`(특수능력 조건 ↔ 통보 문구), `clutch`(승부처 선택지 균형), `clutchwin`(승부처 문구 ↔ 경기 결과), `clutchgame`(승부처 ↔ 출장 기록), `clutchseat`(장면 ↔ 그 달의 자리), `clutchsay`(승부처 버튼의 가짓수), `buzz`(기사·댓글 ↔ 그달 기록), `teamname`(옛 구단명이 남았는지 · 옛 세이브 변환), `acecheck`(에이스 = 선발 계산), `voice`(투수·타자·보직에 맞는 말), `feedcheck`(시즌 총평·인터뷰 ↔ 그해 뛴 자리), `clutchbase`(승부처 장면·버튼·결과 ↔ 주자·실제 경기), `fagate`(FA를 막는 조건), `absence`(빈 달의 안내 ↔ 그 달 기록),
 `aging2`·`aging3`(나이별 기록·OVR 낙폭), `refused`(은퇴 권고 거부 후 협상),
 `games2`(입지별 출전 경기)를 쓴다.
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { Bgm } from "@/components/sound";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { Intro } from "@/components/intro";
@@ -159,6 +160,7 @@ export default function CreatePage() {
 
   return (
     <main className="pb-28">
+      <Bgm name="title" />
       {intro && <Intro onDone={closeIntro} />}
       <AppBar title="선수 생성" back="/" right={
         <span className="text-[11px] opacity-70">{step + 1}/4</span>
@@ -349,7 +351,7 @@ export default function CreatePage() {
               className="btn btn-ghost shrink-0 px-3 py-1.5 text-[12px]">🎲 다시 뽑기</button>
           ) : undefined}>
           <Banner {...(face ? { scene: face } : { bg: "bg-school" as const, actors: [{ name: `${body}-rookie-stance` as ArtName, color: SCHOOL_COLOR, h: 250, x: 0.68, bottom: -72 }] })}
-            color={SCHOOL_COLOR} h={200} className="mb-3">
+            color={SCHOOL_COLOR} h={260} className="mb-3">
             <div className="text-[18px] font-black">{name.trim() || "이름없음"} <span className="num opacity-70">#{number}</span></div>
           </Banner>
           {opened.length < candidates.length && (

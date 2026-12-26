@@ -2,7 +2,7 @@
 
 import { useState, type CSSProperties, type ReactNode } from "react";
 import {
-  FACE, figureOf, portraitOf, faceOf, stageOf, sceneOf, type ArtName, type Pose, type Shot, COLUMN, sceneFit,
+  FACE, figureOf, portraitOf, faceOf, stageOf, sceneOf, type ArtName, type Pose, type Shot, sceneFit,
 } from "@/lib/art";
 import { ART } from "@/lib/artsize";
 import type { Player } from "@/lib/types";
@@ -105,14 +105,23 @@ export { faceOf };
 /** 배경 위에 세울 사람 하나 */
 export interface Actor { name: ArtName; color?: string; h: number; x?: number; bottom?: number; flip?: boolean }
 
-/** 폭에 맞춰 통째로 놓고 머리 위만 걷어 올린다 (여백의 %는 칸의 폭을 따른다) */
-export function SceneArt({ name, color }: { name: ArtName; color?: string }) {
-  const fit = sceneFit(name, 0, false);
+/**
+ * 장면이 다 보이는 칸 — 무슨 일이 벌어지는지가 들어오는 크기로 건다(`FRAME`).
+ * 남는 양옆은 같은 그림을 흐리게 깔아 메운다.
+ */
+export function SceneArt({ name, color, h }: { name: ArtName; color?: string; /** 칸 높이 (CSS 길이) */ h: string }) {
+  const fit = sceneFit(name, 0);
+  const edge = "linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent)";
   return (
-    <Art name={name} color={color} eager style={{
-      position: "absolute", left: 0, top: 0, width: "100%", aspectRatio: `${ART[name][0]} / ${ART[name][1]}`,
-      marginTop: `min(0px, calc(${(-fit.up * 100).toFixed(2)}% + ${fit.room}px))`,
-    }} />
+    <span aria-hidden className="absolute inset-0 block overflow-hidden">
+      <Art name={name} color={color} eager y={0.45}
+        style={{ position: "absolute", inset: -24, filter: "blur(16px) brightness(.72)" }} />
+      <Art name={name} color={color} eager style={{
+        position: "absolute", left: "50%", top: 0, width: `min(100%, calc(${h} / ${fit.most.toFixed(4)}))`,
+        aspectRatio: `${ART[name][0]} / ${ART[name][1]}`, transform: `translate(-50%, ${(-fit.top * 100).toFixed(2)}%)`,
+        maskImage: edge, WebkitMaskImage: edge,
+      }} />
+    </span>
   );
 }
 
@@ -128,14 +137,12 @@ export function Banner({ scene: shot, p, bg, actors = [], color, h = 190, y, chi
   children?: ReactNode; className?: string; rounded?: boolean;
 }) {
   const scene = shot && sceneOf(shot, p);
-  const fit = scene ? sceneFit(scene, h, !!children) : null;
+  // 키 작은 폰에서는 그림도 같이 줄어야 선택지가 밀려나지 않는다
+  const tall = `min(${h}px, 36vh)`;
   return (
-    <div className={`relative overflow-hidden text-white ${rounded ? "rounded-xl" : ""} ${className}`}
-      style={{
-        height: fit ? `max(${h}px, calc(min(100vw, ${COLUMN}px) * ${fit.need.toFixed(4)} + ${fit.pad}px))` : h,
-        background: "#0b1a2d",
-      }}>
-      {scene ? <SceneArt name={scene} color={color} /> : (
+    <div className={`relative overflow-hidden text-white ${rounded ? "rounded-xl" : ""} ${className}`} style={{ background: "#0b1a2d", ...(scene ? { containerType: "inline-size" } : { height: h }) }}>
+      {scene && <div className="frame-box" style={{ "--h": tall, "--most": sceneFit(scene, h).most.toFixed(4) } as CSSProperties} />}
+      {scene ? <SceneArt name={scene} color={color} h={tall} /> : (
         <Art name={bg ?? "bg-day"} color={color} y={y ?? 0.5} eager style={{ position: "absolute", inset: 0 }} />
       )}
       {actors.map((a, i) => (

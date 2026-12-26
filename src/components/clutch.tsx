@@ -4,6 +4,7 @@ import { Fragment, useState } from "react";
 import { Art, Figure, SceneArt } from "@/components/art";
 import { bodyOf, figureOf, sceneOf, type ArtName } from "@/lib/art";
 import type { Clutch, ClutchOutcome, ClutchResult } from "@/lib/clutch";
+import { useBgm, useSfxOnce } from "@/lib/sound";
 import type { Player } from "@/lib/types";
 
 /** 승부처에 설 사람과 무대 */
@@ -112,6 +113,8 @@ export function ClutchCard({ clutch, onPick, busy, dark = false, art }: {
   dark?: boolean;
 }) {
   const [sel, setSel] = useState<string | null>(null);
+  // 고르는 동안 심장 소리만 남는다
+  useBgm("clutch", 2);
   if (dark) {
     return (
       <div className="pop">
@@ -240,14 +243,21 @@ export function DrawReveal({ pool, hit, title }: {
 /** 중계 안에서 승부처 결과를 펼친다 */
 export function ClutchReveal({ r, art }: { r: ClutchResult; art: ClutchArt }) {
   const tone = r.success ? "#ffd98a" : "#f0b8aa";
-  const homer = r.success && art.p.kind === "HITTER" && r.outcome.title.includes("홈런");
+  const pitcher = art.p.kind === "PITCHER";
+  const homer = r.success && !pitcher && r.outcome.title.includes("홈런");
+  // 그림이 치고 지나간 다음에 관중이 반응한다. 삼진은 방망이가 아니라 미트가 운다
+  const k = /삼진|헛스윙|루킹/.test(r.outcome.title);
+  useSfxOnce(`${art.p.name}|${r.monthLabel}|${r.optionLabel}|${r.outcome.id}|${r.outcome.body}`, () => [
+    [homer ? "homer" : pitcher === r.success || (!pitcher && k) ? "mitt" : r.success || pitcher ? "crack" : "dull", 0.12],
+    [homer ? "roar" : r.success ? "cheer" : "groan", homer ? 0.7 : 0.85],
+  ]);
   return (
     <div id="clutch-reveal" className="scroll-mt-[76px]">
-      <div className="relative h-[330px] overflow-hidden rounded-xl">
+      <div className="relative h-[390px] overflow-hidden rounded-xl">
         <Art name={art.bg} y={0.42} eager style={{
           position: "absolute", inset: 0, filter: r.success ? "brightness(.9)" : "brightness(.42) saturate(.5)",
         }} />
-        <Figure name={figureOf(art.p, r.success ? "joy" : "down", homer)} color={art.color} h={350} className="after-cut art-shadow"
+        <Figure name={figureOf(art.p, r.success ? "joy" : "down", homer)} color={art.color} h={400} className="after-cut art-shadow"
           style={{ position: "absolute", inset: "14px 0 auto", margin: "0 auto" }} />
         <div className="after-cut absolute inset-x-0 bottom-0 px-4 pb-3.5 pt-16 text-center"
           style={{ background: "linear-gradient(transparent, rgba(4,12,24,.92) 58%)" }}>
@@ -257,7 +267,7 @@ export function ClutchReveal({ r, art }: { r: ClutchResult; art: ClutchArt }) {
           </div>
         </div>
         <span aria-hidden className="cut absolute inset-0 overflow-hidden">
-          <SceneArt name={sceneOf(art.p.kind === "PITCHER" ? "cut-pitch" : "cut-hit", art.p)} color={art.color} />
+          <SceneArt name={sceneOf(art.p.kind === "PITCHER" ? "cut-pitch" : "cut-hit", art.p)} color={art.color} h="390px" />
         </span>
       </div>
       <div className="after-cut">

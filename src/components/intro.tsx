@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Art } from "@/components/art";
+import { sfx } from "@/lib/sound";
 
 /**
  * 도입 연출.
@@ -41,6 +42,8 @@ export function Intro({ onDone }: { onDone: () => void }) {
     const run = async () => {
       for (let n = 0; n < LINES.length; n++) {
         const line = LINES[n];
+        // 눈을 감게 만든 그 파울 타구
+        if (n === 1 && !cancelled) sfx("crack");
         for (let i = 1; i <= line.length; i++) {
           if (cancelled) return;
           setTyping(line.slice(0, i));

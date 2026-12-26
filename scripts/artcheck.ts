@@ -3,7 +3,7 @@
  * 체형 × 나이 × 자세, 장면, 통보 전 종류, 그리고 구단색 마스크까지.
  */
 import fs from "node:fs";
-import { figureOf, farewellOf, groundOf, homeOf, managerArt, mateArt, noticeShot, portraitOf, faceOf, eventShot, FACE, HEAD, COLUMN, sceneFit, bodyOfStyle, type ArtName, type Pose } from "../src/lib/art";
+import { figureOf, farewellOf, groundOf, homeOf, managerArt, mateArt, noticeShot, portraitOf, faceOf, eventShot, FACE, FRAME, HEAD, COLUMN, sceneFit, bodyOfStyle, type ArtName, type Pose } from "../src/lib/art";
 import { ART } from "../src/lib/artsize";
 import { STYLES } from "../src/lib/player";
 import type { Player } from "../src/lib/types";
@@ -52,23 +52,41 @@ for (const f of ["src/app/page.tsx", "src/app/hall/page.tsx", "src/app/players/p
   }
 
 /*
- * 가로 칸에 건 장면의 머리가 잘리는가. 폭마다 잘리는 곳이 달라 한 폭으로는 못 본다
- * (390px에서 멀쩡하던 인터뷰가 460px에서 모자를 잃었다).
+ * 가로 칸에 건 장면이 **무슨 장면인지 보이는가**. 머리만 안 잘리게 했더니
+ * 계약 그림에서 악수와 계약서가 사라졌다 — 범위(`FRAME`)가 어느 폭에서도 다 들어오고,
+ * 그 범위가 머리를 품고, 그림이 칸의 42%는 채워야 한다. 칸 높이는 화면 코드에서 읽는다.
  */
 let cut = 0;
-for (const name of Object.keys(ART).filter((k) => /^(scene|bye|face|cut)-/.test(k)) as ArtName[]) {
-  const head = HEAD[name];
-  if (!head) { cut++; console.log(`✗ ${name} — 머리 자리를 재지 않았다 (art.ts HEAD)`); continue; }
-  const H0 = ART[name][1] / ART[name][0];
-  for (let w = 280; w <= COLUMN; w += 5) for (const h of [120, 150, 190, 240, 300]) for (const text of [false, true]) {
-    const f = sceneFit(name, h, text);
-    const up = Math.min(0, -f.up * w + f.room), box = f.heightAt(w);
-    const top = head[0] * H0 * w + up, chin = head[1] * H0 * w + up;
-    if (top < 0 || chin > box - (text ? 30 : 0) || H0 * w + up < box) { cut++; if (cut < 6) console.log(`✗ ${name} ${w}×${h} 머리 ${top.toFixed(0)}~${chin.toFixed(0)} / 칸 ${box.toFixed(0)}`); }
+const cutLog = (m: string) => { cut++; if (cut < 9) console.log(`✗ ${m}`); };
+const hung: { who: RegExp; h: number; max?: number }[] = [{ who: /^cut/, h: 390 }];
+for (const f of ["src/app/play/page.tsx", "src/app/hall/page.tsx", "src/app/create/page.tsx", "src/components/broadcast.tsx"]) {
+  const code = fs.readFileSync(f, "utf8");
+  for (const { index } of code.matchAll(/<(?:Shot)?Banner /g)) {
+    const tag = code.slice(index, index + 420), h = tag.match(/ h=\{(?:[^}]*\? )?(\d+)(?: : (\d+))?\}/);
+    const name = tag.match(/^<Banner scene="([a-z-]+)"/)?.[1];
+    // 이름이 글자로 없으면 거기 올 수 있는 것을 전부 본다
+    const who = name ? new RegExp(`^${name}(-heavy)?$`) : /^<ShotBanner/.test(tag) ? /^scene/ : /^<Banner scene=\{farewell/.test(tag) ? /^bye/
+      : /^<Banner scene=\{season/.test(tag) ? /^scene-(champion|award)/ : /^<Banner scene=\{step/.test(tag) ? /^scene-champion/ : /^<Banner \{\.\.\.\(face/.test(tag) ? /^face/ : null;
+    if (who && h) for (const v of [h[1], h[2]]) if (v) hung.push({ who, h: +v, max: /^<ShotBanner/.test(tag) ? 420 : undefined });
   }
 }
+for (const name of Object.keys(ART).filter((k) => /^(scene|bye|face|cut)-/.test(k)) as ArtName[]) {
+  const head = HEAD[name], fr = FRAME[name];
+  if (!head || !fr) { cutLog(`${name} — 머리·범위를 재지 않았다 (art.ts HEAD · FRAME)`); continue; }
+  if (fr[0] > head[0] - 0.01 || fr[1] < head[1] + 0.2) cutLog(`${name} — 범위 ${fr}가 머리 ${head}와 그 아래 몸을 품지 않는다`);
+  for (let w = 280; w <= COLUMN; w += 5) for (const { h, max } of hung.filter((x) => x.who.test(name))) {
+    // 통보·갈림길 창은 420px이 끝이다
+    if (max && w > max) continue;
+    const f = sceneFit(name, h), box = f.heightAt(w), wide = Math.min(w, f.width), tall = wide * ART[name][1] / ART[name][0];
+    if ((fr[1] - fr[0]) * tall > box + 0.5) cutLog(`${name} ${w}×${h} 범위가 칸을 넘는다`);
+    if ((1 - fr[0]) * tall < box - 0.5) cutLog(`${name} ${w}×${h} 아래가 빈다`);
+    if (wide < w * 0.42) cutLog(`${name} ${w}×${h} 그림이 칸의 ${Math.round(wide / w * 100)}%뿐이다`);
+    if (box < 180) cutLog(`${name} ${w}×${h} 칸이 ${box.toFixed(0)}px로 납작하다`);
+  }
+}
+console.log(`장면을 거는 자리 ${hung.length}곳`);
 bad += cut;
-console.log(`머리가 잘리는 칸 ${cut}`);
+console.log(`장면이 다 안 보이는 칸 ${cut}`);
 
 const idle = Object.keys(ART).filter((k) => !used.has(k));
 console.log(`통보 ${eyebrows.size}종 · 확인 ${n}회 · 쓰이는 그림 ${used.size}/${Object.keys(ART).length} · 빠진 그림 ${bad}`);

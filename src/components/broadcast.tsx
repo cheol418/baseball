@@ -15,6 +15,8 @@ import { josa } from "@/lib/josa";
 import { FORM_STYLE, formNote, judgeMonthForm, type MonthForm } from "@/lib/form";
 import { absenceOf, type Absence } from "@/lib/absence";
 import { buzzOf, type Buzz } from "@/lib/buzz";
+import { sfx, useBgm } from "@/lib/sound";
+import type { SfxName } from "@/lib/soundlist";
 import { teamById } from "@/lib/teams";
 import type {
   AmateurTournament, GameState, Player, HitterLine, IntlGame, MonthLine, PitcherLine, StatLine, TournamentSlot,
@@ -114,6 +116,26 @@ function intlSteps(g: GameState, slot: TournamentSlot): Step[] {
     tone: intl.exempted ? "epic" : intl.medal ? "good" : "neutral",
   });
   return steps;
+}
+
+/**
+ * 그 장면의 소리. 타자는 방망이, 투수는 미트다.
+ * 평범한 달까지 함성을 지르면 좋은 달이 좋은 줄 모른다 — 넘기는 소리만 낸다.
+ */
+function cuesOf(st: Step, pitcher: boolean): [SfxName, number?][] {
+  const mine: SfxName = pitcher ? "mitt" : "crack";
+  switch (st.kind) {
+    case "month":
+      return st.potm || st.form === "peak" ? [[pitcher ? "mitt" : "homer"], ["cheer", 0.18]]
+        : st.form === "hot" ? [[mine]] : st.form === "slump" || st.form === "cold" ? [["page"], ["groan", 0.15]] : [["page"]];
+    case "game": return st.won ? [[mine], ["cheer", 0.2]] : [["groan"]];
+    case "round": return st.win ? [[mine], ["cheer", 0.2]] : [["groan"]];
+    case "hs": return RANK[st.t.placement] >= 3 ? [[mine], ["cheer", 0.2]] : [["page"]];
+    case "move": return st.move.type === "UP" ? [["good"]] : st.move.type === "DOWN" ? [["bad"]] : [["page"]];
+    case "card": return st.scene ? [["epic"], ["roar", 0.6]] : st.tone === "epic" ? [["epic"]] : st.tone === "good" ? [["good"]] : [["page"]];
+    // 승부처는 카드와 결과가 저마다 소리를 낸다 (`clutch.tsx`)
+    case "clutch": return [];
+  }
 }
 
 function buildSteps(g: GameState, kind: BroadcastKind): Step[] {
@@ -525,6 +547,10 @@ export function Broadcast({ g, kind, onDone, onAction, busy = false }: {
     const t = setTimeout(() => setWarmup(false), 1500);
     return () => clearTimeout(t);
   }, [warmup]);
+  // 가을야구와 국가대표는 곡부터 다르다
+  useBgm(kind === "PS" || kind === "INTL" ? "stage" : "game", 1);
+  const shownStep = warmup ? null : steps[i] ?? null;
+  useEffect(() => { if (shownStep) for (const [n, d] of cuesOf(shownStep, g.player.kind === "PITCHER")) sfx(n, d); }, [shownStep, g.player.kind]);
   const team = g.contract ? teamById(g.contract.teamId) : null;
   const accent = team?.color ?? "#0e2a4d";
 
@@ -962,7 +988,7 @@ function CardPanel({ step, p, color }: { step: Extract<Step, { kind: "card" }> }
   return (
     <div className="pop py-3 text-center">
       {step.scene
-        ? <Banner scene={step.scene} p={p} color={color} h={300} />
+        ? <Banner scene={step.scene} p={p} color={color} h={340} />
         : <div className="text-[40px] leading-none">{step.icon}</div>}
       <div className="mt-2 text-[19px] font-black">{step.title}</div>
       <div className="mt-1 text-[12.5px] opacity-80">{step.body}</div>

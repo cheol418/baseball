@@ -311,3 +311,6 @@ body { margin: 0; }
   animation: signIn .34s cubic-bezier(.22,.8,.3,1) both;
   transform: rotate(-6deg);
 }
+
+/* 장면 칸의 높이 — 좁은 칸에서는 그림이 폭에 먼저 닿으므로 그만큼 낮춘다 (`sceneFit`) */
+.frame-box { height: var(--h); height: min(var(--h), calc(100cqw * var(--most))); }

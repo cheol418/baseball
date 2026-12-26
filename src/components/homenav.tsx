@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Bgm } from "@/components/sound";
 
 /**
  * 바깥 화면(홈·선수단·전당·도감·더보기)의 아래 메뉴.
@@ -50,5 +51,5 @@ export function BottomBar({ items }: {
 }
 
 export function HomeNav({ current }: { current: HomeTab }) {
-  return <BottomBar items={TABS.map((t) => ({ ...t, on: t.id === current }))} />;
+  return <><Bgm name="title" /><BottomBar items={TABS.map((t) => ({ ...t, on: t.id === current }))} /></>;
 }

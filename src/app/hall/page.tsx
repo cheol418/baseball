@@ -20,7 +20,7 @@ export default function HallPage() {
   return (
     <main className="screen">
       <AppBar title="명예의 전당" back="/" right={<span className="num text-[13px] opacity-70">{retired.length}명</span>} />
-      <Banner scene="scene-champion" color="#1c3f94" h={190} rounded={false}>
+      <Banner scene="scene-champion" color="#1c3f94" h={280} rounded={false}>
         <div className="text-[13px] font-extrabold">그라운드를 떠나도 이름은 남습니다</div>
       </Banner>
       <div className="flex-1 px-4 py-4">

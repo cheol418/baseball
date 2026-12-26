@@ -37,6 +37,8 @@ import { josa } from "@/lib/josa";
 import { answerOf, INTERVIEWS, mediaContext } from "@/lib/media";
 import { saveGame, useGame } from "@/lib/storage";
 import { isFranchiseRole } from "@/lib/roles";
+import { useBgm, useSfxOnce } from "@/lib/sound";
+import type { SfxName } from "@/lib/soundlist";
 import { teamById } from "@/lib/teams";
 import { Emblem } from "@/components/emblem";
 import { BottomBar, NavIcon } from "@/components/homenav";
@@ -81,6 +83,9 @@ const PLAY_TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: "player", label: "선수", icon: <NavIcon d="M8 4 3 7l2 5 2-1v9h10v-9l2 1 2-5-5-3-4 4zM12 8v12" /> },
   { id: "log", label: "기록", icon: <NavIcon d="M6 3h12v18H6zM9 8h6M9 12h6M9 16h4" /> },
 ];
+
+/** 큰 장면을 거는 단계 — 같은 사람이 머리와 장면에 두 번 크게 서지 않게 한다 */
+const SCENE_PHASES = new Set<GameState["phase"]>(["DRAFT", "MILITARY_CHOICE", "MILITARY_SEASON", "INTERVIEW", "NEGOTIATION", "RETIRE_CHOICE"]);
 
 function PlayScreen() {
   const id = useSearchParams().get("id") ?? "";
@@ -141,6 +146,9 @@ function PlayScreen() {
     }, 340);
   };
 
+  // 중계의 곡은 중계가, 승부처의 곡은 승부처가 덮는다
+  useBgm(!g ? null : g.phase === "RETIRED" || g.phase === "RETIRE_CHOICE" || g.phase === "SECOND_LIFE" ? "farewell" : "lounge");
+
   // 통보는 중계가 끝난 뒤에 띄운다 (중계 중에 덮으면 경기를 가린다)
   const notice = !anim ? g?.notices?.[0] ?? null : null;
   const dismissNotice = () => {
@@ -200,7 +208,8 @@ function PlayScreen() {
   // 총평에서는 올해 기록이 이미 seasons에 들어 있다 — 더하면 첫해가 "2년차"가 된다
   const thisYearDone = g.seasons.some((r) => r.year === g.year && r.level !== "HS" && r.level !== "COLLEGE");
   // 중계 중과 은퇴 뒤에는 머리를 낮춘다 — 바로 아래에 같은 사람이 크게 서 있다
-  const hero = !anim && !retired;
+  // 장면이 크게 걸리는 단계도 같다 — 머리를 낮춰야 그림과 선택지가 한 화면에 들어온다
+  const hero = !anim && !retired && !(tab === "season" && SCENE_PHASES.has(g.phase));
   const proYears = retired ? proSeasons : g.contract ? proSeasons + (g.seasonLevel && !thisYearDone ? 1 : 0) : 0;
 
   const club = team ? team.name
@@ -379,6 +388,10 @@ function MiniStat({ label, value, alert }: { label: string; value: string; alert
 function SeasonReview({ g }: { g: GameState }) {
   const last = g.lastSeasonIndex !== null ? g.seasons[g.lastSeasonIndex] : null;
   const [view, setView] = useState<"line" | "games" | "buzz">("line");
+  const shot = last && seasonShot(last);
+  useSfxOnce(shot ? `${g.id}|${last.year}|review` : null, 
+    // 우승의 함성은 중계가 이미 질렀다 — 같은 소식에 팡파르를 두 번 울리지 않는다
+    () => last!.champion ? [["cheer", 0.2]] : [["good"], ["cheer", 0.35]]);
   if (!last) return null;
   const ovrNow = overall(g.player);
   const delta = ovrNow - g.ovrAtSeasonStart;
@@ -395,7 +408,7 @@ function SeasonReview({ g }: { g: GameState }) {
       <div key={view} className="card rise overflow-hidden px-4 py-4">
         {view === "line" && (<>
         {seasonShot(last) && (
-          <Banner scene={seasonShot(last)!} p={g.player} color={teamById(last.teamId)?.color} h={236} rounded={false} className="-mx-4 -mt-4 mb-3.5">
+          <Banner scene={seasonShot(last)!} p={g.player} color={teamById(last.teamId)?.color} h={310} rounded={false} className="-mx-4 -mt-4 mb-3.5">
             <div className="text-[18px] font-black">
               {last.champion ? "한국시리즈 우승" : last.awards.slice(0, 2).join(" · ")}
             </div>
@@ -630,6 +643,12 @@ function Wrap({ eyebrow, title, desc, children, art }: {
   );
 }
 
+/** 이 자리가 처음 뜰 때 한 번 나는 소리 */
+function Cue({ id, name }: { id: string; name: SfxName }) {
+  useSfxOnce(id, () => [[name, 0.15]]);
+  return null;
+}
+
 function Primary({ onClick, busy, children, label }: {
   onClick: () => void; busy: boolean; children: React.ReactNode; label?: string;
 }) {
@@ -725,7 +744,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
     case "DRAFT": {
       const f = draftForecast(g);
       return (
-        <Wrap eyebrow="Rookie Draft" title="신인 드래프트" art={<Banner scene="scene-draft" p={p} h={220} className="mb-3" />}
+        <Wrap eyebrow="Rookie Draft" title="신인 드래프트" art={<Banner scene="scene-draft" p={p} h={300} className="mb-3" />}
           desc={`희망 구단: ${teamById(g.wishTeamId).name}`}>
           <div className="card mb-3 flex gap-2 px-4 py-3">
             <Mini label="지명 확률" value={`${Math.round(f.odds * 100)}%`} />
@@ -976,7 +995,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
 
     case "MILITARY_CHOICE":
       return (
-        <Wrap eyebrow="Military Service" title="입영 통지" art={<Banner scene="scene-army" p={p} h={210} className="mb-3" />}
+        <Wrap eyebrow="Military Service" title="입영 통지" art={<Banner scene="scene-army" p={p} h={290} className="mb-3" />}
           desc={`${MILITARY_DEADLINE}세가 되어 더 이상 병역을 미룰 수 없습니다.`
             + (canVolunteer(g) ? " 복무 형태를 선택하세요." : " 상무 지원 기회는 모두 지나갔습니다.")}>
           <div className="flex flex-col gap-2">
@@ -1007,7 +1026,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
           {/* 전역까지 — 복무는 시즌이 아니라 개월로 센다 */}
           <div className="mb-3 overflow-hidden rounded-xl text-white"
             style={{ background: "linear-gradient(150deg, #3f4a36, #2b3327 60%, #161b13)" }}>
-            <Banner scene="scene-army" p={p} h={180} rounded={false} />
+            <Banner scene="scene-army" p={p} h={270} rounded={false} />
             <div className="flex items-center gap-3 px-4 py-3.5">
               <span className="text-[22px]">🎖️</span>
               <div className="min-w-0 flex-1">
@@ -1058,8 +1077,9 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
         <Wrap eyebrow="Media" title="시즌 결산 인터뷰"
           desc="대답에 따라 구단 신뢰 · 동료 관계 · 인지도가 갈립니다.">
           {/* 기자회견장 — 마이크 앞에 선 자리 */}
+          <Cue id={`${g.id}|${g.year}|press`} name="shutter" />
           <div className="mb-3 overflow-hidden rounded-xl text-white" style={{ background: "#12151c" }}>
-            <Banner scene="scene-interview" p={p} color={suit} h={176} rounded={false} />
+            <Banner scene="scene-interview" p={p} color={suit} h={290} rounded={false} />
             <div className="flex items-start gap-3 px-3.5 py-3.5">
               <Avatar name="civ-reporter" size={46} className="bg-white/10" />
               <div className="min-w-0 flex-1">
@@ -1108,7 +1128,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
       if (!n) return null;
       const diff = n.offer - n.previous;
       return (
-        <Wrap eyebrow="Contract" title="연봉 협상" art={<Banner scene="scene-contract" p={p} h={170} className="mb-3" />}
+        <Wrap eyebrow="Contract" title="연봉 협상" art={<Banner scene="scene-contract" p={p} h={290} className="mb-3" />}
           desc={josa(`${team?.name ?? "구단"}이(가) 내년 연봉을 제시했습니다.`)}>
           <div className="card mb-3 flex items-center justify-between gap-3 px-4 py-2.5">
             <div>
@@ -1368,7 +1388,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
         <Wrap
           eyebrow="The End"
           title={forced ? "커리어의 끝" : "은퇴 권고"}
-          art={<Banner scene="scene-alone" p={p} color={suit} h={270} className="mb-3" />}
+          art={<Banner scene="scene-alone" p={p} color={suit} h={330} className="mb-3" />}
           desc={g.retireReason}>
           {forced ? (
             <Primary onClick={() => run({ type: "RETIRE" })} busy={busy}>유니폼을 벗는다 🎖️</Primary>
@@ -1405,7 +1425,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
         <Wrap
           eyebrow="After Baseball"
           title="유니폼을 벗고"
-          art={<Banner scene={farewellOf(p)} color={suit} h={300} className="mb-3" />}
+          art={<Banner scene={farewellOf(p)} color={suit} h={330} className="mb-3" />}
           desc={`${p.name} 선수의 현역 생활이 끝났습니다. 이제 무엇을 하며 살아갈지 고릅니다.`}>
           <div className="flex flex-col gap-2">
             {opts.map((o) => (
@@ -1430,7 +1450,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
       return (
         <Section eyebrow="Career Summary" title="은퇴">
           <div className="card overflow-hidden px-4 pb-5 text-center">
-            <Banner scene={farewellOf(p)} h={epilogue === "sum" ? 300 : 180} rounded={false} className="-mx-4 mb-3"
+            <Banner scene={farewellOf(p)} h={epilogue === "sum" ? 330 : 260} rounded={false} className="-mx-4 mb-3"
               color={teamById(retirementHonors(g)?.teamId ?? g.seasons[g.seasons.length - 1]?.teamId ?? "")?.color ?? suit}>
               <div className="text-[10px] font-black uppercase tracking-[0.24em] opacity-60">{g.year} · Farewell</div>
               <div className="text-[24px] font-black leading-tight">{p.name}</div>
@@ -1597,7 +1617,7 @@ function SignModal({ g, onSign }: { g: GameState; onSign: () => void }) {
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 px-5 backdrop-blur-[2px]">
       <div className="pop max-h-[88dvh] w-full max-w-[420px] overflow-y-auto rounded-2xl bg-[var(--surface)] shadow-2xl">
-        <Banner scene="scene-contract" p={g.player} h={150} rounded={false} />
+        <Banner scene="scene-contract" p={g.player} h={230} rounded={false} />
         <div className="pinstripe px-5 py-4 text-white" style={{ backgroundColor: t.color }}>
           <div className="flex items-center gap-2.5">
             <Emblem teamId={t.id} size={34} />
@@ -1628,6 +1648,7 @@ function SignModal({ g, onSign }: { g: GameState; onSign: () => void }) {
             <div className="eyebrow mb-1.5">서명란</div>
             <button
               onClick={() => setSigned(true)}
+              data-sfx="sign"
               disabled={signed}
               className="relative flex h-[74px] w-full items-center justify-center rounded-xl border-2 border-dashed border-[var(--line)] bg-[var(--surface-2)] transition hover:border-[var(--brand-2)] disabled:border-solid disabled:border-[var(--brand)]"
             >
@@ -1641,6 +1662,7 @@ function SignModal({ g, onSign }: { g: GameState; onSign: () => void }) {
 
           <button
             onClick={onSign}
+            data-sfx="stamp"
             disabled={!signed}
             className="btn btn-primary mt-3 w-full py-3.5 text-[15px]"
           >
@@ -1667,7 +1689,7 @@ function EventModal({ g, ev, busy, run }: {
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 px-5 backdrop-blur-[2px]">
       <div className="pop max-h-[86dvh] w-full max-w-[420px] overflow-y-auto rounded-2xl bg-[var(--surface)] shadow-2xl">
-        <ShotBanner shot={eventShot(ev.key)} p={g.player} color={g.contract ? teamById(g.contract.teamId).color : SCHOOL_COLOR} h={190} />
+        <ShotBanner shot={eventShot(ev.key)} p={g.player} color={g.contract ? teamById(g.contract.teamId).color : SCHOOL_COLOR} h={250} />
         <div className="px-6 pt-4 text-center">
           <div className="text-[9.5px] font-black uppercase tracking-[0.2em] text-[var(--ink-3)]">
             Turning Point
@@ -1698,6 +1720,8 @@ function EventModal({ g, ev, busy, run }: {
 }
 
 function NoticeOverlay({ g, notice, onClose }: { g: GameState; notice: Notice; onClose: () => void }) {
+  useSfxOnce(`${g.id}|${g.year}|${notice.eyebrow}|${notice.title}|${notice.body}`,
+    () => notice.tone === "epic" ? [["epic"]] : notice.tone === "good" ? [["good"]] : notice.tone === "bad" ? [["bad"]] : [["page"]]);
   const suit = notice.eyebrow === "National Team" ? NATIONAL_COLOR
     : g.contract ? teamById(g.contract.teamId).color : SCHOOL_COLOR;
   const accent = notice.accent
@@ -1709,7 +1733,7 @@ function NoticeOverlay({ g, notice, onClose }: { g: GameState; notice: Notice; o
       <div
         className="pop max-h-[92dvh] w-full max-w-[420px] overflow-y-auto rounded-2xl bg-[var(--surface)] shadow-2xl"
         onClick={(e) => e.stopPropagation()}>
-        <ShotBanner shot={noticeShot(notice, g.manager?.styleId)} p={g.player} color={suit} h={190} />
+        <ShotBanner shot={noticeShot(notice, g.manager?.styleId)} p={g.player} color={suit} h={250} />
         <div className="px-6 pt-4 text-center">
           <div className="text-[9.5px] font-black uppercase tracking-[0.2em] text-[var(--ink-3)]">
             {notice.eyebrow}
@@ -1802,6 +1826,7 @@ function IntlBox({ res }: { res: IntlResult }) {
 function HofVoteBox({ g, vote, busy, run }: {
   g: GameState; vote: HofVote; busy: boolean; run: (a: Action) => void;
 }) {
+  useSfxOnce(vote.inducted ? `${g.id}|hof` : null, () => [["epic"], ["roar", 0.8]]);
   const next = vote.firstYear + vote.ballots.length;
   return (
     <div className="mt-3 rounded-xl border border-[var(--line)] px-3.5 py-3 text-left">
