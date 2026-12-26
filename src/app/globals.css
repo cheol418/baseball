@@ -223,16 +223,16 @@ body { margin: 0; }
 }
 
 /**
- * 기록지 격자.
- * 스코어북 위에 적는 느낌 — 표와 카드 뒤에 아주 옅게 깐다.
+ * 기록지 격자 — 표에 건다.
+ * 선은 **칸의 경계에** 긋는다. 일정한 간격의 무늬를 뒤에 깔면 칸 너비와 어긋나
+ * 세로줄이 숫자를 가르고, 표를 옆으로 밀어도 무늬는 제자리에 남는다.
  */
-.scorebook {
-  background-image:
-    linear-gradient(var(--line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--line) 1px, transparent 1px);
-  background-size: 28px 28px;
-  background-position: -1px -1px;
-  opacity: .35;
+.scorebook td + td {
+  border-left: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+}
+/* 붙어 있는 연도 칸은 밀어도 경계가 남아야 한다. 왼쪽 그림자는 뒤로 지나가는 숫자가 비치는 틈을 덮는다 */
+.scorebook tr > :first-child {
+  box-shadow: inset -1px 0 0 var(--line), -2px 0 0 var(--surface);
 }
 
 /** 등번호 — 유니폼 등판처럼 */

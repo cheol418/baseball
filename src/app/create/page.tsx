@@ -7,7 +7,7 @@ import { Intro } from "@/components/intro";
 import { AbilityBar, AppBar, Column, Pill, Section } from "@/components/ui";
 import { newGame } from "@/lib/career";
 import {
-  abilityKeys, ARM_SLOTS, gradeOf, HAND_LABEL, HITTER_POSITIONS, overall,
+  abilityKeys, ABILITY_LABEL, ABILITY_MAX, ARM_SLOTS, HAND_LABEL, HITTER_POSITIONS, overall,
   CANDIDATE_KINDS, PITCHER_POSITIONS, platoonProfile, RECOMMENDED_POSITIONS, rollCandidate,
   randomCreateOptions, scoutedOverall, scoutedPotential, STYLES, traitById, type CreateOptions,
 } from "@/lib/player";
@@ -17,8 +17,11 @@ import { saveGame } from "@/lib/storage";
 import { TEAMS } from "@/lib/teams";
 import { Emblem } from "@/components/emblem";
 import { Banner, Figure } from "@/components/art";
-import { bodyOfStyle, portraitFor, SCHOOL_COLOR, type ArtName } from "@/lib/art";
+import { bodyOfStyle, SCHOOL_COLOR, type ArtName } from "@/lib/art";
 import type { ArmSlot, Hand, Kind, Position } from "@/lib/types";
+
+/** 재능은 자라는 빠르기다 — "재능 60"이라고 적으면 잠재력과 무엇이 다른지 알 수 없다 */
+const paceOf = (talent: number) => (talent < 0.7 ? "느림" : talent < 0.88 ? "보통" : talent < 1.05 ? "빠름" : "아주 빠름");
 
 const HANDS: Hand[] = ["R", "L", "S"];
 
@@ -147,7 +150,7 @@ export default function CreatePage() {
   /**
    * 랜덤 생성은 헤더가 아니라 **그 단계 제목 옆**에 둔다.
    * 지금 단계의 항목만 굴리므로(4단계를 한 번에 밀지 않는다) 제목에 붙어 있어야
-   * 무엇이 정해지는지 읽힌다. 4단계는 카드 머리에 "다시 뽑기"가 이미 있어 빼둔다.
+   * 무엇이 정해지는지 읽힌다. 4단계는 카드 바로 위에 "다시 뽑기"가 따로 있어 빼둔다.
    */
   const randomBtn = (
     <button onClick={shuffle} className="btn btn-ghost shrink-0 px-3 py-1.5 text-[12px]">
@@ -156,7 +159,7 @@ export default function CreatePage() {
   );
 
   const body = kind === "PITCHER" ? "pit" : bodyOfStyle(styleId);
-  const face = portraitFor(body, "rookie");
+  const stance: ArtName = body === "pit" ? "pit-rookie-set" : `${body}-rookie-stance`;
 
   return (
     <main className="pb-28">
@@ -339,36 +342,37 @@ export default function CreatePage() {
       )}
 
       {step === 3 && (
-        <Section eyebrow="Step 4" title="후보 선수 선택"
-          /*
-           * 세 장을 **다 열어본 뒤에만** "다시 뽑기"를 보여준다.
-           * 덮인 카드를 앞에 두고 다시 뽑는 건 아무것도 바꾸지 않는다 —
-           * 무엇이 마음에 안 들어서 다시 뽑는지가 있어야 뽑기가 선택이 된다.
-           * 덕분에 "모두 열기"와 자리를 다투지도 않는다(그쪽은 다 열리면 사라진다).
-           */
-          action={opened.length >= candidates.length ? (
-            <button onClick={() => { setBaseSeed(Math.floor(Math.random() * 1e9)); setPicked(null); }}
-              className="btn btn-ghost shrink-0 px-3 py-1.5 text-[12px]">🎲 다시 뽑기</button>
-          ) : undefined}>
-          <Banner {...(face ? { scene: face } : { bg: "bg-school" as const, actors: [{ name: `${body}-rookie-stance` as ArtName, color: SCHOOL_COLOR, h: 250, x: 0.68, bottom: -72 }] })}
-            color={SCHOOL_COLOR} h={260} className="mb-3">
+        <Section eyebrow="Step 4" title="후보 선수 선택">
+          {/* 세 장이 주인공이다 — 그림은 띠로만 두고 카드가 한 화면에 들어오게 한다.
+              세로가 짧은 폰에서는 띠도 접는다 (다시 뽑을 때마다 맨 아래 장이 안 보였다) */}
+          <Banner bg="bg-school" color={SCHOOL_COLOR} h={132} y={0.62} className="mb-3 [@media(max-height:789px)]:hidden"
+            actors={[{ name: stance, color: SCHOOL_COLOR, h: 232, x: 0.78, bottom: -112 }]}>
             <div className="text-[18px] font-black">{name.trim() || "이름없음"} <span className="num opacity-70">#{number}</span></div>
-          </Banner>
-          {opened.length < candidates.length && (
-            <div className="mb-3 flex items-center gap-2">
-              <p className="flex-1 text-[11.5px] text-[var(--ink-3)]">
-                카드를 눌러 확인하세요. 세 장 중 하나가 당신의 야구 인생이 됩니다.
-              </p>
-              <button
-                onClick={() => setOpened(candidates.map((_, i) => i))}
-                className="btn btn-ghost shrink-0 px-3 py-1.5 text-[12px]"
-              >
-                모두 열기
-              </button>
+            <div className="text-[11.5px] font-bold opacity-80">
+              {positions.find((x) => x.id === position)?.label} · {styles.find((x) => x.id === styleId)?.name}
             </div>
-          )}
+          </Banner>
+          <div className="mb-2.5 flex min-h-[30px] items-center gap-2">
+            <p className="flex-1 text-[11.5px] text-[var(--ink-3)]">
+              {opened.length < candidates.length
+                ? "카드를 눌러 확인하세요."
+                : "누르면 선택되고 능력치가 펼쳐집니다."}
+            </p>
+            {/*
+              * 세 장을 **다 열어본 뒤에만** "다시 뽑기"를 보여준다.
+              * 덮인 카드를 앞에 두고 다시 뽑는 건 아무것도 바꾸지 않는다.
+              * 제목 옆이 아니라 카드 바로 위에 둔다 — 누르면 바뀌는 것이 눈앞에 있어야 한다.
+              */}
+            {opened.length < candidates.length ? (
+              <button onClick={() => setOpened(candidates.map((_, i) => i))}
+                className="btn btn-ghost shrink-0 px-3 py-1.5 text-[12px]">모두 열기</button>
+            ) : (
+              <button onClick={() => { setBaseSeed(Math.floor(Math.random() * 1e9)); setPicked(null); }}
+                className="btn btn-ghost shrink-0 px-3 py-1.5 text-[12px]">🎲 다시 뽑기</button>
+            )}
+          </div>
 
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-2.5">
             {candidates.map((c, i) => {
               /*
                * 덮인 카드도 열린 카드와 **같은 자리·같은 높이**로 둔다.
@@ -379,12 +383,12 @@ export default function CreatePage() {
                   <button
                     key={i}
                     onClick={() => setOpened((v) => [...v, i])}
-                    className="card flex min-h-[232px] flex-col items-center justify-center gap-1.5 border-dashed transition hover:!border-[var(--brand-2)]"
+                    className="card flex min-h-[124px] flex-col items-center justify-center gap-1.5 border-dashed transition hover:!border-[var(--brand-2)]"
                   >
                     <span className="text-[10px] font-black tracking-[0.2em] text-[var(--ink-3)]">
                       0{i + 1}
                     </span>
-                    <span className="text-[40px] font-black leading-none text-[var(--ink-3)]/45">?</span>
+                    <span className="text-[32px] font-black leading-none text-[var(--ink-3)]/45">?</span>
                     <span className="text-[11.5px] font-bold text-[var(--ink-3)]">눌러서 확인</span>
                   </button>
                 );
@@ -392,42 +396,60 @@ export default function CreatePage() {
               const ovr = overall(c.player);
               const scout = scoutedOverall(c.player, 0, c.seed);
               const trait = traitById(c.player.trait);
+              const on = picked === i;
+              const ab = c.player.abilities as unknown as Record<string, number>;
+              const best = [...abilityKeys(kind)].sort((x, y) => ab[y] - ab[x]).slice(0, 2);
+              const pct = (v: number) => `${Math.min(100, (v / ABILITY_MAX) * 100)}%`;
               return (
-                <button key={i} onClick={() => setPicked(i)}
-                  className={`card px-4 py-3.5 text-left transition ${
-                    picked === i ? "!border-[var(--brand)] ring-2 ring-[var(--brand)]/20"
+                <button key={i} type="button" aria-pressed={on} onClick={() => setPicked(i)}
+                  className={`card min-h-[124px] px-4 py-3 text-left transition ${
+                    on ? "!border-[var(--brand)] ring-2 ring-[var(--brand)]/20"
                       : c.player.gifted ? "!border-[var(--gold)]" : ""
                   }`}>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[14px] font-extrabold">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[15px] font-extrabold">
                       {c.player.gifted && "★ "}{c.kind.name}
                     </span>
                     {c.player.gifted && <Pill tone="gold">특급 유망주</Pill>}
-                    <Pill tone="brand">{gradeOf(ovr)} · OVR {ovr}</Pill>
-                    <Pill tone="gold">잠재 {scout.lo}~{scout.hi}</Pill>
-                    <span className="ml-auto text-[11px] font-bold text-[var(--ink-3)]">
-                      재능 {(c.player.talent * 100).toFixed(0)}
+                    <span className={`ml-auto flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 text-[11px] font-black ${
+                      on ? "border-[var(--brand)] bg-[var(--brand)] text-white" : "border-[var(--line)] text-transparent"}`} aria-hidden>✓</span>
+                  </div>
+                  <div className="text-[11.5px] text-[var(--ink-3)]">
+                    {c.player.gifted ? "완성도와 성장 여지를 모두 갖췄다. 좀처럼 나오지 않는다" : c.kind.desc}
+                  </div>
+                  {/* 셋을 견주는 자리 — 같은 눈금 위에 지금과 잠재력을 나란히 놓는다 */}
+                  <div className="mt-2 flex items-center gap-2.5">
+                    <span className="shrink-0 text-[11px] font-bold text-[var(--ink-3)]">
+                      지금 <b className="num text-[17px] text-[var(--ink)]">{ovr}</b>
+                    </span>
+                    <span className="relative h-2 flex-1 overflow-hidden rounded-full bg-[var(--surface-2)]">
+                      <span className="absolute inset-y-0" style={{ left: pct(scout.lo), width: `${((scout.hi - scout.lo) / ABILITY_MAX) * 100}%`, background: "var(--gold)", opacity: 0.55 }} />
+                      <span className="absolute inset-y-0 left-0 rounded-full bg-[var(--brand)]" style={{ width: pct(ovr) }} />
+                    </span>
+                    <span className="shrink-0 text-[11px] font-bold text-[var(--ink-3)]">
+                      잠재력 <b className="num text-[17px] text-[var(--gold)]">{scout.lo}~{scout.hi}</b>
                     </span>
                   </div>
-                  <div className="mt-0.5 text-[11px] text-[var(--ink-3)]">
-                    {c.player.gifted
-                      ? "완성도와 성장 여지를 모두 갖췄습니다. 좀처럼 나오지 않습니다."
-                      : c.kind.desc}
-                  </div>
-                  <div className="mt-1.5 flex items-center gap-1.5">
+                  <div className="mt-2 flex items-center gap-1.5 text-[11px] text-[var(--ink-2)]">
                     <Pill>{trait.name}</Pill>
-                    <span className="text-[11px] text-[var(--ink-3)]">{trait.desc}</span>
+                    <span className="min-w-0 flex-1">
+                      {on ? trait.desc : `강점 ${best.map((k) => `${ABILITY_LABEL[k]} ${ab[k]}`).join(" · ")}`}
+                    </span>
+                    <span className="shrink-0 text-[var(--ink-3)]">성장 <b className="text-[var(--ink-2)]">{paceOf(c.player.talent)}</b></span>
                   </div>
-                  <div className="mt-3 grid grid-cols-2 gap-x-2 gap-y-1.5">
-                    {abilityKeys(kind).map((k) => {
-                      const sc = scoutedPotential(c.player, k, 0, c.seed);
-                      return (
-                        <AbilityBar key={k} k={k}
-                          value={(c.player.abilities as unknown as Record<string, number>)[k]}
-                          potential={sc.lo} potentialHi={sc.hi} known={sc.known} />
-                      );
-                    })}
-                  </div>
+                  {on && (
+                    <div className="mt-3 border-t border-[var(--line)] pt-2.5">
+                      <div className="mb-1.5 flex justify-end gap-2 text-[9.5px] font-bold text-[var(--ink-3)]">
+                        <span>지금</span><span className="w-[44px] text-right">잠재력</span>
+                      </div>
+                      <div className="grid gap-y-1.5">
+                        {abilityKeys(kind).map((k) => {
+                          const sc = scoutedPotential(c.player, k, 0, c.seed);
+                          return <AbilityBar key={k} k={k} value={ab[k]} potential={sc.lo} potentialHi={sc.hi} known={sc.known} />;
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </button>
               );
             })}
@@ -451,7 +473,7 @@ export default function CreatePage() {
           </button>
         ) : (
           <button onClick={start} disabled={picked === null} className="btn btn-primary flex-[2] py-3 text-[14px]">
-            이 선수로 시작하기
+            {picked === null ? "후보를 골라 주세요" : "이 선수로 시작하기"}
           </button>
         )}
       </div>

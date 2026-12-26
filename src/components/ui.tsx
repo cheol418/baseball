@@ -89,7 +89,7 @@ export function AbilityBar({ k, value, potential, potentialHi, known = true }: {
   const loPct = Math.min(100, (potential / ABILITY_MAX) * 100);
   const hiPct = Math.min(100, ((potentialHi ?? potential) / ABILITY_MAX) * 100);
   // 전광판 눈금처럼 — 상위 구간일수록 밝게
-  const tone = value >= 100 ? "#e3c07a" : value >= 84 ? "#6d9fcb" : value >= 66 ? "#7f93a8" : "#5b6675";
+  const tone = value >= 100 ? "#e3c07a" : value >= 84 ? "#6d9fcb" : value >= 66 ? "#8fabc6" : "#8595a8";
   return (
     // 한 줄 최소폭 = 40+6+34+6+22+6+38 = 152px.
     // 2열로 깔리는 곳(후보 카드)이 있어 좁은 폰에서 옆 칸을 밀지 않아야 한다.
@@ -97,7 +97,7 @@ export function AbilityBar({ k, value, potential, potentialHi, known = true }: {
       <span className="w-[40px] shrink-0 whitespace-nowrap text-[10.5px] font-bold tracking-[-0.04em] text-[var(--ink-2)]">{ABILITY_LABEL[k] ?? k}</span>
       <div className="relative h-[10px] min-w-[34px] flex-1 overflow-hidden rounded-[3px] bg-[#0d1c30]">
         {/* 스카우트가 보는 잠재력 구간 */}
-        <div className="absolute inset-y-0 bg-white/12"
+        <div className="absolute inset-y-0 bg-[#e3c07a]/40"
           style={{ left: `${loPct}%`, width: `${Math.max(0, hiPct - loPct)}%` }} />
         <div className="absolute inset-y-0 left-0 bg-white/8" style={{ width: `${loPct}%` }} />
         <div className="absolute inset-y-0 left-0 transition-all duration-500"

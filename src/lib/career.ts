@@ -3389,13 +3389,16 @@ export function careerTotals(seasons: SeasonRecord[], kind: "HITTER" | "PITCHER"
     }, { g: 0, pa: 0, ab: 0, h: 0, b2: 0, b3: 0, hr: 0, rbi: 0, r: 0, bb: 0, so: 0, sb: 0, cs: 0, hbp: 0, war: 0 });
     const singles = t.h - t.b2 - t.b3 - t.hr;
     const tb = singles + t.b2 * 2 + t.b3 * 3 + t.hr * 4;
+    const obp = t.pa ? Math.round(((t.h + t.bb + t.hbp) / t.pa) * 1000) / 1000 : 0;
+    const slg = t.ab ? Math.round((tb / t.ab) * 1000) / 1000 : 0;
     return {
       ...t,
       war: Math.round(t.war * 10) / 10,
       avg: t.ab ? Math.round((t.h / t.ab) * 1000) / 1000 : 0,
-      obp: t.pa ? Math.round(((t.h + t.bb + t.hbp) / t.pa) * 1000) / 1000 : 0,
-      slg: t.ab ? Math.round((tb / t.ab) * 1000) / 1000 : 0,
-      ops: t.ab && t.pa ? Math.round((((t.h + t.bb + t.hbp) / t.pa) + tb / t.ab) * 1000) / 1000 : 0,
+      obp,
+      slg,
+      // 화면의 출루율과 장타율을 눈으로 더한 값과 같아야 한다
+      ops: Math.round((obp + slg) * 1000) / 1000,
     };
   }
   const t = rows.reduce((a, s) => {
@@ -3410,5 +3413,6 @@ export function careerTotals(seasons: SeasonRecord[], kind: "HITTER" | "PITCHER"
     war: Math.round(t.war * 10) / 10,
     era: t.ip ? Math.round(((t.er * 9) / t.ip) * 100) / 100 : 0,
     whip: t.ip ? Math.round(((t.h + t.bb) / t.ip) * 100) / 100 : 0,
+    k9: t.ip ? Math.round(((t.so * 9) / t.ip) * 100) / 100 : 0,
   };
 }
