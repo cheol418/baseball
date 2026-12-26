@@ -1,0 +1,389 @@
+"use client";
+
+/**
+ * 홈런 더비 — 직접 치는 화면.
+ *
+ * 규칙은 `lib/derby.ts`가 정하고 여기는 공을 그린다. 움직이는 것(공·불꽃·스윙)은
+ * React를 거치지 않고 한 프레임씩 직접 그린다 — 상태로 돌리면 싼 폰에서 박자가 밀린다.
+ *
+ * 좌표는 전부 **구장 그림(720×1127)의 눈금**으로 적는다. 화면 크기가 달라도
+ * 공이 홈플레이트와 관중석에 떨어진다.
+ */
+import { useEffect, useRef, useState } from "react";
+import { Art } from "@/components/art";
+import { ART } from "@/lib/artsize";
+import { atBat, type ArtName, type BatPose, type Body } from "@/lib/art";
+import {
+  addSwing, BALLS, comboOf, EMPTY_ROUND, BALL_HALF, fenceAt, judge, LAG, learn, pitchAt, PITCH_NAME, ringFrom, sweetOf, travel, windowOf, ZONE_HALF,
+  type Batter, type Pitch, type Round, type Swing,
+} from "@/lib/derby";
+import { RNG } from "@/lib/rng";
+import { sfx, useBgm } from "@/lib/sound";
+
+const IMG_W = 720, IMG_H = 1127;
+/** 투수의 손 · 스트라이크존 한가운데 */
+const HAND = [352, 672] as const, ZONE = [360, 872] as const;
+/** 타자 — 포수 뒤에서 보면 우타자는 왼쪽 타석에서 **옆모습**이다. 오른 어깨가 이쪽, 얼굴은 투수를 봐서
+ *  안 보이고 두 발은 앞뒤로 겹친다. 가슴이나 등이 다 보이면 다른 자리에서 본 그림이다 (실제로 겪음) */
+const FEET = 1090, BAT_X = 175;
+/** 네 동작은 한 장에서 잘랐다 — 같은 배율로 놓고 [허리가 오는 가로 자리, 발을 띄우는 높이]만 맞춘다 */
+const BAT_K = 0.7;
+const POSES: Record<BatPose, readonly [number, number]> = { ready: [65, 0], load: [68, 0], hit: [122, 0], finish: [178, 0] };
+/** 맞는 그림에서 방망이의 굵은 데가 오는 자리와 손의 자리 (우타자) */
+const SWEET = [370, 840] as const, GRIP = [258, 814] as const;
+/** 이보다 짧게 닿았다 떼면 '톡 치기' — 누른 순간에 휘두른 것으로 친다 */
+const TAP = 180;
+
+/** 상대 투수의 원정 유니폼 */
+const AWAY = "#5b6675";
+
+/** 이 사람이 늘 빠르거나 늦는 만큼 — 판을 새로 시작해도 이어진다 */
+let habit = 0;
+
+interface Hand { move(x: number, y: number): void; down(at: number, touch: boolean): void; up(at: number): void }
+interface Call { id: number; title: string; sub: string; tone: "epic" | "good" | "bad" | "plain" }
+const TONE = { epic: "#ffd34d", good: "#fff", bad: "#ff9c8a", plain: "#d5deea" };
+
+/** 구장 그림 눈금으로 놓는 사람 */
+function Man({ name, color, x, feet, h, flip, wide = 1, hide }: {
+  name: ArtName; color?: string; x: number; feet: number; h: number; flip?: boolean; wide?: number; hide?: boolean;
+}) {
+  const [w0, h0] = ART[name], w = (h * w0) / h0;
+  return (
+    <Art name={name} color={color} eager className="art-shadow" style={{
+      position: "absolute", left: `${((x - w / 2) / IMG_W) * 100}%`, top: `${((feet - h) / IMG_H) * 100}%`,
+      width: `${(w / IMG_W) * 100}%`, height: `${(h / IMG_H) * 100}%`,
+      transform: `scaleX(${(flip ? -1 : 1) * wide})`, opacity: hide ? 0 : 1,
+    }} />
+  );
+}
+
+export function DerbyPlay({ batter, body, wide, color, onDone, onQuit }: {
+  batter: Batter; body: Body; wide: number; color: string; onDone: (r: Round) => void; onQuit: () => void;
+}) {
+  useBgm("stage", 1);
+  const world = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), meter = useRef<HTMLSpanElement>(null);
+  const man = useRef<HTMLDivElement>(null);
+  const hand = useRef<Hand>({ move() {}, down() {}, up() {} });
+  const [round, setRound] = useState<Round>(EMPTY_ROUND);
+  const [call, setCall] = useState<Call | null>(null);
+  const [pitch, setPitch] = useState<Pitch | null>(null);
+  /** 투수가 다리를 들었는가 · 공이 떠났는가 */
+  const [pose, setPose] = useState<BatPose>("ready");
+  const [act, setAct] = useState<"wait" | "wind" | "pitch" | "swing" | "fly">("wait");
+
+  useEffect(() => {
+    const cv = canvas.current!, g = cv.getContext("2d")!;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const rng = new RNG((Date.now() ^ (Math.random() * 1e9)) >>> 0);
+    const ring = ringFrom(batter.eye), win = windowOf(batter.contact), [rx, ry] = sweetOf(batter.contact);
+    const side = batter.lefty ? -1 : 1;
+    /** 조준점 — `goal`은 손이 가리키는 곳, `aim`은 거기로 따라가는 점 */
+    const goal: [number, number] = [ZONE[0], ZONE[1]], aim: [number, number] = [ZONE[0], ZONE[1]];
+    let touchAt = -1, lift = 0, followed = false;
+    let raf = 0, over = false, r: Round = EMPTY_ROUND, i = 0;
+    let p = pitchAt(rng, 0);
+    /** 지금 무엇을 하는 중인가 — `at`은 그 일이 시작된 시각 */
+    let mode: "wait" | "wind" | "pitch" | "after" | "fly" | "rest" = "wait";
+    let at = performance.now() + 1100, swungAt = -1, hit: Swing | null = null, missed: Swing | null = null, from: readonly [number, number] = ZONE, froze = 0, restFor = 900;
+    const trail: [number, number, number][] = [];
+    let sparks: { x: number; y: number; vx: number; vy: number; t: number; c: string }[] = [];
+    let callId = 0;
+    const say = (title: string, sub: string, tone: Call["tone"]) => setCall({ id: ++callId, title, sub, tone });
+
+    /** 공이 지금 어디 있나. 멀리서는 천천히, 앞에서는 확 커진다 */
+    const ballAt = (t: number): [number, number, number] => {
+      const u = travel(p.kind, t), s = 1 / (1 + 3.4 * Math.max(-0.12, 1 - u)), s0 = 1 / 4.4;
+      const f = (s - s0) / (1 - s0);
+      const tx = ZONE[0] + p.x * BALL_HALF[0], ty = ZONE[1] + p.y * BALL_HALF[1];
+      const bend = p.kind === "curve" ? Math.sin(Math.min(1, t) * Math.PI) : 0;
+      return [HAND[0] + (tx - HAND[0]) * f + bend * 26, HAND[1] + (ty - HAND[1]) * f - bend * 62, 4 + 17 * f];
+    };
+
+    const finish = (s: Swing, now: number) => {
+      const next = addSwing(r, s, p.gold);
+      r = next;
+      setRound(next);
+      if (s.kind === "homer") {
+        const mult = comboOf(next.streak);
+        say(p.gold ? "황금 홈런!" : s.dist >= 135 ? "초대형 홈런!" : "홈런!",
+          `${s.dist}m · +${next.gained.toLocaleString()}점${mult > 1 ? ` · ${next.streak}연속 ×${mult}` : ""}`, "epic");
+        sfx(s.dist >= 130 || p.gold || next.streak >= 3 ? "roar" : "cheer");
+      } else if (s.kind === "fly") { say(s.dist > fenceAt(s.deg) - 8 ? "담장 앞에서 잡혔다" : "뜬공", `${s.dist}m · ${s.why}`, "plain"); sfx("groan"); }
+      else if (s.kind === "foul") { say("파울", s.why, "plain"); }
+      else if (s.kind === "whiff") { say("헛스윙", s.why, "bad"); sfx("groan", 0.12); }
+      else say("지켜봤다", touchAt >= 0 ? "손을 떼면 휘두릅니다" : "더비에서는 휘둘러야 합니다", "bad");
+      mode = "rest"; at = now; restFor = s.kind === "homer" ? 1250 : 850;
+    };
+
+    const swing = (when: number) => {
+      if (mode !== "pitch" || swungAt >= 0) return;
+      const raw = when - (at + p.flight) - LAG, off = raw - habit;
+      // 공이 막 떠난 순간의 헛손질은 봐준다 — 화면을 넘기던 손가락이다
+      if (when - at < 160) return;
+      habit = learn(habit, raw);
+      swungAt = when;
+      const [bx, by] = ballAt(1);
+      const s = judge(batter, off, [aim[0] - bx, aim[1] - by], rng);
+      setAct("swing"); setPose("hit"); followed = false;
+      if (s.kind === "whiff") { missed = s; return; }
+      hit = s;
+      from = [aim[0] + (bx - aim[0]) * 0.6, aim[1] + (by - aim[1]) * 0.6];
+      mode = "fly"; froze = still ? 0 : s.perfect ? 130 : s.kind === "homer" ? 80 : 30; at = performance.now() + froze;
+      sfx(s.kind === "homer" ? (s.perfect ? "homer" : "crack") : "dull");
+      if (s.kind === "homer" || s.perfect) for (let k = 0; k < (s.perfect ? 26 : 14); k++) {
+        const a = Math.random() * Math.PI * 2, v = 120 + Math.random() * 420;
+        sparks.push({ x: from[0], y: from[1], vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, c: s.perfect ? "#ffd34d" : "#fff" });
+      }
+      if (s.perfect) say("정타!", "", "good"); else setCall(null);
+      if (!still && world.current && s.kind !== "foul") {
+        world.current.animate(s.perfect
+          ? [{ transform: "translate(0,0)" }, { transform: "translate(-7px,5px)" }, { transform: "translate(6px,-5px)" }, { transform: "translate(-3px,2px)" }, { transform: "translate(0,0)" }]
+          : [{ transform: "translate(0,0)" }, { transform: "translate(-3px,2px)" }, { transform: "translate(0,0)" }], { duration: s.perfect ? 260 : 140 });
+      }
+    };
+
+    const clamp = (v: number, m: number, d: number) => Math.min(m + d, Math.max(m - d, v));
+    hand.current = {
+      move(x, y) { goal[0] = clamp(x, ZONE[0], ZONE_HALF[0] + 26); goal[1] = clamp(y, ZONE[1], ZONE_HALF[1] + 26); },
+      down(when, touch) {
+        // 손가락은 대고 있는 동안 겨누고 **떼는 순간** 휘두른다. 마우스는 이미 겨누고 있으니 누르면 휘두른다
+        if (touch) { touchAt = when; lift = 0; return; }
+        aim[0] = goal[0]; aim[1] = goal[1]; swing(when);
+      },
+      up(when) {
+        if (touchAt < 0) return;
+        const tap = when - touchAt < TAP;
+        if (tap) { aim[0] = goal[0]; aim[1] = goal[1]; }
+        swing(tap ? touchAt : when); touchAt = -1; lift = 0;
+      },
+    };
+
+    const nextBall = (now: number) => {
+      i++;
+      if (i >= BALLS) { over = true; onDone(r); return; }
+      p = pitchAt(rng, i); hit = null; missed = null; swungAt = -1; trail.length = 0; setPose("ready");
+      mode = "wait"; at = now + 380; setPitch(null); setAct("wait"); setCall(null);
+    };
+
+    let last = performance.now();
+    const frame = (now: number) => {
+      if (over) return;
+      raf = requestAnimationFrame(frame);
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      const w = cv.clientWidth, h = cv.clientHeight, dpr = Math.min(2, devicePixelRatio || 1);
+      if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+      g.setTransform(cv.width / IMG_W, 0, 0, cv.height / IMG_H, 0, 0);
+      g.clearRect(0, 0, IMG_W, IMG_H);
+
+      // 손가락을 대고 있으면 조준점이 손끝 위로 올라온다 — 손에 가려 안 보이면 못 겨눈다
+      if (touchAt >= 0 && now - touchAt > TAP) lift = Math.min(74, lift + dt * 420);
+      if (swungAt < 0) {
+        const k = 1 - Math.exp(-dt * 34);
+        aim[0] += (goal[0] - aim[0]) * k; aim[1] += (Math.max(ZONE[1] - ZONE_HALF[1] - 26, goal[1] - lift) - aim[1]) * k;
+      }
+      // 타자도 노리는 쪽으로 몸을 기울인다
+      if (man.current) {
+        const dx = (aim[0] - ZONE[0]) / ZONE_HALF[0], dy = (aim[1] - ZONE[1]) / ZONE_HALF[1], load = mode === "pitch" && swungAt < 0 ? 1 : 0;
+        // 맞는 순간에는 방망이가 조준점에 닿도록 몸째 따라간다
+        const reach = swungAt >= 0 && !followed ? 1 : 0, sx = side > 0 ? SWEET[0] : IMG_W - SWEET[0];
+        const mx = reach * (aim[0] - sx) * 0.6 / IMG_W * 100, my = reach * (aim[1] - SWEET[1]) * 0.62 / IMG_H * 100;
+        man.current.style.transform = `translate(${dx * 1.3 - side * load * 0.6 + mx}%, ${dy * 0.7 + my}%) rotate(${dx * 2.2 - side * load}deg) scaleY(${1 - Math.max(0, dy) * 0.03})`;
+      }
+      // 스트라이크존과 조준점
+      if (mode !== "fly" && mode !== "rest") {
+        const [zx, zy] = [ZONE[0] - ZONE_HALF[0], ZONE[1] - ZONE_HALF[1]], zw = ZONE_HALF[0] * 2, zh = ZONE_HALF[1] * 2;
+        g.fillStyle = "rgba(8,20,38,.2)"; g.fillRect(zx, zy, zw, zh);
+        g.strokeStyle = "rgba(255,255,255,.28)"; g.lineWidth = 1.5; g.beginPath();
+        for (let k = 1; k < 3; k++) { g.moveTo(zx + (zw * k) / 3, zy); g.lineTo(zx + (zw * k) / 3, zy + zh); g.moveTo(zx, zy + (zh * k) / 3); g.lineTo(zx + zw, zy + (zh * k) / 3); }
+        g.stroke();
+        g.strokeStyle = "rgba(255,255,255,.88)"; g.lineWidth = 3.5; g.strokeRect(zx, zy, zw, zh);
+        if (swungAt < 0) {
+          g.fillStyle = "rgba(255,211,77,.17)"; g.strokeStyle = "#ffd34d"; g.lineWidth = 4;
+          g.beginPath(); g.ellipse(aim[0], aim[1], rx, ry, 0, 0, 7); g.fill(); g.stroke();
+          g.lineWidth = 3; g.beginPath();
+          g.moveTo(aim[0] - 9, aim[1]); g.lineTo(aim[0] + 9, aim[1]); g.moveTo(aim[0], aim[1] - 9); g.lineTo(aim[0], aim[1] + 9); g.stroke();
+        }
+      }
+      if (mode === "wait" && now >= at) { mode = "wind"; at = now; setAct("wind"); setPitch(p); if (p.gold) { say("마지막 황금공", "넘기면 점수 두 배", "epic"); sfx("good"); } }
+      if (mode === "wind" && now >= at + p.windup + (p.gold ? 500 : 0)) { mode = "pitch"; at = now; setAct("pitch"); setPose("load"); setCall(null); }
+      if (mode === "pitch") {
+        const t = (now - at) / p.flight, [x, y, rad] = ballAt(t);
+        // 타이밍 고리 — 공에 딱 닿을 때가 맞는 때다
+        if (t > ring && swungAt < 0 && t < 1.06) {
+          const [zx, zy, zr] = ballAt(1), k = Math.max(0, 1 - t) / (1 - ring);
+          const close = Math.abs(now - at - p.flight) <= win.touch * 0.6;
+          g.globalAlpha = Math.min(1, (t - ring) * 6) * 0.95;
+          g.lineWidth = close ? 7 : 4; g.strokeStyle = close ? "#ff5a3c" : "#fff";
+          g.beginPath(); g.arc(zx, zy, zr + 4 + k * 96, 0, 7); g.stroke();
+          g.globalAlpha *= 0.55; g.fillStyle = "#ff5a3c"; g.beginPath(); g.arc(zx, zy, zr, 0, 7); g.fill(); g.globalAlpha = 1;
+        }
+        trail.push([x, y, rad]); if (trail.length > 7) trail.shift();
+        streaks(p.gold ? "255,211,77" : "255,255,255", 0.3);
+        if (t < 1.16) ball(x, y, rad, p.gold);
+        const held = touchAt >= 0 && now - touchAt < TAP;
+        if (missed ? now >= Math.max(swungAt + 200, at + p.flight + 90) : !held && now >= at + p.flight + win.touch + LAG + 20) {
+          sfx("mitt");
+          finish(missed ?? judge(batter, null, [0, 0], rng), now);
+        }
+      }
+      // 방망이가 지나간 자국 — 맞는 순간 멈췄다가 끝까지 돈다
+      if (swungAt >= 0 && !followed) {
+        const t = Math.max(0, now - swungAt - froze) / 110;
+        if (t >= 1) { followed = true; setPose("finish"); }
+        else {
+          const X = (x: number) => (side > 0 ? x : IMG_W - x), ax = X(aim[0]);
+          const hx = GRIP[0] + (ax - SWEET[0]) * 0.6, hy = GRIP[1] + (aim[1] - SWEET[1]) * 0.62;
+          const base = Math.atan2(aim[1] - hy, ax - hx), len = Math.max(96, Math.hypot(aim[1] - hy, ax - hx) + 38);
+          for (let k = 11; k > 0; k--) {
+            const a0 = base + k * 0.15;
+            g.fillStyle = `rgba(255,255,255,${0.34 * (1 - k / 12) * (1 - t)})`; g.beginPath();
+            for (const [a, m] of [[a0, 1], [a0 + 0.16, 1], [a0 + 0.16, 0.45], [a0, 0.45]] as const) g.lineTo(X(hx + Math.cos(a) * len * m), hy + Math.sin(a) * len * m * 0.8);
+            g.fill();
+          }
+        }
+      }
+      if (mode === "fly" && hit) {
+        const T = hit.kind === "homer" ? 1650 : hit.kind === "foul" ? 700 : 1200;
+        const u = Math.min(1, Math.max(0, now - at) / T);
+        const over_ = hit.dist - fenceAt(hit.deg), foul = hit.kind === "foul";
+        const lx = IMG_W / 2 + Math.sin((hit.deg * Math.PI) / 180) * (foul ? 560 : 430);
+        // 넘어가면 관중석, 크게 넘어가면 조명탑 위, 못 넘으면 담장 앞 잔디
+        const ly = hit.kind === "homer" ? Math.max(210, 590 - over_ * 10) : foul ? 560 : 655 + Math.min(80, -over_ * 2.2);
+        const f = 1 - Math.pow(1 - u, 1.9), arc = foul ? 300 : hit.kind === "homer" ? 190 + hit.dist * 1.1 : 330;
+        const x = from[0] + (lx - from[0]) * f, y = from[1] + (ly - from[1]) * f - Math.sin(Math.PI * Math.pow(u, 0.8)) * arc * (hit.kind === "homer" ? 1 - Math.max(0, over_ - 12) / 60 : 1);
+        const rad = 20 - 14.5 * f;
+        trail.push([x, y, rad]); if (trail.length > 16) trail.shift();
+        streaks(p.gold || hit.perfect ? "255,211,77" : "255,255,255", 0.5);
+        ball(x, y, rad, p.gold);
+        if (u > 0.02 && mode === "fly") setActFly();
+        if (meter.current) meter.current.textContent = foul ? "" : `${Math.round(hit.dist * f)}m`;
+        if (u >= 1) {
+          if (hit.kind === "homer") for (let k = 0; k < 46; k++) {
+            const a = Math.random() * Math.PI * 2, v = 60 + Math.random() * 300;
+            sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 90, t: 0, c: ["#ffd34d", "#ff8c5a", "#fff", "#7fd0ff"][k % 4] });
+          }
+          trail.length = 0;
+          finish(hit, now);
+        }
+      }
+      sparks = sparks.filter((s) => s.t < 0.95);
+      for (const s of sparks) {
+        s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 320 * dt; s.vx *= 0.985;
+        g.globalAlpha = 1 - s.t / 0.95; g.fillStyle = s.c; g.beginPath(); g.arc(s.x, s.y, 5 * (1 - s.t * 0.6), 0, 7); g.fill();
+      }
+      g.globalAlpha = 1;
+      if (mode === "rest" && now >= at + restFor) nextBall(now);
+    };
+    let flying = false;
+    function setActFly() { if (!flying) { flying = true; setAct("fly"); setTimeout(() => { flying = false; }, 1700); } }
+    function streaks(rgb: string, max: number) {
+      trail.forEach(([x, y, rad], k) => { g.fillStyle = `rgba(${rgb},${(k / trail.length) * max})`; g.beginPath(); g.arc(x, y, rad * (0.45 + (0.5 * k) / trail.length), 0, 7); g.fill(); });
+    }
+    function ball(x: number, y: number, rad: number, gold: boolean) {
+      g.fillStyle = gold ? "#ffd34d" : "#fff"; g.strokeStyle = "#17233a"; g.lineWidth = Math.max(1.5, rad * 0.13);
+      g.beginPath(); g.arc(x, y, rad, 0, 7); g.fill(); g.stroke();
+      if (rad > 7) {
+        g.strokeStyle = gold ? "#a4590c" : "#c8372d"; g.lineWidth = rad * 0.12;
+        g.beginPath(); g.arc(x - rad * 1.05, y, rad * 0.75, -0.75, 0.75); g.stroke();
+        g.beginPath(); g.arc(x + rad * 1.05, y, rad * 0.75, Math.PI - 0.75, Math.PI + 0.75); g.stroke();
+      }
+    }
+    // 다른 앱에 다녀온 사이 지나간 공은 다시 던진다
+    const back = () => {
+      last = performance.now();
+      if (document.hidden) return;
+      if (mode === "wait" || mode === "wind" || mode === "pitch") { swungAt = -1; trail.length = 0; missed = null; touchAt = -1; mode = "wait"; at = last + 700; setAct("wait"); setPose("ready"); setPitch(null); setCall(null); }
+    };
+    const key = (e: KeyboardEvent) => { if ((e.code === "Space" || e.code === "Enter") && !e.repeat) { e.preventDefault(); aim[0] = goal[0]; aim[1] = goal[1]; swing(performance.now()); } };
+    document.addEventListener("visibilitychange", back); window.addEventListener("keydown", key);
+    /** 검사용 — 공이 언제 맞는 자리에 오는가. 배포판에는 싣지 않는다 */
+    if (process.env.NODE_ENV !== "production") (window as unknown as { __derby?: unknown }).__derby = () => ({ mode, due: at + p.flight, ball: i, kind: p.kind, round: r, spot: ballAt(1).slice(0, 2) });
+    raf = requestAnimationFrame(frame);
+    return () => { over = true; cancelAnimationFrame(raf); hand.current = { move() {}, down() {}, up() {} }; document.removeEventListener("visibilitychange", back); window.removeEventListener("keydown", key); };
+  }, [batter, color, onDone]);
+
+  const n = round.balls.length;
+  const swung = act === "swing" || act === "fly";
+  const batX = batter.lefty ? IMG_W - BAT_X : BAT_X;
+  /** 화면의 자리를 구장 그림의 눈금으로 */
+  const point = (e: React.PointerEvent) => {
+    const b = canvas.current?.getBoundingClientRect();
+    if (b) hand.current.move(((e.clientX - b.left) / b.width) * IMG_W, ((e.clientY - b.top) / b.height) * IMG_H);
+  };
+  return (
+    <main className="screen screen-fixed overflow-hidden text-white" style={{ background: "#071528" }}>
+      <div onPointerMove={point} onContextMenu={(e) => e.preventDefault()}
+        onPointerDown={(e) => {
+          if (!e.isPrimary || e.button > 0) return;
+          e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); point(e);
+          hand.current.down(performance.now(), e.pointerType !== "mouse");
+        }}
+        onPointerUp={(e) => { if (e.isPrimary) hand.current.up(performance.now()); }} onPointerCancel={(e) => { if (e.isPrimary) hand.current.up(performance.now()); }} role="button" tabIndex={-1} aria-label="스윙" data-sfx="none"
+        className="absolute inset-0 cursor-none select-none overflow-hidden" style={{ touchAction: "none", containerType: "size" }}>
+        {/* 그림의 비율 그대로, 칸을 덮는 크기로 — 바닥(홈플레이트)을 기준으로 맞춘다 */}
+        <div className="absolute bottom-0 left-1/2" style={{ width: `max(100cqw, calc(100cqh * ${IMG_W / IMG_H}))`, aspectRatio: `${IMG_W} / ${IMG_H}`, transform: "translateX(-50%)" }}>
+          <div className="absolute inset-0 transition-transform duration-700 ease-out"
+            style={{ transform: act === "fly" ? "scale(1.12)" : "none", transformOrigin: "50% 45%" }}>
+            <div ref={world} className="absolute inset-0">
+              <Art name="bg-night" eager style={{ position: "absolute", inset: 0 }} />
+              {/* 투수 — 서 있다가, 다리를 들고, 던지고 나면 앞으로 내딛는다 */}
+              <Man name="pit-prime-set" color={AWAY} x={360} feet={790} h={158} hide={act !== "wait"} />
+              <Man name="pit-prime-kick" color={AWAY} x={360} feet={790} h={164} hide={act !== "wind"} />
+              <Man name="pit-prime-set" color={AWAY} x={364} feet={803} h={156} flip hide={act === "wait" || act === "wind"} />
+              <div ref={man} className="absolute inset-0" style={{ transformOrigin: `${(batX / IMG_W) * 100}% ${(FEET / IMG_H) * 100}%` }}>
+                {(Object.keys(POSES) as BatPose[]).map((k) => {
+                  const name = atBat(body, k), [w0, h0] = ART[name], [waist, up] = POSES[k];
+                  return <Man key={k} name={name} color={color} x={batX + (batter.lefty ? -1 : 1) * (w0 / 2 - waist) * BAT_K} feet={FEET - up} h={h0 * BAT_K} flip={batter.lefty} wide={wide} hide={pose !== k} />;
+                })}
+              </div>
+              <canvas ref={canvas} className="absolute inset-0 h-full w-full" style={{ zIndex: 3 }} />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 전광판 */}
+      <div className="pointer-events-none relative z-10 px-3 pb-8 pt-2.5" style={{ background: "linear-gradient(rgba(4,12,24,.86) 45%, transparent)" }}>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={onQuit} className="pointer-events-auto -ml-1 rounded-lg px-2.5 py-2 text-[12px] font-extrabold opacity-75">그만하기</button>
+          <div className="flex flex-1 justify-center gap-[5px]" aria-label={`${BALLS}개 중 ${n}개`}>
+            {Array.from({ length: BALLS }, (_, k) => {
+              const b = round.balls[k], gold = k === BALLS - 1;
+              return <span key={k} className="h-[13px] w-[13px] rounded-full border-[1.5px]" style={{
+                borderColor: gold ? "#ffd34d" : "rgba(255,255,255,.7)", background: b === "homer" ? "#ffd34d" : b ? "rgba(255,255,255,.28)" : "transparent",
+                boxShadow: k === n ? "0 0 0 3px rgba(255,255,255,.22)" : undefined }} />;
+            })}
+          </div>
+          <span className="w-[58px] truncate text-right text-[11.5px] font-bold opacity-80">{batter.name}</span>
+        </div>
+        <div className="mt-1.5 grid grid-cols-3 items-end text-center">
+          <div><div className="text-[10px] font-bold opacity-65">홈런</div><div className="num text-[24px] font-bold leading-none">{round.homers}</div></div>
+          <div><div className="text-[10px] font-bold opacity-65">점수</div><div className="num text-[34px] font-bold leading-none" style={{ color: "#ffd34d" }}>{round.score.toLocaleString()}</div></div>
+          <div><div className="text-[10px] font-bold opacity-65">최장</div><div className="num text-[24px] font-bold leading-none">{round.longest || "-"}<span className="text-[12px]">{round.longest ? "m" : ""}</span></div></div>
+        </div>
+        {round.streak >= 2 && (
+          <div key={round.streak} className="pop mt-2 text-center"><span className="rounded-full px-3 py-1 text-[12px] font-black" style={{ background: "#c8372d" }}>{round.streak}연속 · 다음 홈런 ×{comboOf(round.streak + 1)}</span></div>
+        )}
+      </div>
+
+      {/* 판정 */}
+      <div className="pointer-events-none absolute inset-x-0 z-10 text-center" style={{ top: "27%" }} aria-live="polite">
+        {act === "fly" && !(call && call.sub) && <span ref={meter} className="num block text-[58px] font-bold leading-none" style={{ textShadow: "0 3px 0 rgba(0,0,0,.6), 0 0 18px rgba(0,0,0,.5)" }} />}
+        {call && (
+          <div key={call.id} className="pop" style={{ textShadow: "0 3px 0 rgba(0,0,0,.65), 0 0 18px rgba(0,0,0,.55)" }}>
+            <div className="menu-title leading-tight" style={{ color: TONE[call.tone], fontSize: call.tone === "epic" ? 44 : 32 }}>{call.title}</div>
+            {call.sub && <div className="mt-1.5"><span className="inline-block rounded-full bg-black/65 px-3.5 py-1 text-[14px] font-extrabold" style={{ textShadow: "none" }}>{call.sub}</span></div>}
+          </div>
+        )}
+      </div>
+
+      <div className="flex-1" />
+      <div className="pointer-events-none relative z-10 px-4 pb-[max(14px,env(safe-area-inset-bottom))] text-center">
+        {pitch && batter.eye >= 70 && (act === "pitch" || act === "wind")
+          ? <span className="rounded-full bg-black/60 px-3.5 py-1.5 text-[12.5px] font-extrabold">구종이 보인다 · {PITCH_NAME[pitch.kind]}</span>
+          : n < 2 && !swung && <span className="rounded-full bg-black/65 px-3.5 py-1.5 text-[12.5px] font-extrabold">노란 조준점을 빨간 점에 맞추고, 고리가 닿을 때 치세요</span>}
+      </div>
+    </main>
+  );
+}
