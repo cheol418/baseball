@@ -88,7 +88,7 @@ function play(seed: number, opt: { college: boolean; military: "SANGMU" | "ACTIV
           act({ type: "RESOLVE_CLUTCH", choice: os[rng.int(0, os.length - 1)].id, where: "PS" });
           break;
         }
-        const it = g.intlResults.find((x) => x.clutchSituation && !x.clutch);
+        const it = g.intlResults.find((x) => x.year === g.year && x.clutchSituation && !x.clutch);
         if (it?.clutchSituation) {
           const os = it.clutchSituation.options;
           act({ type: "RESOLVE_CLUTCH", choice: os[rng.int(0, os.length - 1)].id, where: "INTL" });

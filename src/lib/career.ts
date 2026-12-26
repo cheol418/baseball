@@ -2848,7 +2848,8 @@ export function advance(prev: GameState, action: Action): GameState {
         }, 0.5) ?? s;
       }
       if (action.where === "INTL") {
-        const intl = s.intlResults.find((x) => x.clutchSituation && !x.clutch);
+        // 지난 대회에서 건너뛴 승부처가 남아 있을 수 있다 — 올해 것만 푼다
+        const intl = s.intlResults.find((x) => x.year === s.year && x.clutchSituation && !x.clutch);
         if (!intl) return s;
         return settle(intl.clutchSituation, (r) => {
           intl.clutch = r;

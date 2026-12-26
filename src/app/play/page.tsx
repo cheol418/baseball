@@ -6,6 +6,7 @@ import { Fragment, Suspense, useEffect, useRef, useState } from "react";
 import { AbilityBar, AppBar, Column, Container, Empty, Fold, Pill, Section, SeasonProgress } from "@/components/ui";
 import { Broadcast, type BroadcastKind } from "@/components/broadcast";
 import { CheerOverlay } from "@/components/cheer";
+import { FastBar, FastRecap } from "@/components/fast";
 import { KeyStats, SeasonTable, fmt2, fmt3, fmtIP } from "@/components/stats";
 import {
   FA_SERVICE, MAX_SALARY, MILITARY_DEADLINE, MILITARY_OPTIONS, advance,
@@ -16,6 +17,7 @@ import {
 } from "@/lib/career";
 import { shareCard } from "@/lib/card";
 import { ShareCardBox } from "@/components/share";
+import { fastForward, type FastResult } from "@/lib/fast";
 import { fanFeed, seasonHeadline } from "@/lib/flavor";
 import { HOF_CUT, HOF_WAIT, legacyContext, secondLifeOptions } from "@/lib/legacy";
 import { allTimeRanks, nickname } from "@/lib/records";
@@ -102,7 +104,9 @@ function PlayScreen() {
   const [animQueue, setAnimQueue] = useState<BroadcastKind[]>([]);
   // 중계 도중 새로고침하면 animQueue가 비지만 phase는 HALF_REVIEW로 남는다 —
   // 그 경우 중계를 다시 틀어 판정까지 이어지게 한다
-  const anim: BroadcastKind | null = animQueue[0]
+  // 빠른 진행의 요약이 떠 있는 동안에는 뒤에서 중계를 틀지 않는다
+  const [recap, setRecap] = useState<FastResult | null>(null);
+  const anim: BroadcastKind | null = recap ? null : animQueue[0]
     ?? (g?.phase === "HALF_REVIEW" ? (g.liveHalf === "H2" ? "H2" : "H1") : null);
 
   const run = (action: Action) => {
@@ -148,11 +152,24 @@ function PlayScreen() {
     }, 340);
   };
 
+  const runFast = () => {
+    if (busy || !g) return;
+    setBusy(true);
+    setTimeout(() => {
+      const r = fastForward(g);
+      saveGame(r.state);
+      setAnimQueue([]);
+      setRecap(r);
+      setBusy(false);
+      window.scrollTo(0, 0);
+    }, 340);
+  };
+
   // 중계의 곡은 중계가, 승부처의 곡은 승부처가 덮는다
   useBgm(!g ? null : g.phase === "RETIRED" || g.phase === "RETIRE_CHOICE" || g.phase === "SECOND_LIFE" ? "farewell" : "lounge");
 
   // 통보는 중계가 끝난 뒤에 띄운다 (중계 중에 덮으면 경기를 가린다)
-  const notice = !anim ? g?.notices?.[0] ?? null : null;
+  const notice = !anim && !recap ? g?.notices?.[0] ?? null : null;
   const dismissNotice = () => {
     if (!g) return;
     saveGame({ ...g, notices: (g.notices ?? []).slice(1) });
@@ -199,8 +216,9 @@ function PlayScreen() {
    */
   const lastWasAmateur = last?.level === "HS" || last?.level === "COLLEGE";
   const stale = !g.seasonLevel && !!g.contract && lastWasAmateur;
-  const levelNow = retired || anim || stale ? null : g.seasonLevel ?? last?.level ?? null;
-  const roleNow = retired || anim
+  const beforeAir = !!recap && g.phase === "HALF_REVIEW"; // 요약이 중계보다 앞서 말하지 않게
+  const levelNow = retired || anim || beforeAir || stale ? null : g.seasonLevel ?? last?.level ?? null;
+  const roleNow = retired || anim || beforeAir
     ? null
     : stale
       ? (g.contract?.role ?? null)
@@ -231,7 +249,8 @@ function PlayScreen() {
         <CheerOverlay key={notice.id} notice={notice} p={p} color={team?.color ?? SCHOOL_COLOR}
           soundKey={`${g.id}|${notice.id}`} onClose={dismissNotice} />
       ) : notice && <NoticeOverlay g={g} notice={notice} onClose={dismissNotice} />}
-      {!anim && g.phase === "EVENT" && g.pendingEvent && (
+      {recap && <FastRecap key={`${recap.year}|${recap.state.phase}`} r={recap} busy={busy} onAgain={runFast} onClose={() => setRecap(null)} />}
+      {!anim && !recap && g.phase === "EVENT" && g.pendingEvent && (
         <EventModal g={g} ev={g.pendingEvent} busy={busy} run={run} />
       )}
       {!anim && g.rookieDeal && (
@@ -324,7 +343,9 @@ function PlayScreen() {
               : g.military === "SANGMU" || g.military === "ACTIVE" ? "복무 중" : null}
           />
         )}
-        {tab === "season" && (
+        {tab === "season" && !anim && <FastBar g={g} busy={busy} onFast={runFast} />}
+        {/* 중계 앞에서 멈췄으면 뒤를 비워 둔다 — 그 단계의 화면은 중계뿐이다 (은퇴 화면이 비쳤다) */}
+        {tab === "season" && !(recap && g.phase === "HALF_REVIEW") && (
           anim ? (
             <Broadcast
               key={anim} g={g} kind={anim} busy={busy}

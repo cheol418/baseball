@@ -4,6 +4,7 @@ import { RNG } from "../src/lib/rng";
 import { HELL_LIMIT } from "../src/lib/player";
 import { serviceOptions } from "../src/lib/military";
 import { INTERVIEWS } from "../src/lib/media";
+import { canFast, fastForward, type FastResult } from "../src/lib/fast";
 import type { GameState } from "../src/lib/types";
 
 export interface AutoOptions {
@@ -19,6 +20,8 @@ export interface AutoOptions {
   transferChance?: number;
   /** 은퇴 후 고를 진로 (후보 목록에서의 순번) */
   secondLife?: number;
+  /** 넘길 수 있는 해는 빠른 진행으로 넘긴다 */
+  fast?: (r: FastResult) => void;
   /** true를 반환하면 그 시점에서 멈춘다 */
   stopAt?: (g: GameState) => boolean;
   onStep?: (g: GameState) => void;
@@ -70,6 +73,14 @@ export function autoPlay(start: GameState, opt: AutoOptions = {}): GameState {
   while (g.phase !== "RETIRED" && guard++ < 600) {
     if (opt.stopAt?.(g)) return g;
     opt.onStep?.(g);
+    const left = g.phase === "SEASON_END" && ((g.postseason?.clutchSituation && !g.postseason.clutch)
+      || g.intlResults.some((x) => x.year === g.year && x.clutchSituation && !x.clutch));
+    if (opt.fast && !left && canFast(g)) {
+      const r = fastForward(g);
+      opt.fast(r);
+      g = r.state;
+      continue;
+    }
     switch (g.phase) {
       case "HS_SEASON":
       case "COLLEGE_SEASON": act({ type: "SIM_AMATEUR" }); break;
@@ -129,7 +140,7 @@ export function autoPlay(start: GameState, opt: AutoOptions = {}): GameState {
           act({ type: "RESOLVE_CLUTCH", choice: os[Math.min(clutchPick, os.length - 1)].id, where: "PS" });
           break;
         }
-        const it = g.intlResults.find((x) => x.clutchSituation && !x.clutch);
+        const it = g.intlResults.find((x) => x.year === g.year && x.clutchSituation && !x.clutch);
         if (it?.clutchSituation) {
           const os = it.clutchSituation.options;
           act({ type: "RESOLVE_CLUTCH", choice: os[Math.min(clutchPick, os.length - 1)].id, where: "INTL" });
