@@ -102,6 +102,7 @@ export default function CreatePage() {
   const [freeTaken, setFreeTaken] = useState(false);
   const needAd = HAS_ADS && (freeTaken || (mounted && !!readRoll().used));
   const ad = useRewardedAd("reroll", needAd && step === 3);
+  const adFailed = needAd && ad.state === "failed";
   const reroll = () => { setBaseSeed(Math.floor(Math.random() * 1e9)); setPicked(null); };
 
   const styles = STYLES.filter((s) => s.kind === kind);
@@ -387,9 +388,10 @@ export default function CreatePage() {
             </div>
           </Banner>
           <div className="mb-2.5 flex min-h-[30px] items-center gap-2">
-            <p className="flex-1 text-[11.5px] text-[var(--ink-3)]">
+            <p role="status" className="flex-1 text-[11.5px] text-[var(--ink-3)]">
               {opened.length < candidates.length
                 ? "카드를 눌러 확인하세요."
+                : adFailed ? "광고를 불러오지 못했습니다."
                 : "누르면 선택되고 능력치가 펼쳐집니다."}
             </p>
             {/*
@@ -405,8 +407,11 @@ export default function CreatePage() {
                 className="btn btn-ghost shrink-0 px-3 py-1.5 text-[12px]">
                 🎲 다시 뽑기{HAS_ADS && " (무료 1회)"}
               </button>
-            ) : ad.state !== "failed" && (
-              // 광고를 못 받았으면 치운다 — 눌러도 아무 일이 없는 단추를 남기지 않는다
+            ) : adFailed ? (
+              // 말없이 치우면 단추가 고장 난 것처럼 보인다 — 왼쪽에 까닭을 적고 다시 받을 길을 준다
+              <button onClick={ad.retry}
+                className="btn btn-ghost shrink-0 px-3 py-1.5 text-[12px]">다시 시도</button>
+            ) : (
               <button onClick={() => ad.show(reroll)} disabled={ad.state !== "ready"}
                 className="btn btn-ghost shrink-0 px-3 py-1.5 text-[12px]">
                 {ad.state === "loading" ? "광고 준비 중…" : "🎬 광고 보고 다시 뽑기"}

@@ -39,14 +39,20 @@ async function tossAds() {
   } catch { return null; }
 }
 
+/** 이만큼 답이 없으면 못 받은 것으로 본다 — SDK에는 제한이 없어 "광고 준비 중…"에서 영영 멈췄다 (실제로 겪음) */
+const LOAD_LIMIT = 10_000;
+
 /** 미리 받는다. 돌려주는 함수를 부르면 기다리기를 그만둔다 */
 export function loadAd(slot: AdSlot, onReady: () => void, onFail: () => void): () => void {
   let live = true, off = () => {};
-  const settle = (fn: () => void) => { if (!live) return; live = false; off(); fn(); };
+  let late: ReturnType<typeof setTimeout> | undefined;
+  const stop = () => { live = false; clearTimeout(late); off(); };
+  const settle = (fn: () => void) => { if (!live) return; stop(); fn(); };
   if (AD_MODE === "mock") {
     const t = setTimeout(() => settle(onReady), 600);
     off = () => clearTimeout(t);
   } else if (AD_MODE === "toss") {
+    late = setTimeout(() => settle(onFail), LOAD_LIMIT);
     void tossAds().then((ads) => {
       if (!live) return;
       if (!ads) { settle(onFail); return; }
@@ -57,7 +63,7 @@ export function loadAd(slot: AdSlot, onReady: () => void, onFail: () => void): (
       });
     }).catch(() => settle(onFail));
   }
-  return () => { live = false; off(); };
+  return stop;
 }
 
 /** 받아 둔 광고를 띄운다 (toss) */

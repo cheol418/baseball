@@ -12,10 +12,11 @@ type State = "loading" | "ready" | "showing" | "failed";
  *
  * `on`이 켜지면 미리 받는다 — 누른 뒤에 받으면 그만큼 멈춘 것처럼 보인다.
  * 한 번 띄우면 다시 받아야 하므로 닫힐 때 다음 것을 건다.
+ * 못 받으면 `failed`에서 멈춘다. 화면은 그렇다고 말하고 `retry`를 단추로 내준다.
  * `view`는 화면 최상위에 그린다 (가짜 광고가 뜨는 자리. 토스에서는 비어 있다).
  */
 export function useRewardedAd(slot: AdSlot, on: boolean): {
-  state: State; show: (onReward: () => void) => void; view: ReactNode;
+  state: State; show: (onReward: () => void) => void; retry: () => void; view: ReactNode;
 } {
   const [state, setState] = useState<State>("loading");
   const [round, setRound] = useState(0);
@@ -26,12 +27,16 @@ export function useRewardedAd(slot: AdSlot, on: boolean): {
     return loadAd(slot, () => setState("ready"), () => setState("failed"));
   }, [slot, on, round]);
 
-  const close = useCallback(() => {
-    holdSound(false);
-    setMock(null);
+  const retry = useCallback(() => {
     setState("loading");
     setRound((r) => r + 1);
   }, []);
+
+  const close = useCallback(() => {
+    holdSound(false);
+    setMock(null);
+    retry();
+  }, [retry]);
 
   const show = useCallback((onReward: () => void) => {
     if (state !== "ready") return;
@@ -41,7 +46,7 @@ export function useRewardedAd(slot: AdSlot, on: boolean): {
     else showTossAd(slot, { onReward, onClose: close });
   }, [slot, state, close]);
 
-  return { state, show, view: mock && <MockAd onReward={mock.onReward} onClose={close} /> };
+  return { state, show, retry, view: mock && <MockAd onReward={mock.onReward} onClose={close} /> };
 }
 
 /** 가짜 광고 — 끝까지 보면 보상, 중간에 닫으면 없음. 개발할 때만 뜬다 */
