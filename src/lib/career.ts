@@ -333,14 +333,14 @@ const defaultRole = (p: Player) =>
 /* 커리어 이벤트 (자동 트레이드 제거 — 이적은 유저가 신청한다)            */
 /* ------------------------------------------------------------------ */
 
-interface EventDef {
+export interface EventDef {
   id: string; title: string; icon: string; tone: LogEntry["tone"]; weight: number;
   when: (s: GameState) => boolean;
   body: (s: GameState) => string;
   apply: (s: GameState, rng: RNG) => void;
 }
 
-const EVENTS: EventDef[] = [
+export const EVENTS: EventDef[] = [
   {
     id: "mentor", icon: "🧑‍🏫", title: "베테랑의 조언", tone: "good", weight: 14,
     when: (s) => s.player.age <= 27,
@@ -550,7 +550,7 @@ function runDraft(s: GameState, rng: RNG) {
 /* 연봉 협상                                                            */
 /* ------------------------------------------------------------------ */
 
-function buildNegotiation(s: GameState, rec: SeasonRecord): Negotiation {
+export function buildNegotiation(s: GameState, rec: SeasonRecord): Negotiation {
   const prev = s.contract?.salary ?? MIN_SALARY;
   const war = rec.line.war;
   const star = s.player.trait === "star" ? 1.1 : 1;
@@ -724,7 +724,7 @@ function buildNegotiation(s: GameState, rec: SeasonRecord): Negotiation {
 /* FA / 이적 신청                                                       */
 /* ------------------------------------------------------------------ */
 
-function marketValue(s: GameState, ceiling = MAX_SALARY): number {
+export function marketValue(s: GameState, ceiling = MAX_SALARY): number {
   const recent = s.seasons.filter((x) => x.level === "KBO").slice(-3);
   const recentWar = recent.reduce((a, b) => a + b.line.war, 0) / Math.max(1, recent.length);
   const ovr = overall(s.player);
