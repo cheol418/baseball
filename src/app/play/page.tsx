@@ -15,7 +15,9 @@ import {
   retirementHonors, type Action,
   faGradeOf,
   canDuel,
+  campRate, collegeKey,
 } from "@/lib/career";
+import { collegeOffers, collegeShare, type CollegeTier } from "@/lib/school";
 import { foeOf } from "@/lib/duel";
 import { shareCard } from "@/lib/card";
 import { ShareCardBox } from "@/components/share";
@@ -26,7 +28,7 @@ import { evenNote } from "@/lib/postseason";
 import { allTimeRanks, nickname } from "@/lib/records";
 import { SANGMU_MAX_TRIES, isAgeEligible, TOURNAMENTS } from "@/lib/national";
 import {
-  abilityKeys, armSlotById, DEV_RATE_LABEL, developmentRate, gradeOf, keepsStyle, styleOf,
+  abilityKeys, armSlotById, DEV_RATE_LABEL, gradeOf, keepsStyle, styleOf,
   HELL_LIMIT, hellOdds,
   HAND_LABEL, overall, platoonProfile, POSITION_LABEL, scoutedOverall,
   scoutedPotential, traitById,
@@ -222,7 +224,8 @@ function PlayScreen() {
    * 보직은 계약이 알고 있으므로 그걸 쓰고, 소속은 비워 둔다.
    */
   const lastWasAmateur = last?.level === "HS" || last?.level === "COLLEGE";
-  const stale = !g.seasonLevel && !!g.contract && lastWasAmateur;
+  // 대학에 막 들어간 해도 마찬가지다 — "한강대 야구부 · 고교 주전"이 된다
+  const stale = !g.seasonLevel && lastWasAmateur && (!!g.contract || (g.phase === "COLLEGE_SEASON" && last?.level === "HS"));
   const beforeAir = !!recap && g.phase === "HALF_REVIEW"; // 요약이 중계보다 앞서 말하지 않게
   const levelNow = retired || anim || beforeAir || stale ? null : g.seasonLevel ?? last?.level ?? null;
   const roleNow = retired || anim || beforeAir
@@ -242,7 +245,7 @@ function PlayScreen() {
 
   const club = team ? team.name
     : g.military === "SANGMU" || g.military === "ACTIVE" ? "군 복무"
-    : g.phase === "COLLEGE_SEASON" || g.seasons.some((r) => r.level === "COLLEGE") ? "대학 야구부" : "고교 야구부";
+    : g.phase === "COLLEGE_SEASON" || g.seasons.some((r) => r.level === "COLLEGE") ? `${g.college || "대학"} 야구부` : "고교 야구부";
   // 부대에 있는 동안 "1군 주전"이 붙어 있으면 어디 있는지 알 수 없다
   const serving = g.military === "SANGMU" || g.military === "ACTIVE";
   const who = [
@@ -699,6 +702,13 @@ function Primary({ onClick, busy, children, label }: {
   );
 }
 
+/** 대학 셋의 성격 — 숫자는 엔진 값을 그대로 쓰고 말만 붙인다 */
+const COLLEGE_SAY: Record<CollegeTier, { icon: string; tag: string; cup: string; desc: string }> = {
+  STRONG: { icon: "🏆", tag: "대학 최강", cup: "유리", desc: "큰 무대에서 스카우트 눈에 띕니다. 대신 자리 경쟁이 치열하고 실전이 적어 더디게 큽니다." },
+  MID: { icon: "⚖️", tag: "중위권", cup: "보통", desc: "뛸 자리도 있고 대회에서도 겨뤄볼 만합니다. 어느 쪽도 크게 잃지 않습니다." },
+  WEAK: { icon: "🌱", tag: "약체", cup: "불리", desc: "첫해부터 매 경기 나가며 빠르게 큽니다. 대신 전국대회에서 이름을 알리기 어렵습니다." },
+};
+
 function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Action) => void }) {
   // 각오는 지난해 것을 그대로 이어가는 게 기본 — 매년 다시 고르게 하면 피로하다
   const [resolve, setResolve] = useState<string>(g.seasonResolve ?? "team");
@@ -708,6 +718,8 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
   const [camp, setCamp] = useState<"resolve" | "train">("resolve");
   // 스토브리그는 집에서 시작한다. 이적 시장은 들어가야 보인다
   const [market, setMarket] = useState(false);
+  // 대학 진학을 누르면 세 학교를 견준다
+  const [campus, setCampus] = useState(false);
   const [aim, setAim] = useState<string | null>(null);
   const [epilogue, setEpilogue] = useState<"sum" | "vote" | "card">("sum");
   const turn = (fn: () => void) => { fn(); window.scrollTo(0, 0); };
@@ -716,6 +728,11 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
   useEffect(() => {
     if (camp === "train") campRef.current?.scrollIntoView({ block: "start" });
   }, [camp]);
+  // 세 학교는 지난 시즌 결과 아래에 있다 — 맨 위가 아니라 그 자리로 보낸다
+  const campusRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (campus) campusRef.current?.scrollIntoView({ block: "start" });
+  }, [campus]);
   const p = g.player;
   const team = g.contract ? teamById(g.contract.teamId) : null;
   const suit = team?.color ?? SCHOOL_COLOR;
@@ -731,6 +748,33 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
     case "PATH_CHOICE": {
       const f = draftForecast(g);
       const collegeDone = g.seasons.filter((s) => s.level === "COLLEGE").length;
+      if (campus && !collegeDone) {
+        return (
+          <div ref={campusRef} className="scroll-mt-[64px]"><Wrap eyebrow="College" title="어느 대학으로 갈까" desc="한 번 정하면 졸업할 때까지 그 학교에서 뜁니다.">
+            <div className="flex flex-col gap-2">
+              {collegeOffers(collegeKey(g)).map((c) => {
+                const say = COLLEGE_SAY[c.tier];
+                return (
+                  <button key={c.name} onClick={() => run({ type: "CHOOSE_PATH", path: "COLLEGE", college: c.name })} disabled={busy}
+                    className="card px-4 py-3.5 text-left transition hover:!border-[var(--brand)] disabled:opacity-50">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[14px] font-extrabold">{say.icon} {c.name}</span>
+                      <span className="shrink-0 text-[11px] font-bold text-[var(--ink-3)]">{say.tag} · 전력 {c.power}</span>
+                    </div>
+                    <div className="mt-0.5 text-[12px] leading-relaxed text-[var(--ink-3)]">{say.desc}</div>
+                    <div className="mt-2.5 flex gap-2">
+                      <Mini label="전국대회" value={say.cup} />
+                      <Mini label="출전 기회" value={`${Math.round(collegeShare(c.power, overall(p)) * 100)}%`} />
+                      <Mini label="성장" value={`×${c.dev.toFixed(2)}`} />
+                    </div>
+                  </button>
+                );
+              })}
+              <button onClick={() => setCampus(false)} disabled={busy} className="btn btn-ghost py-3 text-[13px]">진로 다시 고르기</button>
+            </div>
+          </Wrap></div>
+        );
+      }
       return (
         <Wrap eyebrow="Career Path" title="졸업 후 진로">
           <div className="flex flex-col gap-2">
@@ -757,10 +801,12 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
               )}
             </button>
             {collegeDone < 2 && (
-              <button onClick={() => run({ type: "CHOOSE_PATH", path: "COLLEGE" })} disabled={busy}
+              <button onClick={() => collegeDone ? run({ type: "CHOOSE_PATH", path: "COLLEGE" }) : setCampus(true)} disabled={busy}
                 className="card px-4 py-3.5 text-left transition hover:!border-[var(--brand)] disabled:opacity-50">
-                <div className="text-[14px] font-extrabold">🎓 대학 진학</div>
-                <div className="mt-0.5 text-[12px] text-[var(--ink-3)]">두 시즌 더 성장한 뒤 더 높은 평가로 재도전합니다.</div>
+                <div className="text-[14px] font-extrabold">🎓 {collegeDone ? `${g.college || "대학"}에 남기` : "대학 진학"}</div>
+                <div className="mt-0.5 text-[12px] text-[var(--ink-3)]">{collegeDone
+                  ? "졸업까지 두 시즌을 더 뛰고 다시 도전합니다."
+                  : "세 학교 중 하나를 골라 두 시즌 더 성장한 뒤 재도전합니다."}</div>
                 <div className="mt-2.5 flex gap-2">
                   <Mini label="성장 기간" value="2년" />
                   <Mini label="남은 기회" value={`${2 - collegeDone}회`} />
@@ -775,7 +821,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
     case "COLLEGE_SEASON": {
       const n = g.seasons.filter((s) => s.level === "COLLEGE").length;
       return (
-        <Wrap eyebrow="College" title={`대학 ${n === 0 ? "1~2" : "3~4"}학년`} art={<PlayerBanner p={p} bg="bg-school" pose="act" color={suit} />} desc="두 시즌을 치르며 기량을 끌어올립니다.">
+        <Wrap eyebrow="College" title={`${g.college || "대학"} ${n === 0 ? "1~2" : "3~4"}학년`} art={<PlayerBanner p={p} bg="bg-school" pose="act" color={suit} />} desc="두 시즌을 치르며 기량을 끌어올립니다.">
           <Primary onClick={() => run({ type: "SIM_AMATEUR" })} busy={busy} label="시즌 진행 중…">두 시즌 치르기 ⚾</Primary>
         </Wrap>
       );
@@ -802,10 +848,10 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
 
     case "SPRING_CAMP": {
       const prev = g.seasons[g.seasons.length - 1];
-      const rate = developmentRate(prev?.level ?? null, prev?.role ?? null, prev?.age ?? p.age);
+      const rate = campRate(g);
       const where = prev
         ? prev.level === "MINOR" ? "2군 풀타임"
-          : prev.level === "COLLEGE" ? "대학"
+          : prev.level === "COLLEGE" ? g.college || "대학"
           : prev.level === "HS" ? "고교"
           : prev.level === "ARMY" ? (prev.role === "복무" ? "현역 복무" : "상무")
           : `1군 ${prev.role}`

@@ -1,6 +1,6 @@
 import { RNG, clamp } from "./rng";
 import { overall } from "./player";
-import { playingShare, type School } from "./school";
+import { collegeShare, playingShare, type School } from "./school";
 import { fitDecisions, isHitterLine, mergeLines, simHitter, simPitcher } from "./sim";
 import type { AmateurTournament, HsRound, LevelTag, Player, StatLine, PitcherLine } from "./types";
 
@@ -24,11 +24,13 @@ const HS_OPPONENTS = [
 ];
 
 const COLLEGE_OPPONENTS = [
-  "한서대", "청운대", "백산대", "동해대", "금호대",
-  "서라벌대", "태산대", "무진대", "덕성대", "운암대",
+  "한솔대", "청람대", "백산대", "동백대", "금성대",
+  "서림대", "태산대", "무진대", "덕산대", "운암대",
 ];
 
 const teamPowerOf = (s?: School) => s?.power ?? 55;
+const shareOf = (s: School | undefined, level: LevelTag, p: Player) =>
+  !s ? 1 : level === "COLLEGE" ? collegeShare(s.power, overall(p)) : playingShare(s.power, overall(p));
 
 /** 레벨별 대회 구성 */
 export const tournamentsOf = (level: LevelTag) =>
@@ -81,7 +83,7 @@ export function simAmateurTournament(
   // 강팀에서는 큰 경기에 다 나가지 못할 수도 있다.
   const seasonGames = level === "COLLEGE" ? 38 : 24;
   const share = (rounds.length / seasonGames)
-    * (school ? playingShare(school.power, overall(player)) : 1)
+    * (shareOf(school, level, player))
     // 큰 대회에서는 에이스가 몰아 던진다
     * (player.kind === "PITCHER" ? 1.6 : 1);
   const base = {
@@ -147,7 +149,7 @@ export function simAmateurSeason(
 ): AmateurSeasonResult {
   const tournaments = tournamentsOf(level).map((t) => simAmateurTournament(player, t, level, rng, school));
   // 강팀일수록 주전 자리를 얻기 어렵다 — 명문고에 간 대가
-  const share = school ? playingShare(school.power, overall(player)) : 1;
+  const share = shareOf(school, level, player);
   const usedGames = tournaments.reduce((a, t) => a + t.rounds.length, 0);
   const seasonGames = level === "COLLEGE" ? 38 : 24;
 

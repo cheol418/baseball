@@ -1,16 +1,19 @@
 /** 테스트용 자동 플레이 — 새 상태 머신 전 구간을 통과시킨다 */
-import { advance, canDuel, canVolunteer, legacyContext, secondLifeOptions, type Action } from "../src/lib/career";
+import { collegeKey, advance, canDuel, canVolunteer, legacyContext, secondLifeOptions, type Action } from "../src/lib/career";
 import type { DuelEnd } from "../src/lib/duel";
 import { RNG } from "../src/lib/rng";
 import { HELL_LIMIT } from "../src/lib/player";
 import { serviceOptions } from "../src/lib/military";
 import { INTERVIEWS } from "../src/lib/media";
 import { canFast, fastForward, type FastResult } from "../src/lib/fast";
+import { collegeOffers, type CollegeTier } from "../src/lib/school";
 import type { GameState } from "../src/lib/types";
 
 export interface AutoOptions {
   /** 대학 진학 여부 */
   college?: boolean;
+  /** 고를 대학 — 안 적으면 시드에 따라 돌아가며 고른다 */
+  collegeTier?: CollegeTier;
   /** 대표팀 발탁 시 참가 */
   joinNational?: boolean;
   /** 병역 선택 */
@@ -97,7 +100,9 @@ export function autoPlay(start: GameState, opt: AutoOptions = {}): GameState {
           act({ type: "RESOLVE_CLUTCH", choice: os[Math.min(clutchPick, os.length - 1)].id, where: "AM" });
           break;
         }
-        act({ type: "CHOOSE_PATH", path: college && g.seasons.filter((x) => x.level === "COLLEGE").length < 2 ? "COLLEGE" : "DRAFT" });
+        const offers = collegeOffers(collegeKey(g));
+        const pick = offers.find((c) => c.tier === opt.collegeTier) ?? offers[g.seed % 3];
+        act({ type: "CHOOSE_PATH", college: pick.name, path: college && g.seasons.filter((x) => x.level === "COLLEGE").length < 2 ? "COLLEGE" : "DRAFT" });
         break;
       }
       case "DRAFT": act({ type: "DO_DRAFT" }); break;

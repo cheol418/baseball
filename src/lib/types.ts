@@ -400,6 +400,8 @@ export interface GameState {
   wishTeamId: string;
   /** 출신 고교 이름 — 전력이 여기서 나온다 */
   schoolName?: string;
+  /** 고른 대학 이름 — 안 갔으면 빈칸 */
+  college?: string;
   /** 이번 오프시즌에 고를 수 있는 훈련 후보 */
   pendingTraining: TrainingOption[] | null;
   pendingOffers: Offer[] | null;

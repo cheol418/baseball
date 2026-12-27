@@ -2,9 +2,10 @@
 import { RNG } from "../src/lib/rng";
 import { rollCandidate, overall, STYLES, HITTER_POSITIONS, PITCHER_POSITIONS, ARM_SLOTS } from "../src/lib/player";
 import {
-  newGame, advance, computeHof, careerTotals, formatMoney,
+  newGame, advance, collegeKey, computeHof, careerTotals, formatMoney,
   legacyContext, secondLifeOptions, canVolunteer, type Action,
 } from "../src/lib/career";
+import { collegeOffers } from "../src/lib/school";
 import { isHitterLine } from "../src/lib/sim";
 import { RESOLVES } from "../src/lib/resolve";
 import { serviceOptions } from "../src/lib/military";
@@ -58,7 +59,7 @@ function play(seed: number, opt: { college: boolean; military: "SANGMU" | "ACTIV
             act({ type: "RESOLVE_CLUTCH", choice: os[rng.int(0, os.length - 1)].id, where: "AM" });
             break;
           }
-          act({ type: "CHOOSE_PATH", path: opt.college && g.seasons.filter((x) => x.level === "COLLEGE").length < 2 ? "COLLEGE" : "DRAFT" });
+          act({ type: "CHOOSE_PATH", college: collegeOffers(collegeKey(g))[seed % 3].name, path: opt.college && g.seasons.filter((x) => x.level === "COLLEGE").length < 2 ? "COLLEGE" : "DRAFT" });
           break;
         }
         case "DRAFT": act({ type: "DO_DRAFT" }); break;

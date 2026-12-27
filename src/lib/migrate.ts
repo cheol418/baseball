@@ -140,6 +140,7 @@ export function migrateSave(raw: unknown): GameState | null {
   if (typeof g.sangmuTries !== "number") g.sangmuTries = 0;
   if (typeof g.hellUsed !== "number") g.hellUsed = 0;
   if (typeof g.schoolName !== "string") g.schoolName = "";
+  if (typeof g.college !== "string") g.college = "";
   def("pendingTraining", null);
   def("pendingOffers", null);
   if (g.lastSeasonIndex === undefined) {

@@ -35,11 +35,42 @@ const ELITE_HS: Record<string, number> = {
   동성고: 79, 광주동성고: 79, 상원고: 85, 대전고: 80, 순천효천고: 78,
 };
 
-const ELITE_COLLEGE: Record<string, number> = {
-  고려대: 90, 연세대: 89, 동국대: 87, 단국대: 86, 한양대: 86,
-  중앙대: 85, 성균관대: 84, 인하대: 84, 경희대: 83, 원광대: 82,
-  홍익대: 80, 강릉영동대: 79,
+/**
+ * 대학 — 진학할 때 셋 중 하나를 고른다. 이름은 전부 지어낸 것이다.
+ *
+ * 예전에는 고를 자리가 없어 **고교 이름으로 대학 전력을 뽑았다** — 덕수고(92) 출신이
+ * 대학에선 해시로 73이 됐다. 게다가 대학생은 기량이 올라 강팀에 가도 거의 매 경기
+ * 나가서 대가가 없었다. 셋의 값은 `scripts/college.ts`가 지킨다.
+ */
+export type CollegeTier = "STRONG" | "MID" | "WEAK";
+export interface College {
+  name: string;
+  tier: CollegeTier;
+  power: number;
+  /** 실전을 얼마나 맡기는가 — 성장에 곱한다 */
+  dev: number;
+}
+const COLLEGE_DEV: Record<CollegeTier, number> = { STRONG: 0.91, MID: 1, WEAK: 1.08 };
+const college = (tier: CollegeTier, name: string, power: number): College => ({ tier, name, power, dev: COLLEGE_DEV[tier] });
+export const COLLEGES: Record<CollegeTier, College[]> = {
+  STRONG: [college("STRONG", "한강대", 86), college("STRONG", "태백대", 84), college("STRONG", "백두대", 85)],
+  MID: [college("MID", "해솔대", 58), college("MID", "은하대", 60), college("MID", "남산대", 59)],
+  WEAK: [college("WEAK", "솔뫼대", 40), college("WEAK", "강변대", 42), college("WEAK", "산들대", 41)],
 };
+export const collegeByName = (name?: string): College | undefined =>
+  Object.values(COLLEGES).flat().find((c) => c.name === name);
+
+/** 나를 부르는 세 학교 — 같은 선수에게는 언제나 같은 셋이다 (난수를 쓰지 않는다) */
+export function collegeOffers(key: string): College[] {
+  const at = Math.floor(hashPower(key, 0, 3));
+  return (["STRONG", "MID", "WEAK"] as const).map((t, i) => COLLEGES[t][(at + i) % 3]);
+}
+
+/**
+ * 대학은 무대 수준이 고교보다 13 높다(`FIELD_LEVEL` 60 ↔ 47).
+ * 그만큼 빼고 재야 "강팀일수록 자리 얻기 어렵다"가 대학에서도 성립한다.
+ */
+export const collegeShare = (power: number, ovr: number) => playingShare(power, ovr - 13);
 
 /** 이름에서 전력을 뽑는다 — 같은 이름이면 언제나 같은 값 */
 function hashPower(name: string, lo: number, hi: number): number {
@@ -57,14 +88,18 @@ const normalize = (raw: string) =>
 
 export function schoolOf(raw: string, level: LevelTag = "HS"): School {
   const name = normalize(raw);
-  const table = level === "COLLEGE" ? ELITE_COLLEGE : ELITE_HS;
   const fallback = level === "COLLEGE" ? "OO대학교" : "OO고등학교";
 
   if (!name) {
     return { name: fallback, power: 55, elite: false, note: "평범한 학교" };
   }
 
-  const elitePower = table[name];
+  const picked = level === "COLLEGE" ? collegeByName(name) : undefined;
+  if (picked) {
+    return { name, power: picked.power, elite: false, note: picked.tier === "STRONG" ? "대학 최강" : picked.tier === "MID" ? "해볼 만한 전력" : "야구부가 작다" };
+  }
+
+  const elitePower = level === "COLLEGE" ? undefined : ELITE_HS[name];
   if (elitePower !== undefined) {
     return {
       name,
@@ -94,6 +129,3 @@ export function schoolOf(raw: string, level: LevelTag = "HS"): School {
 export function playingShare(schoolPower: number, ovr: number): number {
   return clamp(0.62 + (ovr - schoolPower * 0.58) * 0.03, 0.45, 1);
 }
-
-/** 명문고 목록 — 화면 안내용 */
-export const ELITE_HINT = "덕수고 · 경남고 · 광주일고 · 북일고 · 경북고 …";

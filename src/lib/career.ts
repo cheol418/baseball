@@ -32,7 +32,7 @@ import {
   defaultRoleOf, isEverydayRole, isFranchiseRole, isRotationRole, minorRoleOf, roleShift, roleTier,
 } from "./roles";
 import { placementScore, simAmateurSeason } from "./amateur";
-import { schoolOf } from "./school";
+import { collegeByName, collegeOffers, schoolOf } from "./school";
 import { chainByKey, pickChain } from "./events";
 import { startPitches } from "./pitches";
 import { judgeSeasonGoal, makeSeasonGoal, milestoneCheer, newMilestones, rollFeats } from "./records";
@@ -139,6 +139,7 @@ export function newGame(player: Player, wishTeamId: string, seed: number, school
     draftMissed: false,
     wishTeamId,
     schoolName,
+    college: "",
     pendingTraining: null,
     pendingOffers: null,
     lastSeasonIndex: null,
@@ -304,12 +305,25 @@ export const H2_MONTHS = [
   { key: "10", label: "10월", share: 0.09 },
 ] as const;
 
+/** 세 대학을 정하는 열쇠 — 화면을 다시 그려도 같은 셋이 나온다 */
+export const collegeKey = (s: GameState) => `${s.player.name}${s.player.number}${s.wishTeamId}`;
+
 /** 직전 아마추어 시즌의 전국대회 성적에 따른 성장 배수 */
 function amateurDevBonus(s: GameState): number {
   const rec = [...s.seasons].reverse().find((r) => r.tournaments?.length);
   if (!rec?.tournaments) return 1;
   const total = rec.tournaments.reduce((a, t) => a + placementScore(t.placement), 0);
-  return clamp(1 + (total - 6) * 0.045, 0.76, 1.32);
+  // 대학은 실전을 얼마나 맡기는가가 성장을 가른다 — 강호는 대회로, 약체는 출전으로 큰다
+  return clamp(1 + (total - 6) * 0.045, 0.76, 1.32) * (rec.level === "COLLEGE" ? collegeDev(s) : 1);
+}
+
+const collegeDev = (s: GameState) => collegeByName(s.college)?.dev ?? 1;
+
+/** 스프링캠프의 성장 배수 — 화면과 엔진이 같은 값을 본다 */
+export function campRate(s: GameState): number {
+  const prev = s.seasons[s.seasons.length - 1];
+  return developmentRate(prev?.level ?? null, prev?.role ?? null, prev?.age ?? s.player.age)
+    * (prev?.level === "COLLEGE" ? collegeDev(s) : 1);
 }
 
 const defaultRole = (p: Player) =>
@@ -1849,7 +1863,7 @@ function runAmateurSeason(s: GameState, rng: RNG, level: LevelTag) {
   const role = defaultRole(p);
 
   // 아마추어 야구는 전국대회가 전부다
-  const am = simAmateurSeason(p, rng, inj.availability, level, schoolOf(s.schoolName ?? "", level));
+  const am = simAmateurSeason(p, rng, inj.availability, level, schoolOf((level === "COLLEGE" && s.college) || (s.schoolName ?? ""), level));
   // 고교·대학에도 승부처를 하나 — 여기서의 한 타석이 드래프트를 바꾼다
   const amClutch = rollStageClutch(level === "COLLEGE" ? "COLLEGE" : "HS", s, rng,
     level === "COLLEGE" ? "대학 전국대회" : "고교 전국대회", undefined, "", am.tournaments);
@@ -1874,7 +1888,7 @@ function runAmateurSeason(s: GameState, rng: RNG, level: LevelTag) {
   const injNote = inj.name ? injuryNote(inj.name, 1 - (1 - inj.availability) * league, level, false) : undefined;
   s.seasons.push({
     year: s.year, age: p.age, level, teamId: "-",
-    teamName: level === "HS" ? "고교 야구부" : "대학 야구부",
+    teamName: level === "HS" ? "고교 야구부" : `${s.college || "대학"} 야구부`,
     position: p.position, role, salary: 0, line, awards,
     note: injNote,
     tournaments,
@@ -2363,7 +2377,7 @@ function startNextYear(s: GameState, rng: RNG) {
 
 export type Action =
   | { type: "SIM_AMATEUR" }
-  | { type: "CHOOSE_PATH"; path: "DRAFT" | "COLLEGE" }
+  | { type: "CHOOSE_PATH"; path: "DRAFT" | "COLLEGE"; college?: string }
   | { type: "DO_DRAFT" }
   | { type: "TRAIN"; optionId: string; hell?: boolean; resolveId?: string }
   | { type: "PLAY_FIRST_HALF" }
@@ -2456,7 +2470,12 @@ export function advance(prev: GameState, action: Action): GameState {
         s.draftMissed = false;
         s.phase = "COLLEGE_SEASON";
         grow(s.player, rng, null, developmentRate("HS", "주전", s.player.age) * amateurDevBonus(s));
-        log(s, { icon: "🎓", title: "대학 진학", tone: "neutral", body: "두 시즌을 더 뛰며 기량을 높인 뒤 드래프트에 도전합니다." });
+        // 3학년 때는 다니던 학교에 그대로 남는다
+        const stay = !!collegeByName(s.college);
+        if (!stay) s.college = collegeByName(action.college)?.name ?? collegeOffers(collegeKey(s))[1].name;
+        log(s, stay
+          ? { icon: "🎓", title: "대학 잔류", tone: "neutral", body: `${s.college}에서 두 해를 더 뛰고 졸업한 뒤 다시 도전합니다.` }
+          : { icon: "🎓", title: `${s.college} 진학`, tone: "neutral", body: "두 시즌을 더 뛰며 기량을 높인 뒤 드래프트에 도전합니다." });
       }
       bump();
       return s;
@@ -2518,8 +2537,7 @@ export function advance(prev: GameState, action: Action): GameState {
           s.player.condition * 0.55 + 75 * 0.45 - opt.conditionCost * (hell ? 2.4 : 1) + clubhouse,
           25, 100);
         // 직전 시즌을 어디서 뛰었는지가 성장 폭을 좌우한다
-        const prev = s.seasons[s.seasons.length - 1];
-        const devRate = developmentRate(prev?.level ?? null, prev?.role ?? null, prev?.age ?? s.player.age);
+        const devRate = campRate(s);
         // 지난 시즌의 각오가 이 겨울의 성장으로 돌아온다 (몸을 만든 해는 크게 자란다)
         const RG = resolveEffect(s);
         const ovrBefore = overall(s.player);
