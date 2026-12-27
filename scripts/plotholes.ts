@@ -7,6 +7,7 @@
 import { newGame } from "../src/lib/career";
 import { rollCandidate } from "../src/lib/player";
 import { RNG } from "../src/lib/rng";
+import { isRotationRole } from "../src/lib/roles";
 import { isHitterLine, LEVEL_GAMES, missedGames } from "../src/lib/sim";
 import { TEAMS } from "../src/lib/teams";
 import type { GameState, PitcherLine, Position } from "../src/lib/types";
@@ -36,11 +37,16 @@ for (let i = 0; i < N; i++) {
       if (open.line.g > 0) hit("재활로 말소된 해의 4월에 출장", `${g.year} ${open.line.g}경기`);
       if (!g.rehab) back++;
     }
+    // 불펜으로 시즌을 마쳤는데 가을에만 선발로 나선다
+    const fall = g.postseason?.line;
+    if (g.phase === "SEASON_END" && fall && !isHitterLine(fall) && g.seasonRole && !isRotationRole(g.seasonRole) && fall.gs > 0)
+      hit("불펜 시즌의 가을 선발", `${g.year} ${g.seasonRole} 선발 ${fall.gs}`);
     // 2. 보직이 채울 수 없는 FA 옵션
     for (const o of g.pendingOffers ?? []) {
       const k = `${g.year}${o.teamId}`;
       if (seen.has(k)) continue;
       seen.add(k); offers++;
+      if (o.styleNote.startsWith("전액 보장") && o.incentive > 0) hit("전액 보장인데 옵션이 붙음", `${o.guaranteed} / ${o.total}`);
       if (g.player.position === "SP" ? /세이브|홀드/.test(o.incentiveNote) : kind === "PITCHER" && /이닝|승 달성/.test(o.incentiveNote))
         hit("보직이 채울 수 없는 FA 옵션", `${g.player.position}: ${o.incentiveNote}`);
     }

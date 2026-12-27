@@ -221,7 +221,7 @@ export default function CreatePage() {
               />
             </Field>
 
-            <Field label="선수 구분">
+            <Field label="선수 구분" group>
               <Choice
                 items={[{ id: "HITTER", label: "야수" }, { id: "PITCHER", label: "투수" }]}
                 value={kind} onChange={(v) => switchKind(v as Kind)}
@@ -229,10 +229,10 @@ export default function CreatePage() {
             </Field>
 
             <div className="grid grid-cols-2 gap-3">
-              <Field label="타석">
+              <Field label="타석" group>
                 <Choice items={HANDS.map((h) => ({ id: h, label: HAND_LABEL[h] }))} value={bats} onChange={(v) => setBats(v as Hand)} />
               </Field>
-              <Field label="투구">
+              <Field label="투구" group>
                 <Choice items={HANDS.filter((h) => h !== "S").map((h) => ({ id: h, label: HAND_LABEL[h] }))} value={throwsH} onChange={(v) => setThrows(v as Hand)} />
               </Field>
             </div>
@@ -241,7 +241,7 @@ export default function CreatePage() {
               const sel = ARM_SLOTS.find((a) => a.id === armSlot)!;
               const pl = platoonProfile({ throws: throwsH, armSlot } as never);
               return (
-                <Field label="투구폼">
+                <Field label="투구폼" group>
                   <Choice
                     items={ARM_SLOTS.map((a) => ({ id: a.id, label: a.name }))}
                     value={armSlot} onChange={(v) => setArmSlot(v as ArmSlot)} wrap
@@ -481,13 +481,15 @@ export default function CreatePage() {
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="block">
-      <span className="eyebrow mb-1.5 block">{label}</span>
-      {children}
-    </label>
-  );
+/**
+ * 단추가 든 칸(`group`)은 `<label>`로 감싸지 않는다 — 이름이나 설명을 누르면
+ * 브라우저가 **첫 단추를 대신 눌러** 언더핸드가 오버핸드로 바뀌었다 (실제로 겪음).
+ */
+function Field({ label, group, children }: { label: string; group?: boolean; children: React.ReactNode }) {
+  const head = <span className="eyebrow mb-1.5 block">{label}</span>;
+  return group
+    ? <div role="group" aria-label={label}>{head}{children}</div>
+    : <label className="block">{head}{children}</label>;
 }
 
 function Choice({ items, value, onChange, wrap }: {

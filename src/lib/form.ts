@@ -25,6 +25,8 @@ export type MonthForm =
   | "slump"
   /** 1군에 있었지만 못 뛴 달 — 부상 */
   | "injured"
+  /** 나서긴 했지만 몇 타석·몇 이닝뿐인 달 — "출장 없음"이라고 하지 않는다 */
+  | "few"
   /** 2군에서 보낸 달 등, 출장 자체가 없던 달 */
   | "out";
 
@@ -41,7 +43,7 @@ const MIN_IP = 3;
 export function judgeMonthForm(line: StatLine, level: LevelTag = "KBO"): MonthForm {
   if (isHitterLine(line)) {
     const h = line as HitterLine;
-    if (h.pa < MIN_PA) return level === "KBO" ? "injured" : "out";
+    if (h.pa < MIN_PA) return h.g > 0 ? "few" : level === "KBO" ? "injured" : "out";
     // 월 8홈런이면 40홈런 페이스 — 타율이 낮아도 리그를 지배한 달이다
     if (h.ops >= 1.020 || h.hr >= 8 || (h.hr >= 6 && h.ops >= 0.930) || h.rbi >= 30) return "peak";
     if (h.ops >= 0.850 || h.hr >= 6 || (h.hr >= 4 && h.slg >= 0.520) || h.rbi >= 24) return "hot";
@@ -50,7 +52,7 @@ export function judgeMonthForm(line: StatLine, level: LevelTag = "KBO"): MonthFo
     return "normal";
   }
   const p = line as PitcherLine;
-  if (p.ip < MIN_IP) return level === "KBO" ? "injured" : "out";
+  if (p.ip < MIN_IP) return p.g > 0 ? "few" : level === "KBO" ? "injured" : "out";
   if (p.era <= 1.80 || (p.era <= 2.40 && p.k9 >= 11)) return "peak";
   if (p.era <= 2.90 || (p.era <= 3.60 && p.k9 >= 10)) return "hot";
   if (p.era >= 7.00) return "slump";
@@ -66,6 +68,7 @@ export const FORM_STYLE: Record<MonthForm, { badge: string; color: string; rank:
   cold: { badge: "🧊 부진", color: "#9fc7ff", rank: 0 },
   slump: { badge: "💀 깊은 슬럼프", color: "#7fa8e8", rank: -1 },
   injured: { badge: "🏥 부상 결장", color: "#dba498", rank: -1 },
+  few: { badge: "🪑 적은 출장", color: "#c3ccd8", rank: 0 },
   out: { badge: "🔻 출장 없음", color: "#c3ccd8", rank: -1 },
 };
 
@@ -94,6 +97,10 @@ const NOTE: Record<MonthForm, { hitter: string[]; pitcher: string[] }> = {
     hitter: ["재활에 매달린 한 달", "트레이닝룸에서 보냈다"],
     pitcher: ["재활에 매달린 한 달", "트레이닝룸에서 보냈다"],
   },
+  few: {
+    hitter: ["몇 타석 서지 못했다", "벤치를 지킨 날이 더 많았다", "나설 기회가 적었다"],
+    pitcher: ["몇 이닝 던지지 못했다", "마운드에 오른 날이 적었다", "나설 기회가 적었다"],
+  },
   out: {
     hitter: ["출장 기회가 없었다", "2군에서 몸을 만들었다"],
     pitcher: ["등판 기회가 없었다", "2군에서 몸을 만들었다"],
@@ -110,9 +117,11 @@ export function formNote(
   // 불펜에게 "로테이션을 지켰다"·"조기 강판이 잦았다"고 하지 않는다
   // 홈런 한 개로 "담장을 계속 넘겼다"고 하지 않는다
   const hr = isHitterLine(line) ? line.hr : 0;
+  // .267에 "손대는 족족 안타"라고 하지 않는다 — 장타로 뜨거웠던 달이다 (실제로 겪음)
+  const avg = isHitterLine(line) ? line.avg : 0;
   // 점수를 준 달에 "무실점 행진"이라고 하지 않는다
   const er = isHitterLine(line) ? 0 : line.er;
-  const pool = (isHitterLine(line) ? NOTE[form].hitter.filter((t) => hr >= 3 || !t.includes("담장"))
+  const pool = (isHitterLine(line) ? NOTE[form].hitter.filter((t) => (hr >= 3 || !t.includes("담장")) && (avg >= 0.32 || !t.includes("족족")))
     : NOTE[form].pitcher.filter((t) => (starter || !/로테이션|조기 강판/.test(t)) && (er === 0 || !t.includes("무실점"))))
     .filter((t) => level === "KBO" || !KBO_ONLY.test(t));
   return pool[Math.abs(seed) % pool.length];

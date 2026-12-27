@@ -697,11 +697,11 @@ export function Broadcast({ g, kind, onDone, onAction, busy = false }: {
         <span aria-hidden className="absolute inset-0"
           style={{ background: `linear-gradient(180deg, ${accent}cc, ${accent}99 30%, rgba(6,18,34,.88) 78%)` }} />
         {/* 헤더 */}
-        <div className="relative flex items-center justify-between px-4 pt-4">
+        <div className="relative flex items-center justify-between gap-2 px-4 pt-4">
           <div className="min-w-0">
             <div className="text-[9.5px] font-black uppercase tracking-[0.18em] opacity-60">Live</div>
             <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-              <span className="whitespace-nowrap text-[15px] font-black">{title}</span>
+              <span className="text-[15px] font-black leading-tight">{title}</span>
               {levelText && (
                 <span className="shrink-0 rounded bg-white/20 px-1.5 py-[1px] text-[9.5px] font-black">
                   {levelText}{kind !== "INTL" && seat.role ? ` ${seat.role}` : ""}
@@ -825,7 +825,7 @@ function Side({ p, color, pose, h = 128 }: { p: Player; color: string; pose: Pos
 }
 type Who = { p: Player; color: string };
 const FORM_POSE: Record<MonthForm, Pose | null> = {
-  peak: "joy", hot: "act", normal: "ready", cold: "down", slump: "down", injured: null, out: null,
+  peak: "joy", hot: "act", normal: "ready", cold: "down", slump: "down", injured: null, few: "ready", out: null,
 };
 
 /** 1군 콜업 · 2군 말소 통보 */

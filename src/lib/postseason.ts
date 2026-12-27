@@ -1,5 +1,6 @@
 import { RNG, clamp } from "./rng";
 import { fitDecisions, emptyLine, mergeLines, simHitter, simPitcher } from "./sim";
+import { defaultRoleOf, isRotationRole } from "./roles";
 import { TEAMS, teamById } from "./teams";
 import type { Player, PostseasonResult, PostseasonRound, StatLine } from "./types";
 
@@ -80,6 +81,8 @@ export function simPostseason(
   power: (id: string) => number = (id) => teamById(id).power,
   /** 정규시즌 순위대로의 팀 id. 순위표가 없던 세이브면 비어 있다 */
   order?: string[],
+  /** 올 시즌을 마친 보직 — 불펜으로 뛴 해에 가을에만 선발로 나서지 않게 (실제로 겪음) */
+  role = defaultRoleOf(p),
 ): PostseasonResult {
   const myTeam = teamById(teamId);
   const myPower = power(teamId);
@@ -112,7 +115,7 @@ export function simPostseason(
     // 야수는 시리즈 전 경기에 나서고, 투수는 보직에 맞는 만큼만 등판한다
     const line = p.kind === "HITTER"
       ? simHitter({ ...inp, role: "주전", minGames: games })
-      : fitDecisions(simPitcher({ ...inp, role: p.position === "SP" ? "선발" : p.position === "CP" ? "마무리" : "불펜", minGames: 1 }), myWins, oppWins);
+      : fitDecisions(simPitcher({ ...inp, role: isRotationRole(role) ? "선발" : role === "마무리" ? "마무리" : "불펜", minGames: 1 }), myWins, oppWins);
     lines.push(line);
 
     rounds.push({ name, opponent: opp.name, oppRank, win, score: `${myWins}승 ${oppWins}패`, line });
