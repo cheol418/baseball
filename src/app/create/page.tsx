@@ -3,7 +3,7 @@
 import { useRewardedAd } from "@/components/rewardad";
 import { Bgm } from "@/components/sound";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Intro } from "@/components/intro";
 import { AbilityBar, AppBar, Column, Pill, Section } from "@/components/ui";
 import { AD_MODE } from "@/lib/ads";
@@ -28,10 +28,26 @@ const paceOf = (talent: number) => (talent < 0.7 ? "느림" : talent < 0.88 ? "�
 const HANDS: Hand[] = ["R", "L", "S"];
 
 /**
- * 무료 다시 뽑기를 썼는가 — 선수 한 명에 한 번.
- * 컴포넌트 state로만 두면 뒤로 나갔다 들어올 때마다 다시 공짜가 된다.
+ * 만들던 선수의 뽑기 — 후보의 씨앗과, 무료 다시 뽑기를 썼는가 (선수 한 명에 한 번).
+ *
+ * **광고가 켜진 빌드에서만 적는다.** 메모리에만 두면 새로고침할 때마다 무료가 되살아나고,
+ * 씨앗을 안 적으면 홈에 다녀오기만 해도 광고 없이 세 명이 새로 뽑힌다 (둘 다 실제로 겪음).
+ * 세션에 적고, 못 적는 기기에서는 메모리가 받친다. 선수로 시작하면 지운다.
  */
-let freeRerollUsed = false;
+const HAS_ADS = AD_MODE !== "off";
+const ROLL_KEY = "slb:reroll";
+interface Roll { seed?: number; used?: boolean }
+let rollInMemory: Roll | null = null;
+const readRoll = (): Roll => {
+  if (!HAS_ADS) return {};
+  if (rollInMemory) return rollInMemory;
+  try { return (JSON.parse(sessionStorage.getItem(ROLL_KEY) ?? "{}") as Roll | null) ?? {}; } catch { return {}; }
+};
+const keepRoll = (next: Roll) => {
+  if (!HAS_ADS) return;
+  rollInMemory = next;
+  try { sessionStorage.setItem(ROLL_KEY, JSON.stringify(next)); } catch { /* 저장 못 해도 진행 */ }
+};
 
 export default function CreatePage() {
   const router = useRouter();
@@ -71,7 +87,9 @@ export default function CreatePage() {
   const [styleId, setStyleId] = useState("toolsy");
   const [armSlot, setArmSlot] = useState<ArmSlot>("THREE_QUARTER");
   const [wishTeam, setWishTeam] = useState(TEAMS[0].id);
-  const [baseSeed, setBaseSeed] = useState(() => Math.floor(Math.random() * 1e9));
+  // 서버와 값이 달라도 된다 — 첫 화면(1단계)은 씨앗을 그리지 않는다
+  const [baseSeed, setBaseSeed] = useState(() => readRoll().seed ?? Math.floor(Math.random() * 1e9));
+  useEffect(() => { keepRoll({ ...readRoll(), seed: baseSeed }); }, [baseSeed]);
   const [picked, setPicked] = useState<number | null>(null);
   /**
    * 후보 카드를 덮어둔다.
@@ -81,8 +99,8 @@ export default function CreatePage() {
   const [opened, setOpened] = useState<number[]>([]);
 
   /** 다시 뽑기 — 광고가 켜진 빌드에서만 첫 번 뒤로 광고를 본다 */
-  const [freeUsed, setFreeUsed] = useState(freeRerollUsed);
-  const needAd = AD_MODE !== "off" && freeUsed;
+  const [freeTaken, setFreeTaken] = useState(false);
+  const needAd = HAS_ADS && (freeTaken || (mounted && !!readRoll().used));
   const ad = useRewardedAd("reroll", needAd && step === 3);
   const reroll = () => { setBaseSeed(Math.floor(Math.random() * 1e9)); setPicked(null); };
 
@@ -158,7 +176,7 @@ export default function CreatePage() {
     const c = candidates[picked];
     const g = newGame(c.player, wishTeam, new RNG(c.seed).int(1, 2 ** 30), school);
     saveGame(g);
-    freeRerollUsed = false;
+    keepRoll({});
     router.push(`/play?id=${g.id}`);
   };
 
@@ -383,9 +401,9 @@ export default function CreatePage() {
               <button onClick={() => setOpened(candidates.map((_, i) => i))}
                 className="btn btn-ghost shrink-0 px-3 py-1.5 text-[12px]">모두 열기</button>
             ) : !needAd ? (
-              <button onClick={() => { freeRerollUsed = true; setFreeUsed(true); reroll(); }}
+              <button onClick={() => { keepRoll({ ...readRoll(), used: true }); setFreeTaken(true); reroll(); }}
                 className="btn btn-ghost shrink-0 px-3 py-1.5 text-[12px]">
-                🎲 다시 뽑기{AD_MODE !== "off" && " (무료 1회)"}
+                🎲 다시 뽑기{HAS_ADS && " (무료 1회)"}
               </button>
             ) : ad.state !== "failed" && (
               // 광고를 못 받았으면 치운다 — 눌러도 아무 일이 없는 단추를 남기지 않는다
