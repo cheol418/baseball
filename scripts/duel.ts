@@ -5,7 +5,7 @@
  *  3) 한 해에 한 번만 먹고, 커리어를 뒤집지 않아야 한다
  */
 import { advance, canDuel, newGame } from "../src/lib/career";
-import { resolveClutch, applyClutchToLine, type Clutch } from "../src/lib/clutch";
+import { resolveClutch, applyClutchToLine, situationOf, situationText, type Clutch } from "../src/lib/clutch";
 import type { Batter } from "../src/lib/derby";
 import { countUp, duelPitch, duelSwing, hotSpot, isBall, meet, releaseOf, throwPitch, type Arm, type Count, type DuelEnd, type MyPitch, type Spot, type Thrown } from "../src/lib/duel";
 import { migrateSave } from "../src/lib/migrate";
@@ -92,13 +92,21 @@ function look(s: GameState, c: Clutch) {
   const hitter = s.player.kind === "HITTER", text = `${c.eyebrow} ${c.title} ${c.body}`;
   const key = `${s.player.kind}|${c.title}|${c.eyebrow}|${c.teamWon}`;
   if (seen.has(key)) return; seen.add(key); scenes++;
-  for (const e of ENDS) {
-    const r = resolveClutch(c, "x", s, new RNG(1), e), o = r.outcome, say = `${o.title} ${o.body}`, st = o.stat as Record<string, number>;
+  const shown = situationText(situationOf(c)), first = /만루| 1/.test(shown), n = situationOf(c).on.filter(Boolean).length;
+  for (const e of ENDS) for (const deg of hitter ? [-40, -20, 0, 20, 40] : [0]) {
+    const r = resolveClutch(c, "x", s, new RNG(1), e, deg), o = r.outcome, say = `${o.title} ${o.body}`, st = o.stat as Record<string, number>;
     if (r.success !== (HIT_WIN.has(e) === hitter)) fail(`${s.player.kind} ${e} 승패가 뒤집혔다: ${say}`);
     if (/undefined|null|NaN/.test(say)) fail(say);
     if (/만루홈런/.test(say) && !/만루/.test(text)) fail(`만루가 아닌데 ${say} ← ${text}`);
     if (/밀어내기/.test(say) && !/만루/.test(text)) fail(`${say} ← ${text}`);
     if (/병살|유격수, 2루/.test(say) && /2사|주자 없음/.test(text)) fail(`${say} ← ${text}`);
+    // 화면에 그린 주자와 다른 말
+    if (/병살/.test(say) && (!first || shown.includes("2사"))) fail(`${shown} ${say}`);
+    if (!n && /적시타|주자들|주자가 홈|병살/.test(say)) fail(`${shown} ${say}`);
+    if (e === "homer" || e === "big") { if (hitter ? st.rbi !== n + 1 : st.er !== n + 1) fail(`${shown} 홈런 하나에 ${st.rbi ?? st.er}점: ${say}`); }
+    // 방금 친 쪽과 다른 말
+    if (hitter && Math.abs(deg) >= 20 && /가운데|중전/.test(say)) fail(`${deg}도인데 ${say}`);
+    if (hitter && (deg < 0 ? /우중간|우전|오른쪽|1루수|2루수/ : deg > 0 ? /좌중간|좌전|왼쪽|3루수|유격수/ : /선상|좌전|우전/).test(say)) fail(`${deg}도인데 ${say}`);
     if (/끝내기/.test(say) && !c.walkoff) fail(`${say} ← ${text}`);
     if (hitter && (e === "homer" || e === "big") !== !!st.hr) fail(`${e} 홈런 기록 ${say}`);
     if (hitter && (e === "k" || e === "look") !== !!st.so) fail(`${e} 삼진 기록 ${say}`);

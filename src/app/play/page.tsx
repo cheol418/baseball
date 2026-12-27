@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Fragment, Suspense, useEffect, useRef, useState } from "react";
+import { Fragment, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { AbilityBar, AppBar, Column, Container, Empty, Fold, Pill, Section, SeasonProgress } from "@/components/ui";
 import { Broadcast, type BroadcastKind } from "@/components/broadcast";
 import { CheerOverlay } from "@/components/cheer";
 import { FastBar, FastRecap } from "@/components/fast";
+import { StatHelpSheet } from "@/components/stathelp";
+import type { StatId } from "@/lib/stathelp";
 import { KeyStats, SeasonTable, fmt2, fmt3, fmtIP } from "@/components/stats";
 import {
   FA_SERVICE, MAX_SALARY, MILITARY_DEADLINE, MILITARY_OPTIONS, advance,
@@ -19,6 +21,7 @@ import {
 } from "@/lib/career";
 import { collegeOffers, collegeShare, type CollegeTier } from "@/lib/school";
 import { foeOf } from "@/lib/duel";
+import { duelKey, openDuel } from "@/lib/duelkeep";
 import { shareCard } from "@/lib/card";
 import { ShareCardBox } from "@/components/share";
 import { fastForward, type FastResult } from "@/lib/fast";
@@ -113,8 +116,19 @@ function PlayScreen() {
   // 그 경우 중계를 다시 틀어 판정까지 이어지게 한다
   // 빠른 진행의 요약이 떠 있는 동안에는 뒤에서 중계를 틀지 않는다
   const [recap, setRecap] = useState<FastResult | null>(null);
+  /** 눌러 본 숫자의 설명 */
+  const [help, setHelp] = useState<StatId | null>(null);
+  const closeHelp = useCallback(() => setHelp(null), []);
   const anim: BroadcastKind | null = recap ? null : animQueue[0]
     ?? (g?.phase === "HALF_REVIEW" ? (g.liveHalf === "H2" ? "H2" : "H1") : null);
+
+  // 가을야구·대회·학교의 중계는 phase로 되살릴 수 없다 — 직접 치르던 승부가 있으면 그 중계를 다시 건다
+  const [checked, setChecked] = useState("");
+  if (g && checked !== g.id) {
+    setChecked(g.id);
+    const at = openDuel(g)?.where;
+    if (at && at !== "AS") setAnimQueue([at === "AM" ? "HS" : at]);
+  }
 
   const run = (action: Action) => {
     if (busy || !g) return;
@@ -263,6 +277,10 @@ function PlayScreen() {
       {!anim && !recap && g.phase === "EVENT" && g.pendingEvent && (
         <EventModal g={g} ev={g.pendingEvent} busy={busy} run={run} />
       )}
+      {help && (
+        <StatHelpSheet id={help} pro={!!g.contract || retired || g.seasons.some((r) => r.level !== "HS" && r.level !== "COLLEGE")} onClose={closeHelp}
+          value={help === "fame" ? p.fame : help === "condition" ? p.condition : help === "trust" ? g.trust : g.teammate} />
+      )}
       {!anim && g.rookieDeal && (
         <SignModal g={g} onSign={() => saveGame({ ...g, rookieDeal: null })} />
       )}
@@ -326,15 +344,15 @@ function PlayScreen() {
         <div className={`mt-3 grid-cols-4 gap-1.5 text-white ${anim ? "hidden" : "grid"}`}>
           {/* 학생에게는 연봉도 구단도 없다 */}
           {g.contract ? <MiniStat label="연봉" value={formatMoney(g.contract.salary)} />
-            : <MiniStat label="인지도" value={`${Math.round(p.fame)}`} />}
+            : <MiniStat label="인지도" value={`${Math.round(p.fame)}`} onHelp={() => setHelp("fame")} />}
           <MiniStat label="OVR" value={`${gradeOf(ovr)} ${ovr}`} />
-          <MiniStat label={g.contract ? "구단 신뢰" : "감독 신뢰"} value={`${Math.round(g.trust)}`} />
+          <MiniStat label={g.contract ? "구단 신뢰" : "감독 신뢰"} value={`${Math.round(g.trust)}`} onHelp={() => setHelp("trust")} />
           {g.military === "PENDING" ? (
             <MiniStat label="병역" value={`D-${Math.max(0, MILITARY_DEADLINE - p.age)}년`} alert />
           ) : g.military === "EXEMPT" ? (
             <MiniStat label="병역" value="면제" />
           ) : g.military === "DONE" ? (
-            <MiniStat label="인지도" value={`${Math.round(p.fame)}`} />
+            <MiniStat label="인지도" value={`${Math.round(p.fame)}`} onHelp={() => setHelp("fame")} />
           ) : (
             <MiniStat label="병역" value={g.military === "SANGMU" ? "상무" : "현역"} alert />
           )}
@@ -376,7 +394,7 @@ function PlayScreen() {
           )
         )}
         {tab === "career" && <CareerTab g={g} />}
-        {tab === "player" && <Column><PlayerTab g={g} /></Column>}
+        {tab === "player" && <Column><PlayerTab g={g} onHelp={setHelp} /></Column>}
         {tab === "log" && <Column><TimelineTab g={g} /></Column>}
       </Container>
       {/*
@@ -413,13 +431,22 @@ function LevelBadge({ level, role }: { level: string; role: string | null }) {
   );
 }
 
-function MiniStat({ label, value, alert }: { label: string; value: string; alert?: boolean }) {
-  return (
-    <div className={`rounded-lg px-1.5 py-1.5 text-center ${alert ? "bg-black/60 ring-1 ring-white/35" : "bg-black/50"}`}>
-      <div className="text-[9.5px] font-black uppercase tracking-[0.08em] opacity-70">{label}</div>
+function MiniStat({ label, value, alert, onHelp }: { label: string; value: string; alert?: boolean; onHelp?: () => void }) {
+  const box = `rounded-lg px-1.5 py-1.5 text-center ${alert ? "bg-black/60 ring-1 ring-white/35" : "bg-black/50"}`;
+  const inner = (
+    <>
+      <div className="whitespace-nowrap text-[9.5px] font-black uppercase tracking-[0.08em]"><span className="opacity-70">{label}</span>{onHelp && <HelpMark />}</div>
       <div className="scoreboard-num text-[13px] font-black">{value}</div>
-    </div>
+    </>
   );
+  return onHelp
+    ? <button type="button" onClick={onHelp} aria-label={`${label} ${value} 설명 보기`} className={box}>{inner}</button>
+    : <div className={box}>{inner}</div>;
+}
+
+/** 누르면 설명이 있다는 표시 */
+function HelpMark() {
+  return <span aria-hidden className="ml-[3px] inline-flex h-[11px] w-[11px] items-center justify-center rounded-full border border-current align-[1px] text-[8px] font-black leading-none tracking-normal opacity-80">?</span>;
 }
 
 /* ================================================================== */
@@ -981,7 +1008,8 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
                     art={{ p, color: suit, bg: "bg-night" }}
                     clutch={g.allStarGame.clutchSituation} busy={busy} dark
                     foe={canDuel(g) ? foeOf("AS") : null}
-                    onPick={(id, hand) => run({ type: "RESOLVE_CLUTCH", choice: id, where: "AS", hand })}
+                    keep={duelKey(g, "AS", g.allStarGame.clutchSituation!)}
+                    onPick={(id, hand, deg) => run({ type: "RESOLVE_CLUTCH", choice: id, where: "AS", hand, deg })}
                   />
                 ) : g.allStarGame.clutch ? (
                   <ClutchReveal r={g.allStarGame.clutch} art={{ p, color: suit, bg: "bg-night" }} />
@@ -2330,7 +2358,7 @@ function CareerTab({ g }: { g: GameState }) {
   );
 }
 
-function PlayerTab({ g }: { g: GameState }) {
+function PlayerTab({ g, onHelp }: { g: GameState; onHelp: (id: StatId) => void }) {
   const p = g.player;
   const ovr = overall(p);
   const proYears = g.seasons.filter((r) => r.level === "KBO" || r.level === "MINOR").length;
@@ -2473,10 +2501,10 @@ function PlayerTab({ g }: { g: GameState }) {
       {view === "info" && (<>
       <Section eyebrow="Status" title="상태">
         <div className="grid grid-cols-2 gap-2">
-          <Gauge label="컨디션" value={p.condition} />
-          <Gauge label="인지도" value={p.fame} />
-          <Gauge label="구단 신뢰" value={g.trust} />
-          <Gauge label="동료 관계" value={g.teammate} />
+          <Gauge label="컨디션" value={p.condition} onHelp={() => onHelp("condition")} />
+          <Gauge label="인지도" value={p.fame} onHelp={() => onHelp("fame")} />
+          <Gauge label={g.contract ? "구단 신뢰" : "감독 신뢰"} value={g.trust} onHelp={() => onHelp("trust")} />
+          <Gauge label="동료 관계" value={g.teammate} onHelp={() => onHelp("teammate")} />
         </div>
       </Section>
 
@@ -2553,19 +2581,19 @@ function PlayerTab({ g }: { g: GameState }) {
   );
 }
 
-function Gauge({ label, value }: { label: string; value: number }) {
+function Gauge({ label, value, onHelp }: { label: string; value: number; onHelp: () => void }) {
   const v = Math.round(value);
   const tone = v >= 70 ? "var(--brand-2)" : v >= 45 ? "var(--gold)" : "var(--danger)";
   return (
-    <div className="card px-3.5 py-3">
+    <button type="button" onClick={onHelp} aria-label={`${label} ${v} 설명 보기`} className="card block w-full px-3.5 py-3 text-left">
       <div className="flex items-baseline justify-between">
-        <span className="eyebrow">{label}</span>
+        <span className="eyebrow">{label}<HelpMark /></span>
         <span className="tabular text-[14px] font-extrabold">{v}</span>
       </div>
       <div className="mt-1.5 h-[6px] overflow-hidden rounded-full bg-[var(--line)]">
         <div className="h-full rounded-full transition-all" style={{ width: `${v}%`, background: tone }} />
       </div>
-    </div>
+    </button>
   );
 }
 
