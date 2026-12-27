@@ -1,10 +1,12 @@
 "use client";
 
+import { useRewardedAd } from "@/components/rewardad";
 import { Bgm } from "@/components/sound";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { Intro } from "@/components/intro";
 import { AbilityBar, AppBar, Column, Pill, Section } from "@/components/ui";
+import { AD_MODE } from "@/lib/ads";
 import { newGame } from "@/lib/career";
 import {
   abilityKeys, ABILITY_LABEL, ABILITY_MAX, ARM_SLOTS, HAND_LABEL, HITTER_POSITIONS, overall,
@@ -24,6 +26,12 @@ import type { ArmSlot, Hand, Kind, Position } from "@/lib/types";
 const paceOf = (talent: number) => (talent < 0.7 ? "느림" : talent < 0.88 ? "보통" : talent < 1.05 ? "빠름" : "아주 빠름");
 
 const HANDS: Hand[] = ["R", "L", "S"];
+
+/**
+ * 무료 다시 뽑기를 썼는가 — 선수 한 명에 한 번.
+ * 컴포넌트 state로만 두면 뒤로 나갔다 들어올 때마다 다시 공짜가 된다.
+ */
+let freeRerollUsed = false;
 
 export default function CreatePage() {
   const router = useRouter();
@@ -71,6 +79,12 @@ export default function CreatePage() {
    * 뒤집어서 하나씩 여는 순간 "무엇이 나올까"가 된다.
    */
   const [opened, setOpened] = useState<number[]>([]);
+
+  /** 다시 뽑기 — 광고가 켜진 빌드에서만 첫 번 뒤로 광고를 본다 */
+  const [freeUsed, setFreeUsed] = useState(freeRerollUsed);
+  const needAd = AD_MODE !== "off" && freeUsed;
+  const ad = useRewardedAd("reroll", needAd && step === 3);
+  const reroll = () => { setBaseSeed(Math.floor(Math.random() * 1e9)); setPicked(null); };
 
   const styles = STYLES.filter((s) => s.kind === kind);
   const positions = kind === "HITTER" ? HITTER_POSITIONS : PITCHER_POSITIONS;
@@ -144,6 +158,7 @@ export default function CreatePage() {
     const c = candidates[picked];
     const g = newGame(c.player, wishTeam, new RNG(c.seed).int(1, 2 ** 30), school);
     saveGame(g);
+    freeRerollUsed = false;
     router.push(`/play?id=${g.id}`);
   };
 
@@ -165,6 +180,7 @@ export default function CreatePage() {
     <main className="pb-28">
       <Bgm name="title" />
       {intro && <Intro onDone={closeIntro} />}
+      {ad.view}
       <AppBar title="선수 생성" back="/" right={
         <span className="text-[11px] opacity-70">{step + 1}/4</span>
       } />
@@ -366,9 +382,17 @@ export default function CreatePage() {
             {opened.length < candidates.length ? (
               <button onClick={() => setOpened(candidates.map((_, i) => i))}
                 className="btn btn-ghost shrink-0 px-3 py-1.5 text-[12px]">모두 열기</button>
-            ) : (
-              <button onClick={() => { setBaseSeed(Math.floor(Math.random() * 1e9)); setPicked(null); }}
-                className="btn btn-ghost shrink-0 px-3 py-1.5 text-[12px]">🎲 다시 뽑기</button>
+            ) : !needAd ? (
+              <button onClick={() => { freeRerollUsed = true; setFreeUsed(true); reroll(); }}
+                className="btn btn-ghost shrink-0 px-3 py-1.5 text-[12px]">
+                🎲 다시 뽑기{AD_MODE !== "off" && " (무료 1회)"}
+              </button>
+            ) : ad.state !== "failed" && (
+              // 광고를 못 받았으면 치운다 — 눌러도 아무 일이 없는 단추를 남기지 않는다
+              <button onClick={() => ad.show(reroll)} disabled={ad.state !== "ready"}
+                className="btn btn-ghost shrink-0 px-3 py-1.5 text-[12px]">
+                {ad.state === "loading" ? "광고 준비 중…" : "🎬 광고 보고 다시 뽑기"}
+              </button>
             )}
           </div>
 

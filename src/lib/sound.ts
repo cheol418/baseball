@@ -84,10 +84,18 @@ function load(name: string) {
 }
 const live = () => !!ctx && ctx.state === "running" && !document.hidden;
 
+/** 광고가 떠 있는 동안 — 광고 소리와 게임 소리가 겹치지 않게 재운다. 이때는 눌러도 깨지 않는다 */
+let held = false;
+export function holdSound(on: boolean) {
+  held = on;
+  if (!ctx) return;
+  if (on) void ctx.suspend(); else if (!document.hidden) wake();
+}
+
 /** 첫 터치에 깨운다. 전화가 오거나 하면 다시 잠기므로 누를 때마다 확인한다 */
 function wake() {
   const { bgm, sfx } = read();
-  if (!bgm && !sfx) return;
+  if (held || (!bgm && !sfx)) return;
   if (!ctx) {
     const C = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!C) return;
@@ -180,7 +188,7 @@ export function startSound() {
     const own = el.getAttribute("data-sfx");
     if (own !== "none") sfx((own as SfxName) ?? (el.matches(".btn-primary, .menu-key") ? "ok" : "tap"));
   };
-  const hide = () => { if (!ctx) return; if (document.hidden) void ctx.suspend(); else { const { bgm, sfx: s } = read(); if (bgm || s) void ctx.resume().then(settle, () => {}); } };
+  const hide = () => { if (!ctx) return; if (document.hidden || held) void ctx.suspend(); else { const { bgm, sfx: s } = read(); if (bgm || s) void ctx.resume().then(settle, () => {}); } };
   // 누르는 순간에 깨워야 떼는 순간의 첫 소리가 난다
   window.addEventListener("pointerdown", press, true); window.addEventListener("keydown", press, true);
   window.addEventListener("click", click, true); document.addEventListener("visibilitychange", hide);

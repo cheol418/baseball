@@ -613,6 +613,21 @@ Vercel 기본 주소(`baseball-<해시>-levilee-s-projects`)도 쓰지 않는다
 **서버에 기대는 것을 새로 들이지 않는다** — API 라우트·서버 컴포넌트 데이터·이미지 최적화.
 하나라도 들어오면 앱 번들이 안 나온다.
 
+### 보상형 광고 (앱인토스)
+
+광고는 `lib/ads.ts` 한 곳에서 부르고, 화면은 `useRewardedAd(자리, 켤지)`만 쓴다.
+빌드할 때 `NEXT_PUBLIC_ADS`가 정한다 — 없으면 광고도 없다. **웹(Vercel)은 광고 없이 예전처럼 돈다.**
+
+```bash
+npm run dev:ads     # 가짜 광고로 흐름 보기
+npm run build:toss  # 앱인토스용 번들 (out/)
+```
+
+- 자리를 늘리려면 `AD_SLOTS`에 넣고 화면에서 `useRewardedAd`를 부른다. `view`는 페이지 최상위에 그린다
+- 보상은 `onReward`에서만 준다. 닫힘(`dismissed`)은 중간에 꺼도 온다
+- 진짜 광고 ID는 `NEXT_PUBLIC_AD_REROLL`로 넣는다. 비우면 토스 테스트 ID다 — 개발 중에 진짜 ID를 쓰면 정책 위반이다
+- 토스 앱 밖에서는 SDK의 `isSupported()`가 거짓을 주는 게 아니라 **던진다**
+
 ### 측정의 전제 — 같은 시드는 같은 커리어다
 
 측정이 거의 전부 **같은 시드에서 짝지어 재는 것**이다(`agency` · `styledrift` · `campreport`).

@@ -4,11 +4,14 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:ads": "NEXT_PUBLIC_ADS=mock next dev",
     "build": "next build",
+    "build:toss": "NEXT_PUBLIC_ADS=toss next build",
     "start": "next start",
     "lint": "eslint"
   },
   "dependencies": {
+    "@apps-in-toss/web-framework": "^3.13.0",
     "next": "16.3.5",
     "react": "19.2.8",
     "react-dom": "19.2.8"
