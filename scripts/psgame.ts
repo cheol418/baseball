@@ -9,7 +9,7 @@ import { ARM_SLOTS, rollCandidate } from "../src/lib/player";
 import { seriesOf, type PsGame } from "../src/lib/psgame";
 import { RNG } from "../src/lib/rng";
 import type { GameState, HitterLine, PitcherLine, StatLine } from "../src/lib/types";
-import { autoPlay } from "./autoplay";
+import { anyDuel, autoPlay } from "./autoplay";
 
 const N = Number(process.argv[2] ?? 180), SEED = Number(process.argv[3] ?? 0);
 const WHO = [
@@ -126,7 +126,7 @@ for (let i = 0; i < N; i++) {
     });
     perPs.push(n);
   };
-  autoPlay(newGame(p, "DAG", 700 + SEED * 7 + i * 31), { clutchPick: (i >> 1) % 4, college: i % 4 === 0, onStep: seen });
+  autoPlay(newGame(p, "DAG", 700 + SEED * 7 + i * 31), { duel: i % 2 ? anyDuel(i) : undefined, clutchPick: (i >> 1) % 4, college: i % 4 === 0, onStep: seen });
 }
 
 const pc = (a: number[]) => { const t = a.reduce((x, y) => x + y, 0); return a.map((v) => `${((v / t) * 100).toFixed(1)}%`).join(" · "); };

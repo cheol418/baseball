@@ -432,6 +432,8 @@ export interface GameState {
   perkYears?: Record<string, number>;
   /** **무엇으로 얻었는가** — 조건 목록이 아니라 실제로 넘은 가지 */
   perkWhy?: Record<string, string>;
+  /** 승부처를 직접 치른 마지막 해 — 한 해에 한 번이다 (`duel.ts`) */
+  duelYear?: number | null;
   /** 승부처 태그·선택지별 성패 누적 — 특수능력 획득 조건의 유일한 새 통계 */
   clutchTally?: Record<string, { win: number; lose: number }>;
   /** 기다리는 인터뷰 (질문 id) */

@@ -9,7 +9,7 @@ import { RNG } from "../src/lib/rng";
 import { rollCandidate } from "../src/lib/player";
 import { newGame } from "../src/lib/career";
 import { seriesOf } from "../src/lib/psgame";
-import { autoPlay } from "./autoplay";
+import { anyDuel, autoPlay } from "./autoplay";
 import type { GameState } from "../src/lib/types";
 
 /** 우리 팀이 그 경기를 이겼다고 못 박는 말 */
@@ -25,7 +25,7 @@ for (let i = 0; i < 120; i++) {
   const kind = i % 2 ? "HITTER" : "PITCHER";
   const p = rollCandidate({ name: "표본", number: 1, kind, position: i % 2 ? "CF" : "SP", bats: "R", throws: "R", styleId: i % 2 ? "gap" : "power_p", armSlot: i % 2 ? undefined : "OVER" }, rng);
   const seen = new Set<string>();
-  autoPlay(newGame(p, "DAG", i * 17), {
+  autoPlay(newGame(p, "DAG", i * 17), { duel: i % 2 ? anyDuel(i) : undefined,
     onStep: (g: GameState) => {
       const push = (stage: string, won: boolean | undefined, key: string,
         c?: { walkoff?: boolean }, r?: { outcome: { title: string; body: string } }) => {

@@ -67,7 +67,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
     <button
       onClick={onDone}
       aria-label="건너뛰기"
-      className="fixed inset-0 z-50 flex w-full flex-col justify-center px-7 text-left"
+      className="fixed inset-0 z-50 flex w-full flex-col justify-center text-center"
       style={{ background: "linear-gradient(165deg, #0a1a2e, #06182c 55%, #030d18)" }}
     >
       {/* 첫 줄은 불 켜진 구장, 눈을 뜨는 순간 고교 운동장으로 바뀐다 */}
@@ -76,7 +76,8 @@ export function Intro({ onDone }: { onDone: () => void }) {
         <Art name="bg-school" y={0.4} eager style={{ position: "absolute", inset: 0, opacity: done < 2 ? 0 : 0.7, transition: "opacity 1.1s" }} />
         <span className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(3,13,24,.35), rgba(3,13,24,.82) 45%, rgba(3,13,24,.9))" }} />
       </span>
-      <div className="relative mx-auto w-full max-w-[460px]">
+      {/* 여백은 이 칸 안에 둔다 — 바깥에 두면 넓은 화면에서 사라져 글이 구장 그림 왼쪽 끝에 붙는다 (실제로 겪음) */}
+      <div className="relative mx-auto w-full max-w-[460px] px-7">
         <div className="text-[10px] font-black uppercase tracking-[0.3em] text-white/35">
           Bottom of the 9th · 2 Outs
         </div>
@@ -87,7 +88,9 @@ export function Intro({ onDone }: { onDone: () => void }) {
           {typing && (
             <p className="text-[17px] font-bold leading-relaxed text-white/90">
               {typing}
-              <span className="ml-0.5 inline-block h-[17px] w-[2px] translate-y-[2px] animate-pulse bg-white/80" />
+              {/* 아직 안 찍힌 글자도 자리는 차지한다 — 안 그러면 가운데 맞춘 줄이 찍힐 때마다 흔들린다 */}
+              <span className="relative"><span className="absolute left-0.5 top-[3px] h-[17px] w-[2px] animate-pulse bg-white/80" /></span>
+              <span className="opacity-0">{LINES[done]?.slice(typing.length)}</span>
             </p>
           )}
         </div>

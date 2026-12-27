@@ -9,7 +9,7 @@ import { RNG } from "../src/lib/rng";
 import { rollCandidate } from "../src/lib/player";
 import { newGame } from "../src/lib/career";
 import { isHitterLine } from "../src/lib/sim";
-import { autoPlay } from "./autoplay";
+import { anyDuel, autoPlay } from "./autoplay";
 import type { GameState, HitterLine, PitcherLine, StatLine } from "../src/lib/types";
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -71,7 +71,7 @@ for (let i = 0; i < 80; i++) {
   const kind = i % 2 ? "HITTER" : "PITCHER";
   const pos = i % 2 ? "CF" : (i % 4 === 0 ? "SP" : "CP");
   const p = rollCandidate({ name: "표본", number: 1, kind, position: pos, bats: "R", throws: "R", styleId: i % 2 ? "gap" : "power_p", armSlot: i % 2 ? undefined : "OVER" }, rng);
-  const done = autoPlay(newGame(p, "DAG", i * 31), {
+  const done = autoPlay(newGame(p, "DAG", i * 31), { duel: i % 2 ? anyDuel(i) : undefined,
     nego: (["push", "accept", "arbitration"] as const)[i % 3],
   });
   {

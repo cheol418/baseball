@@ -1,6 +1,6 @@
 import { ART } from "./artsize";
 import { styleOf } from "./player";
-import type { LevelTag, Notice, Player, SeasonRecord } from "./types";
+import type { ArmSlot, LevelTag, Notice, Player, SeasonRecord } from "./types";
 
 /**
  * 어떤 그림을 쓸지 고르는 **단일 소스**.
@@ -45,6 +45,14 @@ export function figureOf(p: Player, pose: Pose, homer = false): ArtName {
 }
 /** 홈런 더비의 타석 — 포수 뒤에서 본 네 동작. 날씬한 체형은 보통 체형을 조금 좁혀 쓴다 */
 export type BatPose = "ready" | "load" | "hit" | "finish";
+/** 마운드의 다섯 동작 — 포수 뒤에서 본 우투수. 팔 각도마다 젖히고 · 놓고 · 숙이는 그림이 따로 있다 */
+export type ThrowPose = "set" | "kick" | "cock" | "release" | "follow";
+const SLOT_ART: Record<ArmSlot, string> = { OVER: "over", THREE_QUARTER: "tq", SIDE: "side", UNDER: "under" };
+export function onMound(slot: ArmSlot, pose: ThrowPose): ArtName {
+  if (pose === "set") return "throw-set";
+  if (pose === "kick") return "throw-kick";
+  return `throw-${SLOT_ART[slot]}-${pose}` as ArtName;
+}
 export const atBat = (body: Body, pose: BatPose) => `bat-${body === "heavy" ? "heavy" : "mid"}-${pose}` as ArtName;
 
 /**

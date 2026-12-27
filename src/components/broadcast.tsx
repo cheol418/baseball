@@ -8,6 +8,8 @@ import { TOURNAMENTS, clutchGameIndex } from "@/lib/national";
 import { isRotationRole, roleShift, roleTier } from "@/lib/roles";
 import { RNG } from "@/lib/rng";
 import { amateurSlot, type Clutch, type ClutchResult } from "@/lib/clutch";
+import { canDuel } from "@/lib/career";
+import { foeOf, type DuelEnd } from "@/lib/duel";
 import { ClutchCard, ClutchReveal } from "@/components/clutch";
 import { Art, Banner, Figure } from "@/components/art";
 import { figureOf, groundOf, NATIONAL_COLOR, SCHOOL_COLOR, type ArtName, type Pose } from "@/lib/art";
@@ -579,7 +581,7 @@ function loadingOf(g: GameState, kind: BroadcastKind): { title: string; subtitle
 export function Broadcast({ g, kind, onDone, onAction, busy = false }: {
   g: GameState; kind: BroadcastKind; onDone: () => void;
   /** 중계 도중 상태를 바꿔야 할 때 (승부처) */
-  onAction?: (a: { type: "RESOLVE_CLUTCH"; choice: string; where?: "AS" | "INTL" | "PS" | "AM" }) => void;
+  onAction?: (a: { type: "RESOLVE_CLUTCH"; choice: string; where?: "AS" | "INTL" | "PS" | "AM"; hand?: DuelEnd }) => void;
   busy?: boolean;
 }) {
   const steps = useMemo(() => buildSteps(g, kind), [g, kind]);
@@ -784,7 +786,8 @@ export function Broadcast({ g, kind, onDone, onAction, busy = false }: {
                   clutch={step.situation}
                   busy={busy}
                   dark
-                  onPick={(id) => onAction?.({ type: "RESOLVE_CLUTCH", choice: id, where: step.where })}
+                  foe={canDuel(g) ? foeOf(step.where, step.where === "AM" ? g.seasons[g.lastSeasonIndex ?? -1]?.level : step.level) : null}
+                  onPick={(id, hand) => onAction?.({ type: "RESOLVE_CLUTCH", choice: id, where: step.where, hand })}
                 />
               )}
             </div>

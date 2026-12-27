@@ -28,6 +28,7 @@ const find = (hash) => {
 const HIT = ["stance", "swing", "joy", "down"];
 const PIT = ["set", "kick", "joy", "down"];
 const BAT = ["ready", "load", "hit", "finish"];
+const ARM = ["cock", "release", "follow"];
 const as = (p, l) => l.map((x) => `${p}-${x}`);
 const SHEETS = [
   ["3c86d464", as("mid-rookie", HIT)], ["d8ab4d75", as("mid-prime", HIT)], ["effb2628", as("mid-vet", HIT)],
@@ -39,6 +40,9 @@ const SHEETS = [
   ["b3e7cd89", as("back", ["stance", "swing", "set", "follow"])],
   // 홈런 더비 — 포수 뒤에서 본 우타자. 네 동작이 같은 사람·같은 헬멧이다
   ["3d648320", as("bat-mid", BAT)], ["0cd7924d", as("bat-heavy", BAT)],
+  // 직접 승부 — 포수 뒤에서 본 우투수. 팔 각도 넷, 다섯 동작이 같은 사람이다
+  ["06c19148", ["throw-set", ...as("throw-over", ARM)]], ["8c943573", ["throw-kick", ...as("throw-tq", ARM)]],
+  ["e1130877", ["throw-side-kick", ...as("throw-side", ARM)]], ["0437f675", ["throw-under-kick", ...as("throw-under", ARM)]],
   ["f835173a", as("mgr", ["stern", "warm", "analyst", "fiery"])],
   ["83032bba", as("mate", ["star", "catcher", "vet", "rookie"]), "quarter"],
   ["20474479", as("opp", ["pitcher", "batter", "catcher", "umpire"])],
@@ -92,6 +96,7 @@ const SCENES = [
 
 /** 원본에는 있지만 아직 부르는 화면이 없는 것 — 번들에 싣지 않는다. 쓰게 되면 여기서 뺀다 */
 const IDLE = new Set(["run-slide", "run-fist", "hr-follow", "hr-toss", "hr-arms", "back-swing", "back-follow", "bg-snow",
+  "throw-side-kick", "throw-under-kick", // 다리를 드는 동작은 스리쿼터와 같이 쓴다 (언더핸드는 신발에 상표 같은 무늬가 찍혔다)
   // 겁먹은 얼굴 · 검은 모자라 전신 그림으로 바꿨다 (lib/art.ts portraitFor)
   "face-heavy-prime", "face-heavy-rookie", "face-slim-rookie"]);
 
@@ -212,9 +217,29 @@ async function save(name, px, w, h, mask, q) {
   manifest[name] = [w, h, mask ? 1 : 0];
 }
 
+/**
+ * 투구 그림은 생성 도구의 ✦가 발 위에 겹쳐 찍혔다. 흰색을 일정한 농도로 얹은 것이라 덜어내면 아래 색이 돌아온다.
+ * 모양은 ✦가 빈 배경에만 놓인 오버핸드 원본에서 뜬다.
+ */
+const STAR = { from: "06c19148", on: ["06c19148", "8c943573", "e1130877", "0437f675"], box: [1194, 604, 1244, 656] };
+/** 언더핸드의 뒷발 신발에 실존 상표 같은 흰 무늬가 찍혔다 — 자른 그림의 [x0, y0, x1, y1] 안을 신발 색으로 덮는다 */
+const LOGO = { "throw-under-cock": [122, 287, 137, 306], "throw-under-release": [148, 246, 159, 262], "throw-under-follow": [10, 205, 23, 223] };
+let starMap;
+const starOf = () => (starMap ??= sharp(find(STAR.from)).ensureAlpha().raw().toBuffer({ resolveWithObject: true }).then(({ data, info }) => {
+  const [x0, y0, x1, y1] = STAR.box, m = [], base = data[(3 * info.width + 1300) * 4 + 2];
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const v = (data[(y * info.width + x) * 4 + 2] - base) / (255 - base);
+    if (v > 0.03) m.push([y * info.width + x, Math.min(0.31, v)]);
+  }
+  return m;
+}));
+
 async function sheet([hash, names, cut]) {
   const { data, info } = await sharp(find(hash)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const { width: w, height: h } = info;
+  if (STAR.on.includes(hash)) for (const [p, a] of await starOf()) for (let k = 0; k < 3; k++) {
+    data[p * 4 + k] = Math.min(255, Math.max(0, (data[p * 4 + k] - a * 255) / (1 - a)));
+  }
   const G = [0, 1, 2].map((k) => { const v = []; for (let x = 0; x < w; x += 7) v.push(data[(3 * w + x) * 4 + k]); return v.sort((a, b) => a - b)[v.length >> 1]; });
   const kG = G[1] - Math.max(G[0], G[2]);
   for (let p = 0; p < w * h; p++) {
@@ -255,6 +280,13 @@ async function sheet([hash, names, cut]) {
         if (!solid(x, y) && !(solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1))) gone.push((y * cw + x) * 4 + 3);
       }
       for (const o of gone) px[o] = 0;
+    }
+    if (LOGO[name]) {
+      const [a, b, c2, d] = LOGO[name];
+      for (let y = b; y < d; y++) for (let x = a; x < c2; x++) {
+        const o = (y * cw + x) * 4;
+        if (px[o + 3] > 200 && Math.max(px[o], px[o + 1], px[o + 2]) > 62) { px[o] = 45; px[o + 1] = 50; px[o + 2] = 53; }
+      }
     }
     const mask = /^(opp|civ)-/.test(name) ? null : splitUniform(px, cw, ch, FULL);
     await save(name, px, cw, ch, mask, 80);

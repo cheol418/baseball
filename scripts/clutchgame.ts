@@ -9,7 +9,7 @@ import { RNG } from "../src/lib/rng";
 import { rollCandidate } from "../src/lib/player";
 import { newGame } from "../src/lib/career";
 import { clutchGameIndex } from "../src/lib/national";
-import { autoPlay } from "./autoplay";
+import { anyDuel, autoPlay } from "./autoplay";
 import type { GameState, StatLine } from "../src/lib/types";
 
 const games = (l: StatLine) => (l as { g: number }).g ?? 0;
@@ -22,7 +22,7 @@ for (let i = 0; i < 120; i++) {
   const kind = i % 2 ? "HITTER" : "PITCHER";
   const p = rollCandidate({ name: "표본", number: 1, kind, position: i % 2 ? "CF" : "SP", bats: "R", throws: "R", styleId: i % 2 ? "gap" : "power_p", armSlot: i % 2 ? undefined : "OVER" }, rng);
   const seen = new Set<string>();
-  autoPlay(newGame(p, "DAG", i * 19), {
+  autoPlay(newGame(p, "DAG", i * 19), { duel: i % 2 ? anyDuel(i) : undefined,
     onStep: (g: GameState) => {
       const push = (stage: string, key: string, label: string, n: number) => {
         if (seen.has(key)) return;

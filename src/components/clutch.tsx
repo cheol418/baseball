@@ -2,8 +2,10 @@
 
 import { Fragment, useState } from "react";
 import { Art, Figure, SceneArt } from "@/components/art";
+import { DuelOverlay, useDuelArt } from "@/components/duel";
 import { bodyOf, figureOf, sceneOf, type ArtName } from "@/lib/art";
 import type { Clutch, ClutchOutcome, ClutchResult } from "@/lib/clutch";
+import type { DuelEnd } from "@/lib/duel";
 import { useBgm, useSfxOnce } from "@/lib/sound";
 import type { Player } from "@/lib/types";
 
@@ -107,12 +109,34 @@ function Decide({ dark, busy, onClick }: { dark?: boolean; busy: boolean; onClic
   );
 }
 
-export function ClutchCard({ clutch, onPick, busy, dark = false, art }: {
-  clutch: Clutch; onPick: (id: string) => void; busy: boolean; art: ClutchArt;
+export function ClutchCard({ clutch, onPick, busy, dark = false, art, foe = null }: {
+  clutch: Clutch; onPick: (id: string, hand?: DuelEnd) => void; busy: boolean; art: ClutchArt;
+  /** 직접 치를 수 있으면 상대의 수준, 올해 이미 썼으면 null */
+  foe?: number | null;
   /** 중계 화면(어두운 배경) 안에서 쓰는가 */
   dark?: boolean;
 }) {
   const [sel, setSel] = useState<string | null>(null);
+  const [duel, setDuel] = useState(false);
+  useDuelArt(art.p, foe !== null);
+  /** 버튼 대신 내 손으로 — 한 해에 한 번이라 어디에 쓸지가 선택이 된다 */
+  const mine = foe !== null && (
+    <>
+      <button type="button" onClick={() => setDuel(true)} disabled={busy}
+        className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-[#0b1a2d] disabled:opacity-50"
+        style={{ background: "linear-gradient(180deg, #ffe08a, #ffc93a)", boxShadow: "0 3px 0 rgba(0,0,0,.35)" }}>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-black">{art.p.kind === "PITCHER" ? "직접 던진다" : "직접 친다"}</span>
+          <span className="mt-0.5 block text-[11px] font-bold opacity-75">
+            {art.p.kind === "PITCHER" ? "이 타자를 내 손으로 잡는다" : "이 타석을 내 손으로 친다"}
+          </span>
+        </span>
+        <span className="shrink-0 rounded-full bg-[#0b1a2d] px-2.5 py-1 text-[10.5px] font-black text-[#ffd34d]">올해 한 번</span>
+      </button>
+      {duel && <DuelOverlay clutch={clutch} foe={foe} p={art.p} color={art.color} bg={art.bg} onQuit={() => setDuel(false)}
+        onEnd={(e) => { setDuel(false); onPick(clutch.options[0].id, e); }} />}
+    </>
+  );
   // 고르는 동안 심장 소리만 남는다
   useBgm("clutch", 2);
   if (dark) {
@@ -128,6 +152,7 @@ export function ClutchCard({ clutch, onPick, busy, dark = false, art }: {
         <div className="text-[22px] font-black leading-tight">{clutch.title}</div>
         <p className="mt-1.5 text-[12.5px] leading-relaxed opacity-85">{clutch.body}</p>
 
+        {mine && <div className="mt-3">{mine}</div>}
         <div className="mt-3 flex flex-col gap-1.5">
           {clutch.options.map((o) => {
             const on = sel === o.id;
@@ -170,6 +195,7 @@ export function ClutchCard({ clutch, onPick, busy, dark = false, art }: {
       </div>
 
       <div className="px-3.5 py-3">
+        {mine && <div className="mb-3">{mine}</div>}
         <div className="eyebrow mb-2">어떻게 승부할 것인가</div>
         <div className="flex flex-col gap-2">
           {clutch.options.map((o) => {
@@ -272,9 +298,12 @@ export function ClutchReveal({ r, art }: { r: ClutchResult; art: ClutchArt }) {
       </div>
       <div className="after-cut">
         <p className="mt-2.5 text-[12.5px] leading-relaxed opacity-90">{r.outcome.body}</p>
-        <div className="mt-3">
-          <DrawReveal pool={r.pool} hit={r.outcome.id} />
-        </div>
+        {/* 직접 치른 승부에는 나오지 않은 결과라는 것이 없다 */}
+        {r.pool.length > 1 && (
+          <div className="mt-3">
+            <DrawReveal pool={r.pool} hit={r.outcome.id} />
+          </div>
+        )}
       </div>
     </div>
   );

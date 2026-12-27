@@ -5,6 +5,7 @@ import { thirds } from "./sim";
 import { TEAMS } from "./teams";
 import type { AmateurTournament, GameState, HitterLine, PitcherLine, StatLine } from "./types";
 import { clutchBonus, type ClutchTag } from "./ability";
+import type { DuelEnd } from "./duel";
 
 /**
  * 승부처.
@@ -1145,8 +1146,60 @@ export function rollClutch(
   };
 }
 
-/** 고른 대로 승부한다 */
-export function resolveClutch(c: Clutch, optionId: string, s: GameState, rng: RNG): ClutchResult {
+/**
+ * 직접 치르고 온 결말을 승부처의 결과로 옮긴다.
+ *
+ * 값(인지도·신뢰·컨디션)은 뽑기 풀의 같은 결과에서 그대로 가져온다 — 손으로 했다고
+ * 더 쳐주지 않는다. 말은 **방금 본 것**과 어긋나지 않게 필요한 자리만 갈아 끼운다.
+ */
+function duelOutcome(end: DuelEnd, c: Clutch, hitter: boolean): ClutchOutcome {
+  const b = basesOf(c);
+  const of = (pool: Record<string, ClutchOutcome[]>, axis: string, id: string, swap: Partial<ClutchOutcome> = {}) =>
+    ({ ...fitOutcome(pool[axis].find((o) => o.id === id)!, c), ...swap });
+  // 주자가 3루에만 있으면 병살이 안 된다
+  const double = !b.empty && !b.twoOut && (b.loaded || !b.third);
+  if (hitter) switch (end) {
+    case "big": return of(HIT_POOL, "swing", "walkoff");
+    case "homer": return of(HIT_POOL, "swing", "hr");
+    case "double": return of(HIT_POOL, "contact", "clutch2");
+    case "single": return of(HIT_POOL, "contact", "single");
+    case "walk": return b.loaded ? of(HIT_POOL, "patient", "bb_win") : of(HIT_POOL, "patient", "bb");
+    case "k": return of(HIT_POOL, "swing", "swing_k");
+    case "look": return of(HIT_POOL, "patient", "look");
+    case "fly": return of(HIT_POOL, "swing", "swing_fly", { title: "뜬공 아웃", body: "높이 떴지만 야수의 글러브에 들어갔습니다." });
+    case "ground": return double ? of(HIT_POOL, "contact", "gidp") : of(HIT_POOL, "contact", "contact_out", { title: "내야 땅볼", body: "구르는 타구가 내야를 빠져나가지 못했습니다." });
+  }
+  const saved = c.teamWon ? " 타선이 뒤에서 지워줬습니다." : "";
+  switch (end) {
+    case "k": return of(PIT_POOL, "power", "pw_k", { body: "마지막 공에 방망이가 허공을 갈랐습니다." });
+    case "look": return of(PIT_POOL, "power", "k3", { title: "루킹 삼진", body: "마지막 공에 방망이가 나오지 못했습니다. 심판의 손이 올라갔습니다." });
+    case "fly": return of(PIT_POOL, "corner", "fly_out", { title: "뜬공 처리", body: "빗맞은 타구가 높이 떴고, 야수가 여유 있게 잡았습니다." });
+    case "ground": return double ? of(PIT_POOL, "ground", "dp", { body: "땅볼이 유격수, 2루, 1루로 이어졌습니다." })
+      : of(PIT_POOL, "corner", "fly_out", { title: "땅볼 처리", body: "힘없이 구른 타구를 내야가 깔끔하게 처리했습니다." });
+    case "walk": return b.loaded ? of(PIT_POOL, "corner", "bb_allow")
+      : of(PIT_POOL, "ground", "ground_bb", { title: "볼넷 허용", body: "끝내 존에 넣지 못하고 주자를 내보냈습니다." });
+    case "single": return of(PIT_POOL, "power", "pw_hit", b.empty
+      ? { title: "안타 뒤 실점", body: `안타로 내보낸 주자가 결국 홈을 밟았습니다.${saved}` }
+      : { title: "적시타 허용", body: `방망이에 제대로 걸렸습니다. 주자가 홈을 밟았습니다.${saved}` });
+    case "double": return of(PIT_POOL, "power", "pw_hit", {
+      title: "장타 허용", body: `타구가 외야를 갈랐습니다.${b.empty ? " 이 주자가 결국 홈까지 들어왔습니다." : " 주자가 홈을 밟았습니다."}${saved}`,
+    });
+    default: return of(PIT_POOL, "power", "hr_allow", b.empty
+      ? { title: "솔로 피홈런", body: `제대로 맞은 공이 담장을 넘어갔습니다.${saved}`, stat: { hrAllowed: 1, er: 1, h: 1 } }
+      : { body: `제대로 맞은 공이 담장을 넘어갔습니다.${saved}` });
+  }
+}
+
+/** 고른 대로 승부한다. `hand`가 있으면 주사위 대신 직접 치른 결말을 쓴다 */
+export function resolveClutch(c: Clutch, optionId: string, s: GameState, rng: RNG, hand?: DuelEnd): ClutchResult {
+  if (hand) {
+    const hitter = s.player.kind === "HITTER", outcome = duelOutcome(hand, c, hitter);
+    return {
+      monthIndex: c.monthIndex, monthLabel: c.monthLabel,
+      optionId: "duel", optionLabel: hitter ? "직접 친 타석" : "직접 던진 승부",
+      pool: [outcome], outcome, success: outcome.good,
+    };
+  }
   const opt = c.options.find((o) => o.id === optionId) ?? c.options[0];
   const pool = (s.player.kind === "HITTER" ? HIT_POOL : PIT_POOL)[opt.id];
   const good = pool.filter((o) => o.good);
