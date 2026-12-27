@@ -47,6 +47,7 @@ import { teamById } from "@/lib/teams";
 import { Emblem } from "@/components/emblem";
 import { BottomBar, NavIcon } from "@/components/homenav";
 import { useHoldSaveAsk } from "@/components/savefull";
+import { StandingsFold } from "@/components/standings";
 import { SubTabs } from "@/components/ui";
 import { ClutchCard, ClutchReveal } from "@/components/clutch";
 import { Avatar, Banner, HeroArt, PlayerBanner, ShotBanner } from "@/components/art";
@@ -459,7 +460,7 @@ function SeasonReview({ g }: { g: GameState }) {
             : last.level === "MINOR" && <Pill>2군</Pill>}
           {last.level === "ARMY" && <Pill tone="danger">🪖 복무</Pill>}
           {last.allStar && <Pill tone="gold">⭐ 올스타</Pill>}
-          {last.teamRank && <Pill tone={last.teamRank <= 3 ? "gold" : "neutral"}>정규시즌 {last.teamRank}위</Pill>}
+          {last.teamRank && <Pill tone={last.teamRank <= 3 ? "gold" : "neutral"}>정규시즌 {last.teamRank}위{last.teamWL ? ` · ${last.teamWL}` : ""}</Pill>}
           {last.champion && <Pill tone="gold">🏆 한국시리즈 우승</Pill>}
         </div>
 
@@ -965,7 +966,10 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
               </div>
             </div>
           ) : (
+            <>
+            <div className="mb-3"><StandingsFold g={g} tone="card" /></div>
             <Primary onClick={() => run({ type: "PLAY_SECOND_HALF" })} busy={busy} label="후반기 진행 중…">후반기 시작 ⚾</Primary>
+            </>
           )}
         </Wrap>
       );
@@ -975,6 +979,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
         <Wrap eyebrow="October" title="가을야구" art={<PlayerBanner p={p} bg="bg-night" pose="ready" color={suit} />}
           desc={`정규시즌 ${g.teamRank}위로 포스트시즌에 진출했습니다.`}>
           {g.seasonLine && <Strip label="정규시즌 최종" line={g.seasonLine} where={whereLabel(g)} />}
+          <div className="mb-3"><StandingsFold g={g} tone="card" /></div>
           <Primary onClick={() => run({ type: "PLAY_POSTSEASON" })} busy={busy} label="가을야구 진행 중…">가을야구 시작 🍁</Primary>
         </Wrap>
       );
@@ -2298,6 +2303,7 @@ function PlayerTab({ g }: { g: GameState }) {
       {view === "team" && !g.contract && <Section><Empty>아직 프로 구단에 입단하지 않았습니다.</Empty></Section>}
       {view === "team" && g.league && g.contract && (
         <Section eyebrow="League" title="리그 판도">
+          <StandingsFold g={g} open />
           <Fold title="올해 구단 전력" count={`${teamById(g.contract.teamId).short} ${rankOf(g, g.contract.teamId)}위권`}>
             <div className="flex flex-col gap-1">
               {projectedRanks(g).map((r) => {

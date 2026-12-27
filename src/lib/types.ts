@@ -156,6 +156,8 @@ export interface SeasonRecord {
   line: StatLine;
   awards: string[];
   teamRank?: number;
+  /** 그해 팀 승패 — "84승 60패" (없으면 순위표가 생기기 전의 기록) */
+  teamWL?: string;
   champion?: boolean;
   note?: string;
   /** 전반기 성적 (프로 시즌만) */
@@ -442,6 +444,8 @@ export interface GameState {
   manager?: import("./manager").Manager | null;
   /** 리그 판도 — 구단 전력이 해마다 움직인다 (평균은 고정) */
   league?: import("./league").League | null;
+  /** 순위표 — 열 팀의 맞대결 승수. 다음 시즌 전반기를 치를 때까지 남는다 */
+  standings?: import("./standings").Standings | null;
 
   /* --- 시즌 진행 --- */
   /** 직전에 치른 반기의 월별 성적 (중계 재생용) */
@@ -717,6 +721,8 @@ export interface TransferTarget {
 export interface PostseasonRound {
   name: string;
   opponent: string;
+  /** 상대의 정규시즌 순위 (없으면 이 값을 적기 전의 세이브 — `psgame.ts`가 짐작한다) */
+  oppRank?: number;
   win: boolean;
   score: string;
   /** 해당 시리즈에서의 개인 기록 */

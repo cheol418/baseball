@@ -556,7 +556,7 @@ export function seriesOf(ps: PostseasonResult, i: number, who: string, year: num
   const [need, oppNeed] = old ? [1, 1] : winsNeeded(r.name, ps.seed);
   return {
     name: r.name, opponent: r.opponent, win: r.win, need, oppNeed, maxGames: max,
-    myRank: ps.seed, oppRank: oppRankOf(r.name, ps.seed, new RNG(hash(`${key}|rank`))),
+    myRank: ps.seed, oppRank: r.oppRank ?? oppRankOf(r.name, ps.seed, new RNG(hash(`${key}|rank`))),
     homeGames: home.slice(0, max).flatMap((h, k) => (h ? [k + 1] : [])),
     games, clutchGame: plan.clutch,
   };

@@ -33,6 +33,40 @@ export function winsNeeded(name: string, seed: number): [number, number] {
 /** 1승 1패로 끝나는 시리즈는 와일드카드뿐이다 — 왜 갈렸는지 덧붙인다 */
 export const evenNote = (score: string) => (score === "1승 1패" ? " · 4위가 1승을 안고 시작" : "");
 
+/** 한 경기를 이길 확률 — 전력 차이로만 본다 */
+const edgeOf = (mine: number, theirs: number) => clamp(0.5 + (mine - theirs) * 0.011, 0.22, 0.78);
+
+/** 시리즈 하나의 전적 `[이긴 수, 진 수]` */
+function playSeries(edge: number, [need, oppNeed]: [number, number], rng: RNG): [number, number] {
+  let w = 0, l = 0;
+  while (w < need && l < oppNeed) {
+    if (rng.chance(edge)) w++;
+    else l++;
+  }
+  return [w, l];
+}
+
+/**
+ * 이번 시리즈 상대의 정규시즌 순위.
+ *
+ * 올라가는 길에서는 **기다리고 있는 팀**을 만난다 — 3위, 2위, 1위 순으로 세진다.
+ * 내가 기다리는 쪽(1~3위의 첫 시리즈)이면 아래 대진을 실제로 치러 올라온 팀이다.
+ * 예전엔 전력이 센 팀부터 꺼내 써서, 와일드카드 상대가 리그 최강이고
+ * 한국시리즈로 갈수록 약해졌다.
+ */
+function rivalRank(name: string, seed: number, power: (rank: number) => number, rng: RNG): number {
+  if (name === "와일드카드") return 9 - seed;
+  const host = { 준플레이오프: 3, 플레이오프: 2, 한국시리즈: 1 }[name]!;
+  if (seed !== host) return host;
+  let up = 5;
+  for (const [round, upper] of [["와일드카드", 4], ["준플레이오프", 3], ["플레이오프", 2]] as const) {
+    if (upper <= seed) break;
+    const need = winsNeeded(round, upper);
+    if (playSeries(edgeOf(power(upper), power(up)), need, rng)[0] === need[0]) up = upper;
+  }
+  return up;
+}
+
 /** 가을야구 진출 커트라인 */
 export const PS_CUT = 5;
 
@@ -44,6 +78,8 @@ export function simPostseason(
    * 누구인지도 올해 전력으로 정해져야 한다.
    */
   power: (id: string) => number = (id) => teamById(id).power,
+  /** 정규시즌 순위대로의 팀 id. 순위표가 없던 세이브면 비어 있다 */
+  order?: string[],
 ): PostseasonResult {
   const myTeam = teamById(teamId);
   const myPower = power(teamId);
@@ -52,20 +88,18 @@ export function simPostseason(
   let alive = true;
   let champion = false;
 
-  const ladder = LADDER[clamp(seed, 1, 5)] ?? [];
-  // 상대는 상위 시드일수록 강하다
-  const pool = TEAMS.filter((t) => t.id !== teamId).sort((a, b) => power(b.id) - power(a.id));
+  const mySeed = clamp(seed, 1, 5);
+  // 내 순위를 뺀 자리를 나머지 팀이 순위표 순으로 채운다 (순위표가 없으면 올해 전력 순)
+  const others = TEAMS.filter((t) => t.id !== teamId)
+    .sort((a, b) => (order ? order.indexOf(a.id) - order.indexOf(b.id) : power(b.id) - power(a.id)));
+  const teamAt = (rank: number) => others[rank < mySeed ? rank - 1 : rank - 2];
 
-  for (let i = 0; i < ladder.length && alive; i++) {
-    const name = ladder[i];
-    const opp = pool[Math.min(i, pool.length - 1)];
-    const [need, oppNeed] = winsNeeded(name, seed);
-    let myWins = 0, oppWins = 0;
-    const edge = clamp(0.5 + (myPower - power(opp.id)) * 0.011, 0.22, 0.78);
-    while (myWins < need && oppWins < oppNeed) {
-      if (rng.chance(edge)) myWins++;
-      else oppWins++;
-    }
+  for (const name of LADDER[mySeed]) {
+    if (!alive) break;
+    const oppRank = rivalRank(name, mySeed, (r) => power(teamAt(r).id), rng);
+    const opp = teamAt(oppRank);
+    const [need, oppNeed] = winsNeeded(name, mySeed);
+    const [myWins, oppWins] = playSeries(edgeOf(myPower, power(opp.id)), [need, oppNeed], rng);
     const win = myWins >= need;
     // 선수 성적 — 시리즈 경기 수만큼만
     const games = myWins + oppWins;
@@ -81,7 +115,7 @@ export function simPostseason(
       : fitDecisions(simPitcher({ ...inp, role: p.position === "SP" ? "선발" : p.position === "CP" ? "마무리" : "불펜", minGames: 1 }), myWins, oppWins);
     lines.push(line);
 
-    rounds.push({ name, opponent: opp.name, win, score: `${myWins}승 ${oppWins}패`, line });
+    rounds.push({ name, opponent: opp.name, oppRank, win, score: `${myWins}승 ${oppWins}패`, line });
 
     if (!win) alive = false;
     else if (name === "한국시리즈") champion = true;

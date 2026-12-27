@@ -34,7 +34,7 @@ export function FastRecap({ r, busy, onAgain, onClose }: {
         {season && (
           <>
             <div className="mb-2 mt-0.5 text-[11.5px] font-semibold text-[var(--ink-3)]">
-              {season.teamName} · {level} {season.role}{season.teamRank ? ` · 팀 ${season.teamRank}위` : ""}
+              {season.teamName} · {level} {season.role}{season.teamRank ? ` · 팀 ${season.teamRank}위${season.teamWL ? ` (${season.teamWL})` : ""}` : ""}
             </div>
             <KeyStats line={season.line} awards={season.awards} />
           </>

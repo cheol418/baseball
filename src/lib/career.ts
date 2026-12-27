@@ -20,6 +20,7 @@ import { rollBarracks, serviceOptionById } from "./military";
 import { ABILITIES, abilityById, mergeEffects, type AbilityContext } from "./ability";
 import { advanceSquad, blockerOf, competeAdjust, makeSquad, type Mate } from "./squad";
 import { makeManager, managerFit, managerStyle, managerView, shouldReplace, trustOnChange } from "./manager";
+import { isFinal, newStandings, playMonth, recordText, rowOf, tableOf } from "./standings";
 import { advanceLeague, newLeague, powerOf, projectedRanks, teamPhase } from "./league";
 import { josa } from "./josa";
 import { applyInterview, INTERVIEWS, mediaContext, pickInterview } from "./media";
@@ -1651,6 +1652,37 @@ const turnOf = (prev: MonthLine | undefined, level: LevelTag) => ({
 });
 
 /** 한 반기를 월 단위로 치른다 — 매달 끝에 엔트리가 바뀔 수 있다 */
+/**
+ * 순위표를 그달까지 채운다. 이미 치른 달은 다시 치르지 않는다.
+ *
+ * 전역하는 해는 올스타부터 합류하므로 비어 있는 전반기도 여기서 메운다.
+ * 엔진 주사위와 섞지 않는다 — 씨앗만 빌려 따로 굴린다.
+ */
+function playStandings(s: GameState, through: number, lines: MonthLine[]) {
+  const cal = [...H1_MONTHS, ...H2_MONTHS];
+  let st = s.standings?.year === s.year ? s.standings : newStandings(s.year);
+  const rng = new RNG(s.seed ^ 0x5bd1e995);
+  for (let i = st.months.length; i < through; i++) {
+    const at = lines.findIndex((x) => x.key === cal[i].key);
+    const mine = at >= 0 && lines[at].level === "KBO" ? lines[at].line : null;
+    const later = at >= 0 ? lines.slice(at + 1).reduce((a, x) => a + (x.level === "KBO" ? x.line.g : 0), 0) : 0;
+    const p = mine && !isHitterLine(mine) ? mine : null;
+    /**
+     * 전반기는 두세 경기 덜 잡는다. 전반기에 다친 선수는 성한 후반기에 제 몫을 몰아
+     * 뛰는데, 남은 경기가 빠듯하면 내가 팀보다 많이 뛴 달이 생긴다.
+     * 전반기를 다 뛴 해에는 `playMonth`가 내 출장만큼 도로 늘린다.
+     */
+    const cume = cal.slice(0, i + 1).reduce((a, m) => a + m.share, 0) * (i < H1_MONTHS.length ? 0.97 : 1);
+    st = playMonth(
+      st, cal[i], i === cal.length - 1 ? 1 : cume, later,
+      (id) => powerOf(s, id),
+      mine && s.contract ? { teamId: s.contract.teamId, games: mine.g, war: mine.war, wins: p ? p.w + p.sv : 0, losses: p?.l ?? 0 } : null,
+      rng,
+    );
+  }
+  s.standings = st;
+}
+
 function playHalf(
   s: GameState, rng: RNG,
   months: readonly { key: string; label: string; share: number }[],
@@ -2037,6 +2069,7 @@ function closeSeason(s: GameState, rng: RNG) {
     line: regular,
     awards: [...new Set(awards)],
     teamRank: s.teamRank ?? undefined,
+    teamWL: s.teamRank && team && s.standings?.year === s.year ? recordText(rowOf(s.standings, team.id)!) : undefined,
     champion: s.postseason?.champion ?? false,
     byLevel: s.seasonByLevel && s.seasonByLevel.KBO && s.seasonByLevel.MINOR
       ? { KBO: s.seasonByLevel.KBO, MINOR: s.seasonByLevel.MINOR }
@@ -2671,6 +2704,7 @@ export function advance(prev: GameState, action: Action): GameState {
     case "PLAY_FIRST_HALF": {
       runTournament(s, rng, "PRE");
       s.monthLines = playHalf(s, rng, H1_MONTHS);
+      playStandings(s, H1_MONTHS.length, s.monthLines);
       s.halfLine = mergeLines(s.monthLines.map((m) => m.line));
       s.liveHalf = "H1";
       s.phase = "HALF_REVIEW";
@@ -2685,6 +2719,7 @@ export function advance(prev: GameState, action: Action): GameState {
         logAllStarGame(s, s.allStarGame);
       }
       s.monthLines = playHalf(s, rng, H2_MONTHS, true);
+      playStandings(s, H1_MONTHS.length + H2_MONTHS.length, s.monthLines);
       s.seasonLine = mergeLines([s.halfLine, ...s.monthLines.map((m) => m.line)]);
       s.liveHalf = "H2";
       s.phase = "HALF_REVIEW";
@@ -2766,8 +2801,9 @@ export function advance(prev: GameState, action: Action): GameState {
       runTournament(s, rng, "LATE");
       const team = s.contract ? teamById(s.contract.teamId) : null;
       if (s.seasonLevel === "KBO" && team && s.seasonLine) {
-        const strength = powerOf(s, team.id) + s.seasonLine.war * 0.8 + rng.normal() * 8;
-        s.teamRank = clamp(Math.round(11 - (strength - 50) * 0.26), 1, 10);
+        // 순위표가 없던 세이브는 후반기 중계 중에 들어올 수 있다 — 빈 달을 메운다
+        playStandings(s, H1_MONTHS.length + H2_MONTHS.length, s.monthLines ?? []);
+        s.teamRank = rowOf(s.standings!, team.id)!.rank;
       } else {
         s.teamRank = null;
       }
@@ -2898,7 +2934,8 @@ export function advance(prev: GameState, action: Action): GameState {
     case "PLAY_POSTSEASON": {
       const team = s.contract ? teamById(s.contract.teamId) : null;
       if (team && s.teamRank) {
-        s.postseason = simPostseason(s.player, team.id, s.teamRank, s.seasonAvailability, rng, (id) => powerOf(s, id));
+        s.postseason = simPostseason(s.player, team.id, s.teamRank, s.seasonAvailability, rng, (id) => powerOf(s, id),
+          s.standings?.year === s.year && isFinal(s.standings) ? tableOf(s.standings).map((r) => r.id) : undefined);
         const last = s.postseason.rounds[s.postseason.rounds.length - 1];
         // 승부처는 마지막 시리즈의 한 타석이다 — 그 시리즈의 결과에 말을 맞춘다
         s.postseason.clutchSituation = rollStageClutch("PS", s, rng, "가을야구", last?.win, "", [], (() => {
@@ -3142,6 +3179,8 @@ export function advance(prev: GameState, action: Action): GameState {
       s.halfLine = emptyLine(p.kind);
       // 스프링캠프를 건너뛰고 곧바로 시즌에 합류한다 (후반기만 뛸 수 있다)
       openSeason(s, rng, 0, 0.8);
+      // 리그는 나 없이 전반기를 치렀다 — 안 채우면 입대 전 해의 순위표가 떠 있다 (실제로 겪음)
+      playStandings(s, H1_MONTHS.length, []);
       // 반 시즌만 뛰는 해에 "1군 잔류 70%"는 채울 수 없는 목표다 (실제로 겪음)
       s.seasonGoal = null;
       s.logs = s.logs.filter((l) => !(l.year === s.year && l.title === "구단이 제시한 목표"));

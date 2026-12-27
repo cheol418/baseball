@@ -1,15 +1,19 @@
 /**
- * 가을야구 와일드카드 — 순위별 통과율·한국시리즈·우승과, 전적이 규칙에 맞는지.
+ * 가을야구 — 순위별 와일드카드 통과율·한국시리즈·우승과, 전적·상대가 규칙에 맞는지.
  *
  * 최대 2경기, 모두 4위 홈. 4위는 한 번만 이기면, 5위는 두 번 다 이겨야 통과한다.
  * 전적은 **실제로 치른 경기만** 센다 (4위가 안고 시작한 1승은 전적이 아니다).
+ * 상대는 정규시즌 순위대로다 — 올라갈수록 순위가 높은 팀을 만난다.
  * `npx tsx scripts/wildcard.ts [커리어 수] [시작 번호]` — 크게 잴 때는 번호를 나눠 동시에 돌린다
  */
 import { newGame } from "../src/lib/career";
+import { powerOf } from "../src/lib/league";
 import { rollCandidate } from "../src/lib/player";
 import { seriesOf } from "../src/lib/psgame";
 import { RNG } from "../src/lib/rng";
-import type { PostseasonResult } from "../src/lib/types";
+import { tableOf } from "../src/lib/standings";
+import { TEAMS } from "../src/lib/teams";
+import type { GameState, PostseasonResult } from "../src/lib/types";
 import { autoPlay } from "./autoplay";
 
 const N = Number(process.argv[2] ?? 400), FROM = Number(process.argv[3] ?? 0);
@@ -43,10 +47,30 @@ function look(ps: PostseasonResult, who: string, year: number) {
   if (s.games.some((q) => q.home !== (ps.seed === 4))) fail("4위 홈이 아닌 경기");
 }
 
+/** 라운드별 상대 전력 — 그해 전력은 시즌이 닫힐 때까지만 볼 수 있다 */
+const rivals = new Map<string, { n: number; power: number; rank: number }>();
+function meet(g: GameState) {
+  const ps = g.postseason!, table = tableOf(g.standings!);
+  let prevRank = 9;
+  for (const r of ps.rounds) {
+    const id = TEAMS.find((t) => t.name === r.opponent)!.id, pw = powerOf(g, id), rank = r.oppRank!;
+    if (rank === ps.seed || rank < 1 || rank > 5) fail("있을 수 없는 상대 순위");
+    if (table[rank - 1].id !== id) fail("상대 순위 ↔ 순위표");
+    if (rank >= prevRank) fail("올라갔는데 순위가 더 낮은 상대");
+    prevRank = rank;
+    const k = `${ps.seed}위 ${r.name}`, c = rivals.get(k) ?? { n: 0, power: 0, rank: 0 };
+    c.n++; c.power += pw; c.rank += rank; rivals.set(k, c);
+  }
+}
+
 for (let i = FROM; i < FROM + N; i++) {
   const [kind, position, styleId] = WHO[i % WHO.length];
   const p = rollCandidate({ name: `표본${i}`, number: 1, kind, position, bats: "R", throws: "R", styleId }, new RNG(9100 + i * 13));
-  const g = autoPlay(newGame(p, "DAG", 4000 + i * 37), { college: i % 3 === 0, clutchPick: i % 3 });
+  const met = new Set<number>();
+  const g = autoPlay(newGame(p, "DAG", 4000 + i * 37), {
+    college: i % 3 === 0, clutchPick: i % 3,
+    onStep: (s) => { if (s.phase === "SEASON_END" && s.postseason && !met.has(s.year)) { met.add(s.year); meet(s); } },
+  });
   for (const rec of g.seasons) {
     if (rec.level === "KBO") seasons++;
     if (rec.ps) look(rec.ps, g.player.name, rec.year);
@@ -62,6 +86,11 @@ for (let s = 1; s <= 5; s++) {
 }
 const champ = rows.reduce((a, r) => a + r.champ, 0);
 console.log(`  우승 ${champ}회 · 커리어당 ${(champ / N).toFixed(2)} · 4·5위 우승 ${rows[4].champ + rows[5].champ}회`);
+console.log("■ 라운드별 상대 (평균 전력 · 평균 순위)");
+for (let k = 1; k <= 5; k++) {
+  console.log(`  ${k}위  ${[...rivals].filter(([x]) => x.startsWith(`${k}위`)).sort((a, b) => b[1].n - a[1].n)
+    .map(([x, v]) => `${x.slice(3)} ${(v.power / v.n).toFixed(1)}·${(v.rank / v.n).toFixed(1)}위`).join(" → ")}`);
+}
 console.log("■ 와일드카드 전적");
 for (const [k, v] of [...scores].sort()) console.log(`  ${k}  ${v}`);
 console.log(`■ 어긋남 ${bad.size}종 (0이어야 한다)`);

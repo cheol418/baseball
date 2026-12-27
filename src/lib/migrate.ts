@@ -73,6 +73,8 @@ export function migrateSave(raw: unknown): GameState | null {
   def("manager", null);
   // 리그 판도 — 없으면 다음 스프링캠프에서 기본값으로 시작한다
   def("league", null);
+  // 순위표 — 없으면 다음 반기에 빈 달부터 채운다
+  def("standings", null);
   def("seasonRoleGames", null);
   def("liveHalf", null);
   def("retireRefusedYear", null);

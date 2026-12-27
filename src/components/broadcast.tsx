@@ -19,7 +19,8 @@ import { sfx, useBgm } from "@/lib/sound";
 import type { SfxName } from "@/lib/soundlist";
 import { TEAMS, teamById } from "@/lib/teams";
 import { powerOf } from "@/lib/league";
-import { LADDER, evenNote } from "@/lib/postseason";
+import { gapText, recordText, tableOf, type StandingRow } from "@/lib/standings";
+import { LADDER, PS_CUT, evenNote } from "@/lib/postseason";
 import { seriesOf, type PsGame, type PsSeries } from "@/lib/psgame";
 import { MatchPanel, PsGamePanel, type Sides } from "@/components/psboard";
 import type {
@@ -36,6 +37,8 @@ type Step =
       potm?: boolean; level?: MonthLine["level"]; role?: string;
       /** 다쳐서 비운 달 — 까닭과 돌아올 때를 그 자리에서 말한다 */
       absence?: Absence | null;
+      /** 그 달까지의 우리 팀 성적 — "3위 · 48승 38패" */
+      standing?: string;
       /** 그달의 기사와 댓글 — 반응이 시즌 끝이 아니라 달마다 돌아온다 */
       buzz?: Buzz;
     }
@@ -152,6 +155,13 @@ function cuesOf(st: Step, pitcher: boolean): [SfxName, number?][] {
   }
 }
 
+function standingText(rows: StandingRow[], teamId?: string): string | undefined {
+  const me = rows.find((r) => r.id === teamId);
+  if (!me) return undefined;
+  const tied = rows.filter((r) => r.rank === me.rank).length > 1;
+  return `${tied ? "공동 " : ""}${me.rank}위 · ${recordText(me)}`;
+}
+
 function buildSteps(g: GameState, kind: BroadcastKind): Step[] {
   // 태극마크는 리그 일정과 분리해 따로 보여준다
   if (kind === "INTL") {
@@ -242,6 +252,9 @@ function buildSteps(g: GameState, kind: BroadcastKind): Step[] {
       : "짧은 휴식을 마치고 순위 싸움에 들어갑니다.",
   });
   const team = g.contract ? teamById(g.contract.teamId) : null;
+  // 순위는 **그 달까지만** 본다 — 반기 계산은 이미 끝나 있어서 마지막 순위를 쓰면 앞질러 말한다
+  const tableAt = (upto: number) => (g.standings?.year === g.year ? tableOf(g.standings, upto) : []);
+  const before = kind === "H2" ? 4 : 0;
   for (let i = 0; i < months.length; i++) {
     const m = months[i];
     const form = judgeMonthForm(m.line, m.level);
@@ -261,6 +274,7 @@ function buildSteps(g: GameState, kind: BroadcastKind): Step[] {
       level: m.level,
       role: m.role,
       absence: absenceOf(g, m.label, m.line.g),
+      standing: standingText(tableAt(before + i + 1), team?.id),
       /**
        * 기사·댓글은 **아마추어 단계에는 붙지 않는다** — 고교·대학은 월 카드가
        * 아니라 전국대회 카드(`hs`)로 흘러가고, 거기에 프로의 말을 붙이면
@@ -305,16 +319,25 @@ function buildSteps(g: GameState, kind: BroadcastKind): Step[] {
      */
     steps.push({
       kind: "card", icon: "🛋️", title: "전반기 종료",
-      body: "전반기가 끝났습니다. 올스타 브레이크로 넘어갑니다.", tone: "neutral",
+      body: [standingText(tableAt(4), team?.id), team && gapText(tableAt(4), team.id)].filter(Boolean).join(" · ")
+        || "올스타 브레이크로 넘어갑니다.",
+      tone: "neutral",
     });
   } else {
-    const rank = g.teamRank;
-    steps.push(rank
+    /**
+     * `g.teamRank`는 이 중계가 끝난 뒤(`FINISH_HALF`)에 정해진다 — 그걸 읽던 때는
+     * 몇 위로 끝나든 "시즌 종료"만 떴다. (실제로 겪음) 순위표는 이미 다 찼으니 거기서 본다.
+     */
+    const row = tableAt(7).find((r) => r.id === team?.id);
+    const fall = !!row && row.rank <= PS_CUT;
+    // 2군에서 시즌을 마치면 팀이 가을야구에 가도 나는 못 간다
+    const mine = g.seasonLevel === "KBO";
+    steps.push(row
       ? {
-          kind: "card", icon: rank <= 5 ? "🍁" : "🏁",
-          title: `정규시즌 ${rank}위`,
-          body: rank <= 5 ? "가을야구 진출!" : "시즌이 끝났습니다.",
-          tone: rank <= 5 ? "good" : "neutral",
+          kind: "card", icon: fall ? "🍁" : "🏁",
+          title: `정규시즌 ${row.rank}위`,
+          body: `${recordText(row)}. ${!fall ? "시즌이 끝났습니다." : mine ? "가을야구 진출!" : "팀은 가을야구에 가지만 1군 엔트리에는 들지 못했습니다."}`,
+          tone: fall && mine ? "good" : "neutral",
         }
       : { kind: "card", icon: "🏁", title: "시즌 종료", body: "한 해가 마무리되었습니다.", tone: "neutral" });
   }
@@ -887,7 +910,10 @@ function MonthPanel({ step, p, color }: { step: Extract<Step, { kind: "month" }>
       </div>}
 
       <div className="mt-3 rounded-xl bg-black/20 px-3 py-2">
-        <div className="text-[9px] font-black uppercase tracking-[0.16em] opacity-55">누적</div>
+        <div className="flex items-baseline justify-between gap-2 text-[9px] font-black tracking-[0.16em]">
+          <span className="opacity-55">누적</span>
+          {step.standing && <span className="tabular text-[10.5px] tracking-normal opacity-80">팀 {step.standing}</span>}
+        </div>
         <div className="tabular mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11.5px] font-bold">
           {cells(step.cume).map((c) => (
             <span key={c.k}><span className="opacity-60">{c.k}</span> {c.v}</span>
