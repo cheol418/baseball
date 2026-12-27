@@ -103,6 +103,7 @@ export default function CreatePage() {
   const needAd = HAS_ADS && (freeTaken || (mounted && !!readRoll().used));
   const ad = useRewardedAd("reroll", needAd && step === 3);
   const adFailed = needAd && ad.state === "failed";
+  const adBlocked = needAd && ad.state === "blocked";
   const reroll = () => { setBaseSeed(Math.floor(Math.random() * 1e9)); setPicked(null); };
 
   const styles = STYLES.filter((s) => s.kind === kind);
@@ -392,6 +393,7 @@ export default function CreatePage() {
               {opened.length < candidates.length
                 ? "카드를 눌러 확인하세요."
                 : adFailed ? "광고를 불러오지 못했습니다."
+                : adBlocked ? "지금은 광고를 볼 수 없습니다. 이 셋 중에서 골라 주세요."
                 : "누르면 선택되고 능력치가 펼쳐집니다."}
             </p>
             {/*
@@ -407,7 +409,7 @@ export default function CreatePage() {
                 className="btn btn-ghost shrink-0 px-3 py-1.5 text-[12px]">
                 🎲 다시 뽑기{HAS_ADS && " (무료 1회)"}
               </button>
-            ) : adFailed ? (
+            ) : adBlocked ? null : adFailed ? (
               // 말없이 치우면 단추가 고장 난 것처럼 보인다 — 왼쪽에 까닭을 적고 다시 받을 길을 준다
               <button onClick={ad.retry}
                 className="btn btn-ghost shrink-0 px-3 py-1.5 text-[12px]">다시 시도</button>

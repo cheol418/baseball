@@ -6,7 +6,9 @@
     "dev": "next dev",
     "dev:ads": "NEXT_PUBLIC_ADS=mock next dev",
     "build": "next build",
-    "build:toss": "NEXT_PUBLIC_ADS=toss next build",
+    "build:toss": "node scripts/toss.mjs release",
+    "build:toss:test": "node scripts/toss.mjs test",
+    "build:toss:noads": "node scripts/toss.mjs noads",
     "start": "next start",
     "lint": "eslint"
   },

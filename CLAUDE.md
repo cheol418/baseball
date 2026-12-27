@@ -621,8 +621,16 @@ Vercel 기본 주소(`baseball-<해시>-levilee-s-projects`)도 쓰지 않는다
 
 ```bash
 npm run dev:ads     # 가짜 광고로 흐름 보기
-npm run build:toss  # 앱인토스용 번들 (out/)
+npm run build:toss:test   # 토스에 올릴 파일 — 테스트 광고 (토스 앱에서 확인할 때)
+npm run build:toss:noads  # 〃 — 광고 없음 (광고 자격을 채우기 전의 출시)
+npm run build:toss        # 〃 — 진짜 광고 (출시)
 ```
+
+- 올릴 파일은 `scripts/toss.mjs`가 `toss/<앱 이름>-<방식>.ait`로 만든다. **올리지는 않는다** — 끝에 나오는 `ait deploy` 명령을 직접 친다.
+  셋은 겉으로 똑같아 섞이면 모르고 올리므로, 만들기 전에 ID를 보고 만든 뒤에 번들 안을 본다. 걸리면 파일을 안 만든다
+- `apps-in-toss.config.mjs`의 `appName`은 콘솔에 등록한 이름과 글자까지 같아야 한다. 비어 있으면 멈춘다
+- **`npx ait init`을 돌리지 않는다** — `npm run build` 뒤에 `ait build`를 붙여 Vercel 배포까지 건드린다
+- 토스는 **자연 유입 방문자 500명**을 채워야 광고를 열어 준다(2026-12-26부터). 첫 출시는 `noads`다
 
 - 자리를 늘리려면 `AD_SLOTS`에 넣고 화면에서 `useRewardedAd`를 부른다. `view`는 페이지 최상위에 그린다
 - 무료로 쓴 것과 **후보의 씨앗**은 세션(`slb:reroll`)에 적는다 — 메모리에만 두면 새로고침할 때마다 다시 공짜가 되고,
@@ -630,7 +638,9 @@ npm run build:toss  # 앱인토스용 번들 (out/)
 - 보상은 `onReward`에서만 준다. 닫힘(`dismissed`)은 중간에 꺼도 온다
 - 못 받으면 **못 받았다고 적고** `retry` 단추를 준다. 10초 동안 답이 없어도 못 받은 것이다(`LOAD_LIMIT`) — SDK에는 제한 시간이 없다.
   띄운 뒤에는 시간을 재지 않는다. 보는 중일 수도 있다
-- 진짜 광고 ID는 `NEXT_PUBLIC_AD_REROLL`로 넣는다. 비우면 토스 테스트 ID다 — 개발 중에 진짜 ID를 쓰면 정책 위반이다
+- 토스가 이 앱의 광고를 막았으면(코드 `1005` — 500명 미달 등) `blocked`다. 다시 받아도 늘 같은 답이라 **단추를 치우고** 까닭만 적는다.
+  코드는 토스 앱 5.287.0부터 온다. 그 아래에서는 구별할 수 없어 `failed`로 보인다
+- 진짜 광고 ID는 `.env.local`에 `NEXT_PUBLIC_AD_REROLL`로 넣는다(커밋되지 않는다). 비우면 토스 테스트 ID다 — 개발 중에 진짜 ID를 쓰면 정책 위반이다
 - 토스 앱 밖에서는 SDK의 `isSupported()`가 거짓을 주는 게 아니라 **던진다**
 
 ### 측정의 전제 — 같은 시드는 같은 커리어다

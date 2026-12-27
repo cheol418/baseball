@@ -42,8 +42,17 @@ async function tossAds() {
 /** 이만큼 답이 없으면 못 받은 것으로 본다 — SDK에는 제한이 없어 "광고 준비 중…"에서 영영 멈췄다 (실제로 겪음) */
 const LOAD_LIMIT = 10_000;
 
+/**
+ * 못 받은 까닭. `blocked`는 토스가 이 앱의 광고를 막아 둔 것(운영 자격 미달)이라 다시 받아도 소용없다.
+ * 옛 토스 앱(5.287.0 미만)은 코드를 주지 않아 `failed`로 온다.
+ */
+export type AdFail = "failed" | "blocked";
+const BLOCKED_CODE = 1005;
+const failOf = (e: unknown): AdFail =>
+  Number((e as { code?: unknown } | null | undefined)?.code) === BLOCKED_CODE ? "blocked" : "failed";
+
 /** 미리 받는다. 돌려주는 함수를 부르면 기다리기를 그만둔다 */
-export function loadAd(slot: AdSlot, onReady: () => void, onFail: () => void): () => void {
+export function loadAd(slot: AdSlot, onReady: () => void, onFail: (why: AdFail) => void): () => void {
   let live = true, off = () => {};
   let late: ReturnType<typeof setTimeout> | undefined;
   const stop = () => { live = false; clearTimeout(late); off(); };
@@ -52,16 +61,16 @@ export function loadAd(slot: AdSlot, onReady: () => void, onFail: () => void): (
     const t = setTimeout(() => settle(onReady), 600);
     off = () => clearTimeout(t);
   } else if (AD_MODE === "toss") {
-    late = setTimeout(() => settle(onFail), LOAD_LIMIT);
+    late = setTimeout(() => settle(() => onFail("failed")), LOAD_LIMIT);
     void tossAds().then((ads) => {
       if (!live) return;
-      if (!ads) { settle(onFail); return; }
+      if (!ads) { settle(() => onFail("failed")); return; }
       off = ads.loadFullScreenAd({
         options: { adGroupId: AD_SLOTS[slot] },
         onEvent: (e) => { if (e.type === "loaded") settle(onReady); },
-        onError: () => settle(onFail),
+        onError: (e) => settle(() => onFail(failOf(e))),
       });
-    }).catch(() => settle(onFail));
+    }).catch((e) => settle(() => onFail(failOf(e))));
   }
   return stop;
 }
