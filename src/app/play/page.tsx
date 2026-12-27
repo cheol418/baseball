@@ -1873,7 +1873,10 @@ function NoticeOverlay({ g, notice, onClose }: { g: GameState; notice: Notice; o
                   <span className="w-[68px] shrink-0 whitespace-nowrap text-[var(--ink-3)]">{c.label}</span>
                   <span className="text-[var(--ink-3)]">{c.from}</span>
                   <span className="text-[var(--ink-3)]">→</span>
-                  <span className="font-extrabold" style={{ color: accent }}>{c.to}</span>
+                  <span className="font-extrabold" style={{
+                    color: c.mood === "down" ? "var(--danger)"
+                      : c.mood === "up" && notice.tone === "bad" ? "var(--turf)" : accent,
+                  }}>{c.to}</span>
                 </li>
               ))}
             </ul>

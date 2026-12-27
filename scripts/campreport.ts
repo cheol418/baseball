@@ -11,6 +11,11 @@ import { newGame } from "../src/lib/career";
 import { autoPlay } from "./autoplay";
 import type { GameState } from "../src/lib/types";
 
+/** OVR이 올랐는데 오른 까닭이 한 줄도 없는 통보 · 실제와 다른 말을 하는 실패 문구 */
+const unexplained: string[] = [];
+const wrongWord: string[] = [];
+const RESOLVE_IDS = ["title", "build", "team", "manage"];
+
 type Row = { age: number; label: string; from: string; to: string };
 const rows: Row[] = [];
 
@@ -20,10 +25,20 @@ for (let i = 0; i < 120; i++) {
   const p = rollCandidate({ name: "표본", number: 1, kind, position: i % 2 ? "CF" : "SP", bats: "R", throws: "R", styleId: i % 2 ? "gap" : "power_p", armSlot: i % 2 ? undefined : "OVER" }, rng);
   const seen = new Set<string>();
   autoPlay(newGame(p, "DAG", i * 43), {
+    // 각오를 돌린다 — "몸을 만든다"라야 저절로 크는 몫만으로 상한이 찬다
+    resolve: RESOLVE_IDS[(i >> 1) % 4],
     onStep: (g: GameState) => {
       for (const n of g.notices ?? []) {
         if ((n.eyebrow !== "Spring Camp" && n.eyebrow !== "Hell Training") || seen.has(n.id)) continue;
         seen.add(n.id);
+        const row = (l: string) => n.change?.find((c) => c.label === l);
+        const o = row("OVR");
+        const d = o ? Number(o.to) - Number(o.from) : 0;
+        const what = `${g.player.age}세 ${n.title} — ${n.body} / ${(n.change ?? []).map((c) => `${c.label} ${c.to}`).join(" · ")}`;
+        const trainedUp = !!row("훈련 효과")?.to.includes("+");
+        if (d > 0 && !trainedUp && !row("자연 성장")) unexplained.push(what);
+        if ((n.body.includes("늘긴 했지만") && (d <= 0 || !trainedUp))
+          || (n.body.includes("나이 덕") && (d <= 0 || trainedUp))) wrongWord.push(what);
         for (const c of n.change ?? []) rows.push({ age: g.player.age, label: c.label, from: c.from, to: c.to });
       }
     },
@@ -41,6 +56,10 @@ console.log(`  훈련 효과 ${trainRows.length}줄 · 그중 "소득 없음" ${
 console.log(`  내려간 것/나이로 잃은 것 ${aged.length}줄 (나이 든 해에만 붙는다)`);
 console.log(`■ 훈련 몫에 마이너스가 적힌 줄 ${minus.length}건 (0이어야 한다)`);
 minus.slice(0, 5).forEach((r) => console.log(`  ${r.age}세 — ${r.to}`));
+
+console.log(`■ OVR이 올랐는데 까닭이 없는 통보 ${unexplained.length}건 · 실패 문구가 실제와 다른 통보 ${wrongWord.length}건 (0이어야 한다)`);
+[...unexplained, ...wrongWord].slice(0, 5).forEach((r) => console.log(`  ${r}`));
+if (minus.length || unexplained.length || wrongWord.length) process.exitCode = 1;
 
 // 나이대별로 어떻게 읽히는지
 const band = (a: number) => a < 27 ? "26세 이하" : a < 31 ? "27~30세" : a < 35 ? "31~34세" : "35세 이상";

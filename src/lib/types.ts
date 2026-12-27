@@ -368,7 +368,11 @@ export interface Notice {
   body: string;
   tone: "good" | "bad" | "epic" | "neutral";
   /** 무엇이 무엇으로 바뀌었는지 (팀 이동·보직 변경·연봉 조정) */
-  change?: { label: string; from: string; to: string }[];
+  change?: {
+    label: string; from: string; to: string;
+    /** 이 줄만의 방향 — 나쁜 소식 안에서도 오른 값은 오른 색으로 적는다 */
+    mood?: "up" | "down";
+  }[];
   /** 강조 색 (주로 팀 컬러) */
   accent?: string;
   /** 있으면 축하 화면으로 그린다 — 한 해에 이룬 것을 한 장에 모은다 */

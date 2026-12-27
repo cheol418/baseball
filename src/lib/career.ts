@@ -2575,6 +2575,8 @@ export function advance(prev: GameState, action: Action): GameState {
         const downs = moves.filter(([, v]) => v < 0);
         const trained = pick(gains, (v) => v > 0);
         const aged = pick(aging, (v) => v < 0);
+        /** 훈련이 없었어도 컸을 몫 — 어릴수록 크다 */
+        const grown = pick(aging, (v) => v > 0);
         const fmtMove = (list: [string, number][]) =>
           list.map(([k, v]) => `${ABILITY_LABEL[k] ?? k} ${v > 0 ? "+" : "−"}${Math.abs(v)}`).join(", ");
         const gainText = moves.length
@@ -2587,19 +2589,40 @@ export function advance(prev: GameState, action: Action): GameState {
         const defended = s.player.age >= 31 && !ups.length && downs.length > 0;
         /** 훈련은 제 몫을 했는데 나이가 그보다 크게 가져간 겨울 */
         const outrun = trained.length > 0 && ovrAfter < ovrBefore;
-        /** 통보에 올릴 두 줄 — 훈련이 보탠 것과 세월이 가져간 것 */
-        const campRows = [
+        /**
+         * 통보에 올릴 줄 — 훈련이 보탠 것 · 저절로 자란 것 · 세월이 가져간 것.
+         *
+         * 저절로 자란 몫을 빼놓으면 OVR이 왜 올랐는지 말해 주는 줄이 없다.
+         * 스물한 살은 한 해 상한을 그 몫만으로 채우기도 해서, 실패한 지옥 훈련에
+         * "소득 없음 · OVR 74 → 80"이 나란히 떴다. (실제로 겪음)
+         */
+        const campRows: NonNullable<Notice["change"]> = [
           // 라벨은 통보 카드의 라벨 칸(한 줄)에 들어가야 한다 — 길면 두 줄로 깨진다
           {
             label: "훈련 효과", from: "—",
             to: trained.length ? fmtMove(trained.slice(0, 4)) : "소득 없음",
+            ...(trained.length ? { mood: "up" as const } : {}),
           },
+          ...(grown.length
+            ? [{
+              label: "자연 성장", from: "—", mood: "up" as const,
+              to: fmtMove(grown.slice(0, 4)) + (grown.length > 4 ? ` 외 ${grown.length - 4}개` : ""),
+            }]
+            : []),
           // 스무 살의 하락은 나이 탓이 아니라 그해가 안 풀린 것이다 — 말을 나눈다
           ...(aged.length
-            ? [{ label: s.player.age >= 30 ? "나이 영향" : "내려감", from: "—", to: fmtMove(aged.slice(0, 4)) }]
+            ? [{ label: s.player.age >= 30 ? "나이 영향" : "내려감", from: "—", to: fmtMove(aged.slice(0, 4)), mood: "down" as const }]
             : []),
-          { label: "OVR", from: String(ovrBefore), to: String(ovrAfter) },
+          {
+            label: "OVR", from: String(ovrBefore), to: String(ovrAfter),
+            ...(ovrAfter !== ovrBefore ? { mood: ovrAfter > ovrBefore ? "up" as const : "down" as const } : {}),
+          },
         ];
+        /** 실패한 지옥 훈련의 뒷말 — 실제로 는 만큼, 는 까닭대로만 말한다 */
+        const hellLost = ovrAfter <= ovrBefore ? "갈아 넣은 겨울이 기량으로 돌아오지 않았습니다."
+          : trained.length ? "늘긴 했지만, 갈아 넣은 값은 못 했습니다."
+            : s.player.age <= 26 ? "기량이 늘어난 건 훈련이 아니라 한창 크는 나이 덕입니다."
+              : "기량이 조금 늘어난 건 훈련 덕이 아닙니다.";
 
         if (hell) {
           const left = HELL_LIMIT - (s.hellUsed ?? 0);
@@ -2615,7 +2638,7 @@ export function advance(prev: GameState, action: Action): GameState {
              */
             body: hellWon
               ? `몸이 버텨냈습니다. ${gainText}`
-              : `몸이 따라주지 않아 겨울이 어그러졌습니다. 평소대로 했다면 더 늘었을 겁니다. ${gainText}`,
+              : `몸이 따라주지 않아 겨울이 어그러졌습니다. ${hellLost} ${gainText}`,
           });
           notify(s, {
             icon: hellWon ? "🔥" : "💤", eyebrow: "Hell Training",
@@ -2623,7 +2646,7 @@ export function advance(prev: GameState, action: Action): GameState {
             tone: hellWon ? "epic" : "bad",
             body: hellWon
               ? `${opt.name} — 몸을 갈아 넣은 겨울이 결실을 맺었습니다.`
-              : `${opt.name} — 몸이 따라주지 않았습니다. 늘긴 했지만, 갈아 넣은 값은 못 했습니다.`,
+              : `${opt.name} — 몸이 따라주지 않았습니다. ${hellLost}`,
             change: [
               ...campRows,
               { label: "남은 기회", from: `${left + 1}회`, to: `${left}회` },
