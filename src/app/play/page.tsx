@@ -127,7 +127,8 @@ function PlayScreen() {
   if (g && checked !== g.id) {
     setChecked(g.id);
     const at = openDuel(g)?.where;
-    if (at && at !== "AS") setAnimQueue([at === "AM" ? "HS" : at]);
+    // 개막 전 대회(WBC) 뒤에는 전반기 중계가 남아 있다 — 빼먹으면 대회가 끝나자마자 올스타로 넘어간다 (실제로 겪음)
+    if (at && at !== "AS") setAnimQueue([at === "AM" ? "HS" : at, ...(at === "INTL" && g.phase === "HALF_REVIEW" ? [g.liveHalf === "H2" ? "H2" as const : "H1" as const] : [])]);
   }
 
   const run = (action: Action) => {
