@@ -876,7 +876,8 @@ function buildOffer(s: GameState, t: Team, base: number, ageP: number, rng: RNG,
     note: homeTeam ? "원소속팀 잔류"
       : powerOf(s, t.id) >= 72 ? "우승 도전권" : t.youth >= 70 ? "팀의 중심으로 기용"
         : s.player.kind === "HITTER" ? "주전 보장" : "1군 자리 보장",
-    styleNote: STYLE_NOTE[style],
+    // 옵션이 조금이라도 붙었으면 "전액 보장"이 아니다 — 보장 98%와 나란히 떴다 (실제로 겪음)
+    styleNote: style === "GUARANTEED" && incentive > 0 ? "보장 위주 — 옵션은 조금만 붙인다" : STYLE_NOTE[style],
     incentiveNote: incentive > 0
       ? incentiveTerms(s.player, rng)
       : "옵션 없음 — 전액 보장",
@@ -2962,7 +2963,7 @@ export function advance(prev: GameState, action: Action): GameState {
       const team = s.contract ? teamById(s.contract.teamId) : null;
       if (team && s.teamRank) {
         s.postseason = simPostseason(s.player, team.id, s.teamRank, s.seasonAvailability, rng, (id) => powerOf(s, id),
-          s.standings?.year === s.year && isFinal(s.standings) ? tableOf(s.standings).map((r) => r.id) : undefined);
+          s.standings?.year === s.year && isFinal(s.standings) ? tableOf(s.standings).map((r) => r.id) : undefined, s.seasonRole ?? undefined);
         const last = s.postseason.rounds[s.postseason.rounds.length - 1];
         // 승부처는 마지막 시리즈의 한 타석이다 — 그 시리즈의 결과에 말을 맞춘다
         s.postseason.clutchSituation = rollStageClutch("PS", s, rng, "가을야구", last?.win, "", [], (() => {

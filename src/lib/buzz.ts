@@ -318,12 +318,18 @@ const HIT_SAY: Say[] = [
   { id: "h_hr0", text: "큰 타구가 좀처럼 안 나오는 달이네", when: (f) => f.played && f.hr === 0 && f.b2 + f.b3 <= 2 },
 
   // --- 결장 ---
-  { id: "h_out1", text: "몸 상태가 걱정이다 무리하지 마라", when: (f) => !f.played },
-  { id: "h_out3", text: "급하게 돌아오지 말고 제대로 낫고 와라", when: (f) => !f.played },
-  { id: "h_out4", text: "타순에 구멍이 난 게 보인다", when: (f) => !f.played },
-  { id: "h_out5", text: "복귀 소식만 기다리는 중", when: (f) => !f.played },
-  { id: "h_out6", text: "한 달이 이렇게 길었나", when: (f) => !f.played },
-  { id: "h_out2", text: "라인업에 이름이 없으니까 허전하네", when: (f) => !f.played && f.fame >= 55 },
+  { id: "h_out1", text: "몸 상태가 걱정이다 무리하지 마라", when: (f) => f.games === 0 },
+  { id: "h_out3", text: "급하게 돌아오지 말고 제대로 낫고 와라", when: (f) => f.games === 0 },
+  { id: "h_out4", text: "타순에 구멍이 난 게 보인다", when: (f) => f.games === 0 },
+  { id: "h_out5", text: "복귀 소식만 기다리는 중", when: (f) => f.games === 0 },
+  { id: "h_out6", text: "한 달이 이렇게 길었나", when: (f) => f.games === 0 },
+  { id: "h_out2", text: "라인업에 이름이 없으니까 허전하네", when: (f) => f.games === 0 && f.fame >= 55 },
+  // --- 몇 번 못 나선 달 ---
+  { id: "h_few1", text: "몇 타석으로는 뭐라 말을 못 하겠다", when: (f) => !f.played && f.games > 0 },
+  { id: "h_few2", text: "나올 때마다 반갑긴 한데 너무 가끔이다", when: (f) => !f.played && f.games > 0 },
+  { id: "h_few3", text: "벤치에 있는 모습이 더 익숙한 달이었네", when: (f) => !f.played && f.games > 0 },
+  { id: "h_few4", text: "다음 달엔 더 자주 보자", when: (f) => !f.played && f.games > 0 },
+  { id: "h_few5", text: "타석이 쌓여야 감도 오지", when: (f) => !f.played && f.games > 0 },
 
   // --- 인지도 ---
   { id: "h_fame1", text: "이 선수 기사 뜨면 일단 들어오고 본다", when: (f) => f.fame >= 75 && f.form !== "cold" && f.form !== "slump" },
@@ -401,12 +407,18 @@ const PIT_SAY: Say[] = [
   { id: "p_hr1", text: "맞으면 꼭 솔로가 아니라 투런이다", when: (f) => f.hrAllowed >= 4 },
 
   // --- 결장 ---
-  { id: "p_out1", text: "몸 상태가 걱정된다 쉬어가는 것도 방법", when: (f) => !f.played },
-  { id: "p_out3", text: "급하게 돌아오지 말고 제대로 낫고 와라", when: (f) => !f.played },
-  { id: "p_out4", text: "마운드에 없으니까 빈자리가 보인다", when: (f) => !f.played },
-  { id: "p_out5", text: "복귀 소식만 기다리는 중", when: (f) => !f.played },
-  { id: "p_out6", text: "한 달이 이렇게 길었나", when: (f) => !f.played },
-  { id: "p_out2", text: "로테이션에 이름이 없으니 불안하네", when: (f) => !f.played && f.starter && f.fame >= 55 },
+  { id: "p_out1", text: "몸 상태가 걱정된다 쉬어가는 것도 방법", when: (f) => f.games === 0 },
+  { id: "p_out3", text: "급하게 돌아오지 말고 제대로 낫고 와라", when: (f) => f.games === 0 },
+  { id: "p_out4", text: "마운드에 없으니까 빈자리가 보인다", when: (f) => f.games === 0 },
+  { id: "p_out5", text: "복귀 소식만 기다리는 중", when: (f) => f.games === 0 },
+  { id: "p_out6", text: "한 달이 이렇게 길었나", when: (f) => f.games === 0 },
+  { id: "p_out2", text: "로테이션에 이름이 없으니 불안하네", when: (f) => f.games === 0 && f.starter && f.fame >= 55 },
+  // --- 몇 번 못 나선 달 ---
+  { id: "p_few1", text: "몇 이닝으로는 뭐라 말을 못 하겠다", when: (f) => !f.played && f.games > 0 },
+  { id: "p_few2", text: "나올 때마다 반갑긴 한데 너무 가끔이다", when: (f) => !f.played && f.games > 0 },
+  { id: "p_few3", text: "불펜에서 몸만 풀다 끝난 달 같다", when: (f) => !f.starter && !f.played && f.games > 0 },
+  { id: "p_few4", text: "다음 달엔 더 자주 보자", when: (f) => !f.played && f.games > 0 },
+  { id: "p_few5", text: "던져야 감도 올라오지", when: (f) => !f.played && f.games > 0 },
 
   // --- 인지도 ---
   { id: "p_fame1", text: "이 선수 선발 예고 뜨면 표부터 끊는다", when: (f) => f.fame >= 75 && f.starter && f.form !== "cold" && f.form !== "slump" },
@@ -443,16 +455,22 @@ const MINOR_SAY: Say[] = [
   { id: "m_norm2", text: "퓨처스 성적이 그대로 1군에서 나오는 건 아니니까", when: (f) => f.form === "normal" || f.form === "hot" },
   { id: "m_cold1", text: "2군에서도 이러면 좀 곤란한데", when: (f) => f.form === "cold" || f.form === "slump" },
   { id: "m_cold2", text: "올라갈 기회는 계속 오니까 버텨라", when: (f) => f.form === "cold" || f.form === "slump" },
-  { id: "m_out1", text: "경기를 못 뛰면 아무것도 안 쌓인다 몸부터 만들자", when: (f) => !f.played },
-  { id: "m_out2", text: "퓨처스 명단에도 이름이 없네", when: (f) => !f.played },
-  { id: "m_out3", text: "조용할 때 준비 잘해서 돌아오면 된다", when: (f) => !f.played },
-  { id: "m_out4", text: "언제 다시 볼 수 있으려나", when: (f) => !f.played },
-  { id: "m_out5", text: "급하게 나올 필요 없다", when: (f) => !f.played },
+  { id: "m_out1", text: "경기를 못 뛰면 아무것도 안 쌓인다 몸부터 만들자", when: (f) => f.games === 0 },
+  { id: "m_out2", text: "퓨처스 명단에도 이름이 없네", when: (f) => f.games === 0 },
+  { id: "m_out3", text: "조용할 때 준비 잘해서 돌아오면 된다", when: (f) => f.games === 0 },
+  { id: "m_out4", text: "언제 다시 볼 수 있으려나", when: (f) => f.games === 0 },
+  { id: "m_out5", text: "급하게 나올 필요 없다", when: (f) => f.games === 0 },
+  // --- 몇 번 못 나선 달 ---
+  { id: "m_few1", text: "몇 경기 갖고는 판단이 안 된다", when: (f) => !f.played && f.games > 0 },
+  { id: "m_few2", text: "2군이면 더 자주 나와야 할 텐데", when: (f) => !f.played && f.games > 0 },
+  { id: "m_few3", text: "조금씩이라도 나오는 게 어디냐", when: (f) => !f.played && f.games > 0 },
+  { id: "m_few4", text: "다음 달엔 출전 명단에 자주 보이길", when: (f) => !f.played && f.games > 0 },
+  { id: "m_few5", text: "실전 감각부터 찾자", when: (f) => !f.played && f.games > 0 },
   { id: "m_young", text: "어린 선수니까 이런 시간도 필요하다", when: (f) => f.age <= 22 },
   { id: "m_old", text: "이 나이에 2군은 마음이 급할 수밖에 없다", when: (f) => f.age >= 30 },
   { id: "m_hr", text: "퓨처스 담장은 넘겼다 1군 담장도 넘겨보자", when: (f) => f.hitter && f.hr >= 3 },
   { id: "m_era", text: "2군 타자는 잡는다 문제는 그다음이지", when: (f) => !f.hitter && f.era <= 2.5 && f.ip >= 10 },
-  { id: "hint_m_dur", hint: true, text: "몸이 버텨주질 않으니 자리를 못 잡는다", when: (f) => f.durability <= 58 },
+  { id: "hint_m_dur", hint: true, text: "몸이 더 단단해져야 1군에서 오래 버틴다", when: (f) => f.durability <= 58 },
 
   /*
    * 아래는 **평범한 달을 메우려고** 더 둔 것이다.

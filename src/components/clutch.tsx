@@ -277,26 +277,31 @@ export function ClutchReveal({ r, art }: { r: ClutchResult; art: ClutchArt }) {
     [homer ? "homer" : pitcher === r.success || (!pitcher && k) ? "mitt" : r.success || pitcher ? "crack" : "dull", 0.12],
     [homer ? "roar" : r.success ? "cheer" : "groan", homer ? 0.7 : 0.85],
   ]);
+  // 공을 맞히지 못한 타석에 방망이가 공을 때리는 그림이 먼저 스치면 안 된다 (실제로 겪음)
+  const cut = pitcher || !(k || r.outcome.title.includes("볼넷"));
+  const late = cut ? "after-cut" : "";
   return (
     <div id="clutch-reveal" className="scroll-mt-[76px]">
       <div className="relative h-[390px] overflow-hidden rounded-xl">
         <Art name={art.bg} y={0.42} eager style={{
           position: "absolute", inset: 0, filter: r.success ? "brightness(.9)" : "brightness(.42) saturate(.5)",
         }} />
-        <Figure name={figureOf(art.p, r.success ? "joy" : "down", homer)} color={art.color} h={400} className="after-cut art-shadow"
+        <Figure name={figureOf(art.p, r.success ? "joy" : "down", homer)} color={art.color} h={400} className={`${late} art-shadow`}
           style={{ position: "absolute", inset: "14px 0 auto", margin: "0 auto" }} />
-        <div className="after-cut absolute inset-x-0 bottom-0 px-4 pb-3.5 pt-16 text-center"
+        <div className={`${late} absolute inset-x-0 bottom-0 px-4 pb-3.5 pt-16 text-center`}
           style={{ background: "linear-gradient(transparent, rgba(4,12,24,.92) 58%)" }}>
           <div className="text-[11.5px] font-bold opacity-80">{r.monthLabel} · {r.optionLabel}</div>
           <div className="text-[29px] font-black leading-tight" style={{ color: tone, textShadow: "0 3px 14px rgba(0,0,0,.7)" }}>
             {r.outcome.title}
           </div>
         </div>
-        <span aria-hidden className="cut absolute inset-0 overflow-hidden">
-          <SceneArt name={sceneOf(art.p.kind === "PITCHER" ? "cut-pitch" : "cut-hit", art.p)} color={art.color} h="390px" />
-        </span>
+        {cut && (
+          <span aria-hidden className="cut absolute inset-0 overflow-hidden">
+            <SceneArt name={sceneOf(pitcher ? "cut-pitch" : "cut-hit", art.p)} color={art.color} h="390px" />
+          </span>
+        )}
       </div>
-      <div className="after-cut">
+      <div className={late}>
         <p className="mt-2.5 text-[12.5px] leading-relaxed opacity-90">{r.outcome.body}</p>
         {/* 직접 치른 승부에는 나오지 않은 결과라는 것이 없다 */}
         {r.pool.length > 1 && (

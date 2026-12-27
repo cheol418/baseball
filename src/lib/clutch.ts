@@ -127,6 +127,8 @@ interface Scene {
    * 뜨면 없던 과거를 만들어낸다. (실제로 겪음)
    */
   requires?: (c: SceneContext) => boolean;
+  /** 구원 투수의 자리 — 2군 선발에게 "연장 10회 마운드"가 떴다 (실제로 겪음) */
+  relief?: true;
 }
 
 /** 장면이 말이 되는지 따지는 데 필요한 것들 */
@@ -239,7 +241,7 @@ const HS_SCENES: Scene[] = [
   { eyebrow: "전국대회 1회전", title: "첫 경기부터 강팀", body: "여기서 지면 첫 대회가 한 경기로 끝납니다." },
   { eyebrow: "부모님이 보러 온 날", title: "스탠드의 두 사람", body: "처음으로 경기장에 오셨습니다. 3루 쪽 스탠드에 앉아 계십니다." },
   { eyebrow: "라이벌 학교와 맞대결", title: "3년을 벼른 한 번", body: "중학교 때부터 져 온 상대입니다. 마지막 기회입니다." },
-  { eyebrow: "1점 차 9회말 2사", title: "마지막 공격", body: "끝내지 못하면 우리 여름이 끝납니다.", walkoff: true },
+  { eyebrow: "동점으로 맞선 9회말 2사", title: "마지막 공격", body: "여기서 지면 우리 여름이 끝납니다.", walkoff: true },
   { eyebrow: "지역 라이벌 정기전", title: "학교의 자존심", body: "전교생이 스탠드를 채웠습니다." },
   { eyebrow: "8강이 걸린 경기", title: "여기서 지면 집에 간다", body: "한 번만 더 이기면 전국 8강입니다." },
   { eyebrow: "폭염 경보 속 결승", title: "쓰러지지만 않으면 된다", body: "체감 38도. 물을 들이켜고 다시 들어섭니다." },
@@ -247,7 +249,7 @@ const HS_SCENES: Scene[] = [
 ];
 
 const COLLEGE_SCENES: Scene[] = [
-  { eyebrow: "대학 선수권 준결승", title: "다시 증명할 차례", body: "고교 때 받지 못한 평가를 뒤집을 기회입니다." },
+  { eyebrow: "대학 전국대회 준결승", title: "다시 증명할 차례", body: "고교 때 받지 못한 평가를 뒤집을 기회입니다." },
   { eyebrow: "프로 스카우트 앞에서", title: "보고 있는 눈이 많다", body: "이 경기 하나로 지명 순위가 달라집니다." },
   { eyebrow: "4학년 마지막 대회", title: "이번이 아니면 없다", body: "여기서 못 보여주면 지명을 못 받을 수도 있습니다." },
   { eyebrow: "고교 동기와 맞대결", title: "먼저 프로로 간 친구", body: "같이 뛰던 동기는 이미 1군에 있습니다. 오늘 상대는 그 학교입니다." },
@@ -818,7 +820,7 @@ const HS_SCENES_P: Scene[] = [
 ];
 
 const COLLEGE_SCENES_P: Scene[] = [
-  { eyebrow: "대학 선수권 준결승", title: "다시 증명할 차례", body: "고교 때 받지 못한 평가를 뒤집을 기회입니다." },
+  { eyebrow: "대학 전국대회 준결승", title: "다시 증명할 차례", body: "고교 때 받지 못한 평가를 뒤집을 기회입니다." },
   { eyebrow: "프로 스카우트 앞에서", title: "스피드건이 켜져 있다", body: "이 한 구의 구속으로 지명 순위가 달라집니다." },
   { eyebrow: "4학년 마지막 대회", title: "이번이 아니면 없다", body: "여기서 못 보여주면 지명을 못 받을 수도 있습니다." },
   { eyebrow: "고교 동기와 맞대결", title: "먼저 프로로 간 친구", body: "같이 뛰던 동기는 이미 1군에 있습니다. 오늘 상대는 그 학교입니다." },
@@ -831,14 +833,14 @@ const COLLEGE_SCENES_P: Scene[] = [
 ];
 
 const MINOR_SCENES_P: Scene[] = [
-  { eyebrow: "퓨처스 9회 1점 차", title: "1군이 보고 있다", body: "스카우트와 코칭스태프가 관중석에 앉아 있습니다. 여기서 보여줘야 합니다." },
+  { eyebrow: "퓨처스 9회 1점 차", title: "1군이 보고 있다", body: "스카우트와 코칭스태프가 관중석에 앉아 있습니다. 여기서 보여줘야 합니다.", relief: true },
   { eyebrow: "콜업을 앞둔 등판", title: "마지막 시험대", body: "이 등판 결과로 1군 등록이 갈릴 수 있습니다." },
   { eyebrow: "재활 등판 마지막 날", title: "팔은 다 만들었다", body: "오늘을 무사히 넘겨야 1군 이야기를 꺼낼 수 있습니다.", requires: (c) => c.injured },
   { eyebrow: "관중 200명 앞에서", title: "아무도 보지 않아도", body: "빈 스탠드입니다. 그래도 기록은 남습니다." },
   { eyebrow: "강등 첫 등판", title: "내려온 자리에서", body: "어제까지 1군이었습니다. 다시 올라가려면 여기서 시작해야 합니다.", requires: (c) => c.hasKbo },
   { eyebrow: "퓨처스 올스타 등판", title: "2군의 별들", body: "이 무대에서 잘하면 1군 코칭스태프의 눈에 듭니다.", when: "SUMMER" },
-  { eyebrow: "퓨처스 연장 10회 마운드", title: "끊어야 집에 간다", body: "긴 원정의 마지막 경기입니다." },
-  { eyebrow: "1군에서 내려온 투수와 같은 불펜", title: "나란히 앉은 자리", body: "어제까지 1군에 있던 투수가 옆에 앉아 있습니다." },
+  { eyebrow: "퓨처스 연장 10회 마운드", title: "끊어야 집에 간다", body: "긴 원정의 마지막 경기입니다.", relief: true },
+  { eyebrow: "1군에서 내려온 투수와 같은 불펜", title: "나란히 앉은 자리", body: "어제까지 1군에 있던 투수가 옆에 앉아 있습니다.", relief: true },
   { eyebrow: "퓨처스 시즌 마지막 등판", title: "올해 마지막 기회", body: "이 경기가 끝나면 마무리캠프 명단이 나옵니다.", when: "FINALE" },
   { eyebrow: "비 오는 평일 낮경기", title: "우산 든 관중 서른 명", body: "그래도 기록원은 자리를 지키고 있습니다." },
   { eyebrow: "상무 팀 상대 등판", title: "군복을 입은 옛 동료", body: "같이 뛰던 선수가 상대 타순에 있습니다." },
@@ -1055,7 +1057,7 @@ function pickScene(
       ? HIT_SCENES
       : isRotationRole(role) ? PIT_SCENES_SP : PIT_SCENES_RP;
   // 마무리는 9회 언저리에만 나온다 — 7회 승계나 2회 조기 강판 뒤는 남의 일이다
-  const pool = role !== "마무리" ? whole
+  const pool = role !== "마무리" ? whole.filter((sc) => !sc.relief || !isRotationRole(role))
     : whole.filter((sc) => !/7회|조기 강판|처음 맡는/.test(`${sc.eyebrow}${sc.title}`));
   const fit = pool.filter((sc) => sceneFits(sc, ctx, when));
   return rng.pick(fit.length ? fit : pool.filter((sc) => !sc.when && !sc.requires));

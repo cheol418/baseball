@@ -821,7 +821,7 @@ function Side({ p, color, pose, h = 128 }: { p: Player; color: string; pose: Pos
 }
 type Who = { p: Player; color: string };
 const FORM_POSE: Record<MonthForm, Pose | null> = {
-  peak: "joy", hot: "act", normal: "ready", cold: "down", slump: "down", injured: null, out: null,
+  peak: "joy", hot: "act", normal: "ready", cold: "down", slump: "down", injured: null, few: "ready", out: null,
 };
 
 /** 1군 콜업 · 2군 말소 통보 */
