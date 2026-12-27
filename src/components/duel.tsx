@@ -9,12 +9,12 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AtBat, AWAY, drawBall, drawZone, DuelBoard, Ground, handOf, IMG_H, IMG_W, TAP, Thrower, THROWS, TONE, ZONE, DerbyPlay, type Call, type DuelBat, type Hand } from "@/components/derby";
+import { AtBat, AWAY, diceOf, drawBall, drawZone, DuelBoard, Ground, handOf, IMG_H, IMG_W, TAP, Thrower, THROWS, TONE, ZONE, DerbyPlay, type Call, type DuelBat, type Hand } from "@/components/derby";
 import { atBat, bodyOf, onMound, type ArtName, type BatPose, type ThrowPose } from "@/lib/art";
-import type { Clutch } from "@/lib/clutch";
+import { situationOf, type Clutch } from "@/lib/clutch";
+import { keepDuel, readDuel, type DuelKeep } from "@/lib/duelkeep";
 import { LAG, learn, ZONE_HALF } from "@/lib/derby";
 import { countUp, duelArm, duelBatter, hotSpot, myPitches, releaseOf, throwPitch, type Arm, type Count, type DuelEnd, type MyPitch, type PitchResult, type Spot, type Thrown } from "@/lib/duel";
-import { RNG } from "@/lib/rng";
 import { sfx } from "@/lib/sound";
 import type { Player } from "@/lib/types";
 
@@ -37,24 +37,24 @@ function MoundPlay({ p, arm, color, scene, onQuit }: { p: Player; arm: Arm; colo
   const pitches = useMemo(() => myPitches(p), [p]);
   const [pick, setPick] = useState(0);
   const ball = useRef<MyPitch>(pitches[0]);
-  const [count, setCount] = useState<Count>({ balls: 0, strikes: 0 });
+  const [count, setCount] = useState<Count>(scene.from.count);
   const [call, setCall] = useState<Call | null>(null);
   const [act, setAct] = useState<"ready" | "wind" | "throw">("ready");
   const [pose, setPose] = useState<BatPose>("ready");
   const slot = p.armSlot ?? "THREE_QUARTER", lefty = p.throws === "L";
   const [body, setBody] = useState<ThrowPose>("set");
-  const [thrown, setThrown] = useState(0);
-  const [foe] = useState(() => ({ lefty: Math.random() < 0.4, heavy: Math.random() < 0.35 }));
-  const { onEnd } = scene;
+  const [thrown, setThrown] = useState(scene.from.n);
+  const { onEnd, onPitch, from } = scene;
+  const [foe] = useState(() => { const d = diceOf(from.seed, -2); return { lefty: d.next() < 0.4, heavy: d.next() < 0.35 }; });
 
   useEffect(() => {
     const HAND = handOf(slot, lefty);
     const cv = canvas.current!, g = cv.getContext("2d")!;
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const rng = new RNG((Date.now() ^ (Math.random() * 1e9)) >>> 0);
-    const hot = hotSpot(rng), win = releaseOf(arm.control), seen: Thrown[] = [];
+    let rng = diceOf(from.seed, from.n);
+    const hot = hotSpot(diceOf(from.seed, -1)), win = releaseOf(arm.control), seen: Thrown[] = [...from.seen];
     const goal: [number, number] = [ZONE[0], ZONE[1] + 40], aim: [number, number] = [ZONE[0], ZONE[1] + 40];
-    let raf = 0, over = false, cnt: Count = { balls: 0, strikes: 0 }, end: DuelEnd | null = null;
+    let raf = 0, over = false, cnt: Count = from.count, end: DuelEnd | null = null;
     /** ready 겨눈다 · wind 누르고 있다 · fly 날아간다 · hit 맞았다 · rest 결과를 읽는다 */
     let mode: "ready" | "wind" | "fly" | "hit" | "rest" = "ready";
     let at = 0, held = -1, due = 950, flight = 640, restFor = 900, side = 1, swung = false;
@@ -78,6 +78,8 @@ function MoundPlay({ p, arm, color, scene, onQuit }: { p: Player; arm: Arm; colo
       const target: Spot = [(aim[0] - ZONE[0]) / ZONE_HALF[0], (aim[1] - ZONE[1]) / ZONE_HALF[1]];
       res = throwPitch(arm, sent, target, off, hot, seen, cnt, rng);
       seen.push({ kind: sent.kind, name: sent.name, at: res.at });
+      const u = countUp(cnt, res.call);
+      onPitch({ n: seen.length, count: u.count, seen: [...seen], end: u.end ?? undefined });
       flight = sent.kind === "fast" ? 640 - (arm.velocity - 70) * 2.2 : 850;
       mode = "fly"; at = performance.now(); swung = false; side = rng.chance(0.5) ? 1 : -1; trail.length = 0; mark = null;
       setAct("throw"); setPose("load"); setThrown((n) => n + 1);
@@ -177,7 +179,7 @@ function MoundPlay({ p, arm, color, scene, onQuit }: { p: Player; arm: Arm; colo
         if (swung && now > at + 60) setPose("finish");
         if (now >= at + restFor) {
           if (end) { over = true; onEnd(end); return; }
-          mode = "ready"; held = -1; mark = null; setAct("ready"); setPose("ready"); setCall(null);
+          mode = "ready"; held = -1; mark = null; rng = diceOf(from.seed, seen.length); setAct("ready"); setPose("ready"); setCall(null);
         }
       }
     };
@@ -199,7 +201,7 @@ function MoundPlay({ p, arm, color, scene, onQuit }: { p: Player; arm: Arm; colo
       over = true; cancelAnimationFrame(raf); hand.current = NOTHING;
       document.removeEventListener("visibilitychange", back); window.removeEventListener("keydown", space); window.removeEventListener("keyup", space);
     };
-  }, [arm, onEnd, slot, lefty]);
+  }, [arm, onEnd, onPitch, from, slot, lefty]);
 
   const point = (e: React.PointerEvent) => {
     const b = canvas.current?.getBoundingClientRect();
@@ -225,7 +227,7 @@ function MoundPlay({ p, arm, color, scene, onQuit }: { p: Player; arm: Arm; colo
         </div>
       </div>
 
-      <DuelBoard head={scene.head} title={scene.title} count={count} name={p.name} onQuit={thrown || act !== "ready" ? undefined : onQuit} />
+      <DuelBoard head={scene.head} title={scene.title} count={count} at={scene.at} name={p.name} onQuit={thrown || act !== "ready" ? undefined : onQuit} />
       <div className="pointer-events-none absolute inset-x-0 z-10 px-4 text-center" style={{ top: "27%" }} aria-live="polite">
         {call ? (
           <div key={call.id} className="pop" style={{ textShadow: "0 3px 0 rgba(0,0,0,.65), 0 0 18px rgba(0,0,0,.55)" }}>
@@ -253,16 +255,23 @@ function MoundPlay({ p, arm, color, scene, onQuit }: { p: Player; arm: Arm; colo
 }
 
 /** 승부처 카드에서 연다. 카드는 뒤에 그대로 살아 있다 — 중계가 처음부터 다시 돌지 않게 */
-export function DuelOverlay({ clutch, foe, p, color, bg, onEnd, onQuit }: {
-  clutch: Clutch; foe: number; p: Player; color: string; bg: ArtName; onEnd: (e: DuelEnd) => void; onQuit: () => void;
+export function DuelOverlay({ clutch, keep, foe, p, color, bg, onEnd, onQuit }: {
+  clutch: Clutch; /** 진행을 적어 둘 이름 (`duelKey`) */ keep: string; foe: number; p: Player; color: string; bg: ArtName; onEnd: (e: DuelEnd, deg?: number) => void; onQuit: () => void;
 }) {
   // 화면이 다시 그려져도 승부는 처음 조건 그대로 간다
   const [bat] = useState(() => (p.kind === "HITTER" ? duelBatter(p, clutch, foe) : null));
   const [arm] = useState(() => duelArm(p, clutch, foe));
   const done = useRef(onEnd);
   useEffect(() => { done.current = onEnd; });
-  const finish = useCallback((e: DuelEnd) => done.current(e), []);
-  const scene = useMemo<DuelBat>(() => ({ head: clutch.eyebrow, title: clutch.title, bg, onEnd: finish }), [clutch.eyebrow, clutch.title, bg, finish]);
+  const finish = useCallback((e: DuelEnd, deg?: number) => done.current(e, deg), []);
+  const [was] = useState(() => readDuel(keep));
+  const [from] = useState(() => ({ seed: was?.seed ?? Math.floor(Math.random() * 2 ** 31), n: was?.n ?? 0, count: was?.count ?? { balls: 0, strikes: 0 }, seen: was?.seen ?? [], fresh: !was }));
+  const [at] = useState(() => situationOf(clutch));
+  const onPitch = useCallback((x: Omit<DuelKeep, "key" | "seed" | "seen"> & { seen?: Thrown[] }) => keepDuel({ seen: [], ...x, key: keep, seed: from.seed }), [keep, from]);
+  const scene = useMemo<DuelBat>(() => ({ head: clutch.eyebrow, title: clutch.title, at, bg, from, onPitch, onEnd: finish }), [clutch.eyebrow, clutch.title, at, bg, from, onPitch, finish]);
+  // 마지막 공이 정해진 뒤에 화면을 닫았다 — 결말은 이미 났다
+  const over = was?.end, deg = was?.deg;
+  useEffect(() => { if (over) finish(over, deg); }, [over, deg, finish]);
   useEffect(() => {
     const was = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -272,7 +281,7 @@ export function DuelOverlay({ clutch, foe, p, color, bg, onEnd, onQuit }: {
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label="직접 승부" className="fixed inset-0 z-[65] flex items-center justify-center" style={{ background: "#040b16" }}>
       <div className="relative w-full max-w-[460px] overflow-clip min-[520px]:rounded-[22px]">
-        {bat ? <DerbyPlay batter={bat} body={body} wide={body === "slim" ? 0.93 : 1} color={color} onQuit={onQuit} duel={scene} />
+        {over ? null : bat ? <DerbyPlay batter={bat} body={body} wide={body === "slim" ? 0.93 : 1} color={color} onQuit={onQuit} duel={scene} />
           : <MoundPlay p={p} arm={arm} color={color} scene={scene} onQuit={onQuit} />}
       </div>
     </div>, document.body);

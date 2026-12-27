@@ -10,6 +10,7 @@ import { RNG } from "@/lib/rng";
 import { amateurSlot, type Clutch, type ClutchResult } from "@/lib/clutch";
 import { canDuel } from "@/lib/career";
 import { foeOf, type DuelEnd } from "@/lib/duel";
+import { duelKey, readDuel } from "@/lib/duelkeep";
 import { ClutchCard, ClutchReveal } from "@/components/clutch";
 import { Art, Banner, Figure } from "@/components/art";
 import { figureOf, groundOf, NATIONAL_COLOR, SCHOOL_COLOR, type ArtName, type Pose } from "@/lib/art";
@@ -581,11 +582,13 @@ function loadingOf(g: GameState, kind: BroadcastKind): { title: string; subtitle
 export function Broadcast({ g, kind, onDone, onAction, busy = false }: {
   g: GameState; kind: BroadcastKind; onDone: () => void;
   /** 중계 도중 상태를 바꿔야 할 때 (승부처) */
-  onAction?: (a: { type: "RESOLVE_CLUTCH"; choice: string; where?: "AS" | "INTL" | "PS" | "AM"; hand?: DuelEnd }) => void;
+  onAction?: (a: { type: "RESOLVE_CLUTCH"; choice: string; where?: "AS" | "INTL" | "PS" | "AM"; hand?: DuelEnd; deg?: number }) => void;
   busy?: boolean;
 }) {
   const steps = useMemo(() => buildSteps(g, kind), [g, kind]);
-  const [i, setI] = useState(0);
+  /** 치르던 직접 승부가 있으면 그 자리에서 시작한다 — 앞을 다시 보게 하면 건너뛰어 승부를 피할 수 있다 */
+  const [resumed] = useState(() => (canDuel(g) ? steps.findIndex((x) => x.kind === "clutch" && !x.r && !!readDuel(duelKey(g, x.where, x.situation))) : -1));
+  const [i, setI] = useState(Math.max(0, resumed));
   /**
    * 중계를 멈춰 두고 읽는다.
    *
@@ -596,7 +599,7 @@ export function Broadcast({ g, kind, onDone, onAction, busy = false }: {
   const [paused, setPaused] = useState(false);
   const loading = useMemo(() => loadingOf(g, kind), [g, kind]);
   // 로딩 화면을 먼저 보여주고 중계로 넘어간다
-  const [warmup, setWarmup] = useState(() => !!loading);
+  const [warmup, setWarmup] = useState(() => !!loading && resumed < 0);
   useEffect(() => {
     if (!warmup) return;
     const t = setTimeout(() => setWarmup(false), 1500);
@@ -787,7 +790,8 @@ export function Broadcast({ g, kind, onDone, onAction, busy = false }: {
                   busy={busy}
                   dark
                   foe={canDuel(g) ? foeOf(step.where, step.where === "AM" ? g.seasons[g.lastSeasonIndex ?? -1]?.level : step.level) : null}
-                  onPick={(id, hand) => onAction?.({ type: "RESOLVE_CLUTCH", choice: id, where: step.where, hand })}
+                  keep={duelKey(g, step.where, step.situation)}
+                  onPick={(id, hand, deg) => onAction?.({ type: "RESOLVE_CLUTCH", choice: id, where: step.where, hand, deg })}
                 />
               )}
             </div>

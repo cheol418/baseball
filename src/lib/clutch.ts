@@ -174,7 +174,7 @@ const HIT_SCENES: Scene[] = [
   { eyebrow: "빈볼 직후 타석", title: "맞고 나서 다시 선다", body: "앞 타석에서 등에 공을 맞았습니다. 더그아웃이 날이 서 있습니다." },
   { eyebrow: "은사 은퇴 경기 · 9회", title: "보내드리는 한 타석", body: "오늘로 유니폼을 벗는 노장이 더그아웃에서 보고 있습니다." },
   { eyebrow: "1위 팀과 3연전 마지막", title: "승차를 줄일 기회", body: "여기서 이기면 1경기 차, 지면 3경기 차입니다." },
-  { eyebrow: "9회말 1사 1·2루", title: "한 점만 따라가면 동점", body: "두 점 차 9회말. 여기서 지면 오늘은 끝입니다.", walkoff: true },
+  { eyebrow: "9회말 1사 1·2루", title: "한 점만 따라가면 동점", body: "한 점 차 9회말. 여기서 지면 오늘은 끝입니다.", walkoff: true },
   { eyebrow: "연장 12회말 2사", title: "더 이상 던질 투수가 없다", body: "양 팀 불펜이 모두 비었습니다. 이 이닝이 마지막입니다.", walkoff: true },
   { eyebrow: "3연전 싹쓸이 앞둔 9회말", title: "쓸어담을 기회", body: "두 경기를 먼저 가져왔습니다. 오늘까지면 완벽한 주말입니다.", walkoff: true },
   { eyebrow: "연장 11회말 1사 만루", title: "여기서 끝내지 못하면", body: "벤치에 남은 야수가 없습니다. 더 끌 수 없습니다.", walkoff: true },
@@ -206,7 +206,7 @@ const PIT_SCENES_SP: Scene[] = [
   { eyebrow: "친정팀 상대 선발", title: "떠나온 자리에서", body: "한때 함께 뛰던 타자들이 타석에 들어섭니다.", requires: (c) => c.hasFormerTeam },
   { eyebrow: "3연패 끊기 등판", title: "흐름을 바꿔야 한다", body: "팀이 세 경기를 내리 졌습니다. 오늘은 길게 끌어줘야 합니다." },
   { eyebrow: "만원 관중 · 라이벌전", title: "야유 속의 한 구", body: "원정 구장이 가득 찼습니다. 주자는 득점권에 있습니다." },
-  { eyebrow: "퍼펙트 진행 중 · 6회", title: "아직 아무도 내보내지 않았다", body: "열여덟 명을 연달아 잡았습니다. 손끝이 떨립니다." },
+  { eyebrow: "퍼펙트 진행 중 · 6회", title: "아직 아무도 내보내지 않았다", body: "열일곱 명을 연달아 잡았습니다. 손끝이 떨립니다." },
   { eyebrow: "1회 선두타자 출루", title: "시작이 꼬였다", body: "첫 타자를 내보냈습니다. 여기서 흔들리면 길어집니다." },
   { eyebrow: "6회 2사 주자 없음", title: "한 이닝만 더", body: "투구수 88개. 감독이 불펜 쪽을 봅니다." },
   { eyebrow: "상대 4번과 세 번째 대결", title: "오늘 두 번 맞았다", body: "앞선 두 번 모두 안타를 내줬습니다." },
@@ -545,27 +545,59 @@ const PIT_SAY: Record<string, Partial<Record<Mood, Framing[]>>> = {
   },
 };
 
+/** 주자와 아웃 — 카드·승부 화면·버튼·결과가 전부 이 하나를 본다 */
+export interface Situation { /** 1루 · 2루 · 3루 */ on: readonly [boolean, boolean, boolean]; outs: 0 | 1 | 2 }
+
 /**
- * 장면이 말하는 **주자와 아웃**.
- * 버튼과 결과가 이걸 안 보면 "주자 없음"에서 병살을 노리고, 만루가 아닌데
+ * 장면이 말하는 **주자와 아웃**. 말하지 않으면 장면마다 하나로 정해 둔다.
+ *
+ * 승부처 셋 중 둘은 주자를 말하지 않는데 결과만 "병살타 유도", "주자가 홈을 밟았습니다"라고
+ * 해서, 보이지 않던 주자가 결과에서 튀어나왔다 (실제로 겪음). 정하는 열쇠는 장면의 글자다 —
+ * 난수를 쓰면 같은 시드가 다른 커리어가 되고, 세이브에 따로 적지 않아도 늘 같은 그림이 나온다.
+ */
+export function situationOf(sc: { eyebrow: string; title: string; body: string }): Situation {
+  const t = `${sc.eyebrow} ${sc.title} ${sc.body}`, h = textHash(`주자#${sc.eyebrow}${sc.title}`);
+  const on = (...b: number[]) => [b.includes(1), b.includes(2), b.includes(3)] as const;
+  const two = t.match(/([12])·([23])루/), one = t.match(/(?:무사|[12]사) ([123])루|주자가 ([123])루에/);
+  // "선두 타자가 출루하면 동점 주자가 나갑니다"는 아직 아무도 없다는 말이다
+  const empty = /주자 없음|9회말 선두타자|퍼펙트|노히트|첫 타자를 상대|첫 타석|첫 등판|첫 이닝|출루하면/.test(t);
+  const bases = t.includes("만루") ? on(1, 2, 3)
+    : two ? on(+two[1], +two[2])
+      : one ? on(+(one[1] ?? one[2]))
+        : empty ? on()
+          : t.includes("선두타자 출루") ? on(1)
+            : t.includes("득점권") ? on(2)
+              : /연속 출루/.test(t) || h % 3 ? on(1, 2) : on(2);
+  const said = t.match(/([12])사/);
+  const outs = said ? +said[1]
+    : /무사 (?:[123]|만루)|선두 ?타자|첫 타자|첫 이닝/.test(t) ? 0
+      : /퍼펙트|아웃 하나면/.test(t) ? 2
+        : (h >>> 4) % 3 ? 1 : 0;
+  return { on: bases, outs: outs as 0 | 1 | 2 };
+}
+
+/** "1사 1·2루" — 그림 옆에 붙는 말 */
+export function situationText({ on, outs }: Situation): string {
+  const at = on.flatMap((x, i) => (x ? [i + 1] : []));
+  return `${outs ? `${outs}사` : "무사"} ${at.length === 3 ? "만루" : at.length ? `${at.join("·")}루` : "주자 없음"}`;
+}
+
+/**
+ * 버튼과 결과가 따지는 꼴로 옮긴 것.
+ * 이걸 안 보면 "주자 없음"에서 병살을 노리고, 만루가 아닌데
  * 밀어내기 볼넷으로 이긴다. (실제로 겪음)
  */
-interface Bases { loaded: boolean; empty: boolean; twoOut: boolean; third: boolean; overtime: boolean }
+interface Bases { loaded: boolean; empty: boolean; twoOut: boolean; first: boolean; third: boolean; overtime: boolean; /** 주자 수 */ n: number; /** 안타 하나에 들어올 수 있는 주자 */ near: number }
 function basesOf(sc: { eyebrow: string; title: string; body: string }): Bases {
-  const t = `${sc.eyebrow} ${sc.title} ${sc.body}`;
-  const loaded = t.includes("만루");
-  return {
-    loaded,
-    empty: /주자 없음|9회말 선두타자|퍼펙트|첫 타자를 상대|첫 타석|첫 등판|첫 이닝/.test(t),
-    twoOut: /2사/.test(t),
-    overtime: /연장/.test(t),
-    third: loaded || /3루 주자|[1-2]·3루|사 3루/.test(t),
-  };
+  const { on: [a, b, c], outs } = situationOf(sc), n = +a + +b + +c;
+  return { loaded: n === 3, empty: !n, twoOut: outs === 2, first: a, third: c, n, near: +b + +c, overtime: /연장/.test(`${sc.eyebrow} ${sc.title} ${sc.body}`) };
 }
 const sayFits = (f: Framing, b: Bases): boolean => {
   const t = `${f.label} ${f.desc}`;
   if (b.overtime && /연장은 없다/.test(t)) return false;
   if (b.empty && /주자|병살|밀어내기|한 점을 내줄|한 점만|결승점/.test(t)) return false;
+  if (!b.first && /병살/.test(t)) return false;
+  if (!b.third && /희생플라이|외야로 보내면/.test(t)) return false;
   if (b.twoOut && /병살|희생플라이|진루타|두 개를|세 개를|외야로 보내면/.test(t)) return false;
   return true;
 };
@@ -1152,12 +1184,14 @@ export function rollClutch(
  * 값(인지도·신뢰·컨디션)은 뽑기 풀의 같은 결과에서 그대로 가져온다 — 손으로 했다고
  * 더 쳐주지 않는다. 말은 **방금 본 것**과 어긋나지 않게 필요한 자리만 갈아 끼운다.
  */
-function duelOutcome(end: DuelEnd, c: Clutch, hitter: boolean): ClutchOutcome {
+function duelOutcome(end: DuelEnd, c: Clutch, hitter: boolean, deg: number): ClutchOutcome {
   const b = basesOf(c);
-  const of = (pool: Record<string, ClutchOutcome[]>, axis: string, id: string, swap: Partial<ClutchOutcome> = {}) =>
-    ({ ...fitOutcome(pool[axis].find((o) => o.id === id)!, c), ...swap });
-  // 주자가 3루에만 있으면 병살이 안 된다
-  const double = !b.empty && !b.twoOut && (b.loaded || !b.third);
+  const of = (pool: Record<string, ClutchOutcome[]>, axis: string, id: string, swap: Partial<ClutchOutcome> = {}) => {
+    const o = { ...fitOutcome(pool[axis].find((x) => x.id === id)!, c), ...swap };
+    return hitter ? { ...o, title: toward(o.title, deg), body: toward(o.body, deg) } : o;
+  };
+  // 1루가 비어 있으면 병살이 안 된다
+  const double = b.first && !b.twoOut;
   if (hitter) switch (end) {
     case "big": return of(HIT_POOL, "swing", "walkoff");
     case "homer": return of(HIT_POOL, "swing", "hr");
@@ -1166,7 +1200,7 @@ function duelOutcome(end: DuelEnd, c: Clutch, hitter: boolean): ClutchOutcome {
     case "walk": return b.loaded ? of(HIT_POOL, "patient", "bb_win") : of(HIT_POOL, "patient", "bb");
     case "k": return of(HIT_POOL, "swing", "swing_k");
     case "look": return of(HIT_POOL, "patient", "look");
-    case "fly": return of(HIT_POOL, "swing", "swing_fly", { title: "뜬공 아웃", body: "높이 떴지만 야수의 글러브에 들어갔습니다." });
+    case "fly": return of(HIT_POOL, "swing", "swing_fly", b.third && !b.twoOut ? {} : { title: "뜬공 아웃", body: "높이 떴지만 야수의 글러브에 들어갔습니다." });
     case "ground": return double ? of(HIT_POOL, "contact", "gidp") : of(HIT_POOL, "contact", "contact_out", { title: "내야 땅볼", body: "구르는 타구가 내야를 빠져나가지 못했습니다." });
   }
   const saved = c.teamWon ? " 타선이 뒤에서 지워줬습니다." : "";
@@ -1174,26 +1208,40 @@ function duelOutcome(end: DuelEnd, c: Clutch, hitter: boolean): ClutchOutcome {
     case "k": return of(PIT_POOL, "power", "pw_k", { body: "마지막 공에 방망이가 허공을 갈랐습니다." });
     case "look": return of(PIT_POOL, "power", "k3", { title: "루킹 삼진", body: "마지막 공에 방망이가 나오지 못했습니다. 심판의 손이 올라갔습니다." });
     case "fly": return of(PIT_POOL, "corner", "fly_out", { title: "뜬공 처리", body: "빗맞은 타구가 높이 떴고, 야수가 여유 있게 잡았습니다." });
-    case "ground": return double ? of(PIT_POOL, "ground", "dp", { body: "땅볼이 유격수, 2루, 1루로 이어졌습니다." })
+    case "ground": return double ? of(PIT_POOL, "ground", "dp", { body: "땅볼이 2루를 거쳐 1루까지 이어졌습니다." })
       : of(PIT_POOL, "corner", "fly_out", { title: "땅볼 처리", body: "힘없이 구른 타구를 내야가 깔끔하게 처리했습니다." });
     case "walk": return b.loaded ? of(PIT_POOL, "corner", "bb_allow")
       : of(PIT_POOL, "ground", "ground_bb", { title: "볼넷 허용", body: "끝내 존에 넣지 못하고 주자를 내보냈습니다." });
-    case "single": return of(PIT_POOL, "power", "pw_hit", b.empty
-      ? { title: "안타 뒤 실점", body: `안타로 내보낸 주자가 결국 홈을 밟았습니다.${saved}` }
+    case "single": return of(PIT_POOL, "power", "pw_hit", !b.near
+      ? { title: "안타 뒤 실점", body: `${b.empty ? "안타로 내보낸 주자가" : "안타로 기회가 커졌고, 앞선 주자가"} 결국 홈을 밟았습니다.${saved}` }
       : { title: "적시타 허용", body: `방망이에 제대로 걸렸습니다. 주자가 홈을 밟았습니다.${saved}` });
     case "double": return of(PIT_POOL, "power", "pw_hit", {
       title: "장타 허용", body: `타구가 외야를 갈랐습니다.${b.empty ? " 이 주자가 결국 홈까지 들어왔습니다." : " 주자가 홈을 밟았습니다."}${saved}`,
     });
-    default: return of(PIT_POOL, "power", "hr_allow", b.empty
-      ? { title: "솔로 피홈런", body: `제대로 맞은 공이 담장을 넘어갔습니다.${saved}`, stat: { hrAllowed: 1, er: 1, h: 1 } }
-      : { body: `제대로 맞은 공이 담장을 넘어갔습니다.${saved}` });
+    default: return of(PIT_POOL, "power", "hr_allow", {
+      ...(b.empty ? { title: "솔로 피홈런" } : {}), body: `제대로 맞은 공이 담장을 넘어갔습니다.${saved}`, stat: { hrAllowed: 1, er: b.n + 1, h: 1 },
+    });
   }
 }
 
-/** 고른 대로 승부한다. `hand`가 있으면 주사위 대신 직접 치른 결말을 쓴다 */
-export function resolveClutch(c: Clutch, optionId: string, s: GameState, rng: RNG, hand?: DuelEnd): ClutchResult {
+/**
+ * 방금 친 타구의 방향으로 말을 옮긴다 (왼쪽이 −, 도).
+ * 왼쪽 폴대 옆 109m 홈런에 "가운데 담장을 넘겼습니다"가 붙었다 (실제로 겪음) — 가운데는 118m다.
+ */
+function toward(t: string, deg: number): string {
+  const far = Math.abs(deg), left = deg < 0;
+  const gap = far > 28 ? (left ? "왼쪽 선상을" : "오른쪽 선상을") : far < 6 ? "가운데를" : left ? "좌중간을" : "우중간을";
+  return t
+    .replace("가운데 담장", `${far > 28 ? (left ? "왼쪽" : "오른쪽") : far > 12 ? (left ? "좌중간" : "우중간") : "가운데"} 담장`)
+    .replace("우중간을", gap)
+    .replace("중전 안타", `${far > 15 ? (left ? "좌" : "우") : "중"}전 안타`)
+    .replace("유격수 정면", `${far > 28 ? (left ? "3루수" : "1루수") : left ? "유격수" : "2루수"} 정면`);
+}
+
+/** 고른 대로 승부한다. `hand`가 있으면 주사위 대신 직접 치른 결말을 쓴다 (`deg`는 그 타구의 방향) */
+export function resolveClutch(c: Clutch, optionId: string, s: GameState, rng: RNG, hand?: DuelEnd, deg = 0): ClutchResult {
   if (hand) {
-    const hitter = s.player.kind === "HITTER", outcome = duelOutcome(hand, c, hitter);
+    const hitter = s.player.kind === "HITTER", outcome = duelOutcome(hand, c, hitter, deg);
     return {
       monthIndex: c.monthIndex, monthLabel: c.monthLabel,
       optionId: "duel", optionLabel: hitter ? "직접 친 타석" : "직접 던진 승부",
@@ -1223,17 +1271,33 @@ export function resolveClutch(c: Clutch, optionId: string, s: GameState, rng: RN
 }
 
 /**
- * 주자와 아웃에 맞춘 결과. 맞출 것이 없으면 null.
- *
- * 말만 바꾸면 "솔로 홈런"에 타점 4가 남으므로 **타점도 같이** 맞춘다.
- * WAR에는 들어가지 않는 값이라 커리어의 무게는 그대로다.
+ * 주자 수만큼 들어온다 — 화면에 주자 둘이 서 있는데 홈런이 2타점이면 안 된다.
+ * 타점은 WAR에 안 들어가고, 자책은 홈런을 맞은 때만 주자를 따른다.
  */
+function statOf(o: ClutchOutcome, b: Bases): ClutchOutcome["stat"] {
+  switch (o.id) {
+    case "walkoff": case "hr": case "read_hit": return { ...o.stat, rbi: b.n + 1 };
+    case "clutch2": case "read_2b": return b.empty ? { ...o.stat, rbi: 0, r: 1 } : { ...o.stat, rbi: b.n };
+    case "single": return b.near ? { ...o.stat, rbi: b.near } : { ...o.stat, rbi: 0, r: 1 };
+    case "bb_win": return b.loaded ? o.stat : { ...o.stat, rbi: 0, r: 1 };
+    // 만루에서는 어떤 볼넷이든 한 점이다
+    case "bb": return b.loaded ? { ...o.stat, rbi: 1 } : o.stat;
+    case "ground_bb": case "tempo_bb": return b.loaded ? { ...o.stat, er: 1 } : o.stat;
+    // 주자가 없으면 "그 뒤로도 맞아 석 점"이다
+    case "hr_allow": return b.empty ? o.stat : { ...o.stat, er: b.n + 1 };
+    case "tempo_read": return b.n === 1 ? { ...o.stat, er: 1 } : o.stat;
+    default: return o.stat;
+  }
+}
+const RUNS = ["", "한 점", "두 점", "석 점", "만루"];
+
+/** 주자와 아웃에 맞춘 말. 맞출 것이 없으면 null. 기록은 `statOf`가 맞춘다 */
 function sceneOutcome(
   o: ClutchOutcome, b: Bases, c: Clutch,
-): Partial<Pick<ClutchOutcome, "title" | "body" | "stat">> | null {
+): Partial<Pick<ClutchOutcome, "title" | "body">> | null {
   const lost = c.teamWon === false;
   const won = c.teamWon === true;
-  const rbi = (n: number) => ({ ...o.stat, rbi: n });
+  const home = b.n > 1 ? "주자들이" : "주자가";
   /*
    * 연장 초는 **동점에서** 시작한다 — 여기서 치면 앞서가는 것이지 따라붙거나 뒤집는 게 아니다.
    * "동점 적시타"가 뜬 10회초의 전광판이 6-4였다 (실제로 겪음).
@@ -1241,9 +1305,9 @@ function sceneOutcome(
   if (/가을야구 연장 \d+회초/.test(c.eyebrow)) {
     const kept = lost ? " 그래도 지켜내지 못했습니다." : "";
     switch (o.id) {
-      case "walkoff": return { title: "앞서가는 초대형 홈런", body: `담장을 훌쩍 넘겼습니다. 연장의 침묵이 깨졌습니다.${kept}`, stat: rbi(2) };
+      case "walkoff": return { title: "앞서가는 초대형 홈런", body: `담장을 훌쩍 넘겼습니다. 연장의 침묵이 깨졌습니다.${kept}` };
       case "hr": return { title: "앞서가는 홈런", body: `가운데 담장을 넘겼습니다. 연장의 침묵이 깨졌습니다.${kept}` };
-      case "clutch2": return { title: "앞서가는 2루타", body: `우중간을 가르는 타구에 주자들이 홈을 밟았습니다.${kept}`, stat: rbi(2) };
+      case "clutch2": return { title: "앞서가는 2루타", body: `우중간을 가르는 타구에 ${home} 홈을 밟았습니다.${kept}` };
       case "single": return { title: "앞서가는 적시타", body: `중전 안타로 주자를 불러들였습니다.${kept}` };
       case "hr_allow": if (lost) return { title: "뼈아픈 피홈런", body: "가운데로 몰린 공이 그대로 넘어갔습니다. 연장의 침묵이 깨졌습니다." };
     }
@@ -1251,45 +1315,57 @@ function sceneOutcome(
   switch (o.id) {
     case "walkoff":
       if (b.loaded) return null;
-      if (b.empty) return { title: "초대형 솔로 홈런", body: "받아친 타구가 그대로 담장을 넘어갔습니다. 혼자 힘으로 한 점을 만들었습니다.", stat: rbi(1) };
-      if (lost) return { title: "초대형 추격 홈런", body: "담장을 훌쩍 넘겼습니다. 팀은 끝내 고개를 숙였지만, 이 타구는 남습니다.", stat: rbi(2) };
+      if (b.empty) return { title: "초대형 솔로 홈런", body: "받아친 타구가 그대로 담장을 넘어갔습니다. 혼자 힘으로 한 점을 만들었습니다." };
+      if (lost) return { title: "초대형 추격 홈런", body: "담장을 훌쩍 넘겼습니다. 팀은 끝내 고개를 숙였지만, 이 타구는 남습니다." };
       return c.walkoff
-        ? { title: "끝내기 홈런", body: "받아친 타구가 담장을 넘어갔습니다. 더그아웃이 쏟아져 나옵니다.", stat: rbi(2) }
-        : { title: "승부를 가른 홈런", body: "받아친 타구가 담장을 훌쩍 넘어갔습니다. 더그아웃이 들썩입니다.", stat: rbi(2) };
+        ? { title: "끝내기 홈런", body: "받아친 타구가 담장을 넘어갔습니다. 더그아웃이 쏟아져 나옵니다." }
+        : { title: "승부를 가른 홈런", body: "받아친 타구가 담장을 훌쩍 넘어갔습니다. 더그아웃이 들썩입니다." };
     case "hr":
       // 끝낼 수 있는 자리의 역전 홈런은 곧 끝내기다 — 위 결과와 말만 달리한다
       if (c.walkoff) return b.loaded
-        ? { title: "담장을 살짝 넘긴 끝내기 만루홈런", body: "마지막까지 뻗은 타구가 담장을 넘었습니다. 경기가 끝났습니다.", stat: rbi(4) }
+        ? { title: "담장을 살짝 넘긴 끝내기 만루홈런", body: "마지막까지 뻗은 타구가 담장을 넘었습니다. 경기가 끝났습니다." }
         : { title: "담장을 살짝 넘긴 끝내기 홈런", body: "마지막까지 뻗은 타구가 담장을 넘었습니다. 경기가 끝났습니다." };
-      if (b.loaded) return { title: lost ? "추격의 만루홈런" : "역전 만루홈런", body: "가운데 담장을 넘겼습니다. 주자 셋이 모두 홈을 밟았습니다.", stat: rbi(4) };
-      if (b.empty) return { title: "솔로 홈런", body: "가운데 담장을 넘겼습니다. 혼자 한 점을 만들었습니다.", stat: rbi(1) };
+      if (b.loaded) return { title: lost ? "추격의 만루홈런" : "역전 만루홈런", body: "가운데 담장을 넘겼습니다. 주자 셋이 모두 홈을 밟았습니다." };
+      if (b.empty) return { title: "솔로 홈런", body: "가운데 담장을 넘겼습니다. 혼자 한 점을 만들었습니다." };
       return null;
     case "read_hit":
-      if (b.loaded) return { title: "노림수 적중 · 만루홈런", body: "기다리던 변화구를 놓치지 않았습니다. 넉 점짜리 한 방입니다.", stat: rbi(4) };
-      if (b.empty) return { title: "노림수 적중 · 홈런", body: "기다리던 변화구가 한가운데로 들어왔습니다. 놓치지 않았습니다.", stat: rbi(1) };
+      if (b.loaded) return { title: "노림수 적중 · 만루홈런", body: "기다리던 변화구를 놓치지 않았습니다. 넉 점짜리 한 방입니다." };
+      if (b.empty) return { title: "노림수 적중 · 홈런", body: "기다리던 변화구가 한가운데로 들어왔습니다. 놓치지 않았습니다." };
       return null;
-    case "read_2b":
-      return b.empty ? { stat: { ...rbi(0), r: 1 } } : null;
     case "clutch2":
       if (b.loaded) return null;
-      if (b.empty) return { title: "포문을 연 2루타", body: "우중간을 갈랐습니다. 다음 타자의 안타로 홈까지 밟았습니다.", stat: { ...rbi(0), r: 1 } };
-      return { title: "적시 2루타", body: lost ? "우중간을 갈라 따라붙었습니다. 그래도 모자랐습니다." : "우중간을 가르는 타구에 주자들이 홈을 밟았습니다.", stat: rbi(2) };
+      if (b.empty) return { title: "포문을 연 2루타", body: "우중간을 갈랐습니다. 다음 타자의 안타로 홈까지 밟았습니다." };
+      return { title: "적시 2루타", body: lost ? "우중간을 갈라 따라붙었습니다. 그래도 모자랐습니다." : `우중간을 가르는 타구에 ${home} 홈을 밟았습니다.` };
     case "single":
-      return b.empty ? { title: "물꼬를 튼 안타", body: "중전 안타로 나갔습니다. 이 출루가 점수가 됐습니다.", stat: { ...rbi(0), r: 1 } } : null;
+      if (!b.empty && !b.near) return { title: "기회를 키운 안타", body: "중전 안타로 주자를 3루까지 보냈습니다. 이 안타가 점수로 이어졌습니다." };
+      return b.empty ? { title: "물꼬를 튼 안타", body: "중전 안타로 나갔습니다. 이 출루가 점수가 됐습니다." } : null;
     case "gidp":
-      return b.empty || b.twoOut ? { title: "정면으로 간 타구", body: "잘 맞은 타구가 유격수 정면으로 향했습니다." } : null;
+      return !b.first || b.twoOut ? { title: "정면으로 간 타구", body: "잘 맞은 타구가 유격수 정면으로 향했습니다." } : null;
     case "bb_win":
       if (b.loaded) return null;
       return lost
-        ? { title: "끈질긴 볼넷", body: "끝까지 골라 걸어 나갔습니다. 화려하진 않지만 할 일은 했습니다.", stat: { ...rbi(0), r: 1 } }
-        : { title: "발판이 된 볼넷", body: "끝까지 골라 걸어 나갔습니다. 이 출루가 점수로 이어졌습니다.", stat: { ...rbi(0), r: 1 } };
+        ? { title: "끈질긴 볼넷", body: "끝까지 골라 걸어 나갔습니다. 화려하진 않지만 할 일은 했습니다." }
+        : { title: "발판이 된 볼넷", body: "끝까지 골라 걸어 나갔습니다. 이 출루가 점수로 이어졌습니다." };
+    case "bb":
+      return b.loaded ? { title: "골라낸 밀어내기", body: "승부를 피하는 공에 손대지 않았습니다. 그대로 한 점이 들어왔습니다." } : null;
+    case "ground_bb": case "tempo_bb":
+      return b.loaded ? { title: "밀어내기 볼넷", body: o.id === "ground_bb" ? "낮게만 던지다 볼넷을 내줬습니다. 한 점을 그냥 내줬습니다." : "힘을 빼려다 손에서 빠졌습니다. 한 점을 그냥 내줬습니다." } : null;
+    case "swing_fly":
+      // 3루 주자가 있는데 큼직한 뜬공이면 한 점이 들어와야 한다
+      return b.third && !b.twoOut ? { title: "얕은 뜬공", body: "타구가 얕았습니다. 3루 주자는 움직이지 못했습니다." } : null;
     case "pw_k":
       return b.empty ? { title: "헛스윙 삼진", body: "마지막 공에 방망이가 따라 나왔습니다." } : null;
     case "hr_allow":
       return b.empty ? { title: "피홈런 뒤 흔들렸다", body: "가운데로 몰린 공이 넘어갔습니다. 그 뒤로도 맞아 석 점을 내줬습니다." }
-        : c.eyebrow.includes("10점") ? { title: "석 점 피홈런", body: "가운데로 몰린 공이 그대로 넘어갔습니다." } : null;
+        : won || c.eyebrow.includes("10점") ? { title: `${RUNS[b.n + 1]} 피홈런`, body: `가운데로 몰린 공이 그대로 넘어갔습니다.${won ? " 타선이 뒤에서 지워줬습니다." : ""}` } : null;
     case "pw_hit":
-      return b.empty ? { title: "안타 뒤 실점", body: "빠른 공에 타이밍이 맞았습니다. 내보낸 주자가 홈을 밟았습니다." } : null;
+      return !b.near ? { title: "안타 뒤 실점", body: `빠른 공에 타이밍이 맞았습니다. ${b.empty ? "내보낸" : "앞선"} 주자가 홈을 밟았습니다.` } : null;
+    case "tempo_read": {
+      if (!won) return null;
+      const gave = RUNS[o.stat.er ?? 1];
+      return b.near ? { title: "적시타 허용", body: `노림수가 읽혀 ${gave}을 내줬습니다. 타선이 뒤에서 지워줬습니다.` }
+        : { title: "안타 뒤 실점", body: `노림수가 읽혀 안타를 맞았고, 그 뒤로 ${gave}을 내줬습니다. 타선이 뒤에서 지워줬습니다.` };
+    }
     case "corner_hit":
       return b.empty ? { body: "가운데로 몰린 공을 놓치지 않았습니다. 이 주자가 홈까지 들어왔습니다." } : null;
     case "through":
@@ -1299,7 +1375,7 @@ function sceneOutcome(
     case "kk":
       return b.twoOut ? { body: "구석을 찔러 이닝을 끝내고, 다음 이닝 첫 타자까지 돌려세웠습니다." } : null;
     case "dp":
-      return b.empty || b.twoOut ? { title: "완벽한 땅볼 유도", body: "낮게 떨어진 공을 건드렸습니다. 내야가 깔끔하게 처리했습니다." } : null;
+      return !b.first || b.twoOut ? { title: "완벽한 땅볼 유도", body: "낮게 떨어진 공을 건드렸습니다. 내야가 깔끔하게 처리했습니다." } : null;
     case "ground_out":
       return b.third && !b.twoOut ? null
         : { title: "한 점으로 막았다", body: won || !lost ? "점수는 내줬지만 땅볼로 더 큰 불은 막았습니다." : "땅볼로 막아냈지만 한 점이 아팠습니다." };
@@ -1309,14 +1385,32 @@ function sceneOutcome(
 }
 
 /**
+ * 장면이 점수 차를 말하면 결과도 그 차이로 말한다 — 한 점 뒤진 자리의 1타점은 결승타가 아니라 동점타이고,
+ * 넉 점 앞선 자리에서 맞은 석 점은 역전이 아니다 (둘 다 실제로 겪음).
+ */
+function gapOutcome(o: ClutchOutcome, c: Clutch): Partial<Pick<ClutchOutcome, "title" | "body">> | null {
+  const said = `${c.eyebrow} ${c.title} ${c.body}`.match(/(\d+|한|두) ?점 차/)?.[1];
+  if (!said || c.teamWon === false) return null;
+  const gap = said === "한" ? 1 : said === "두" ? 2 : +said, rbi = o.stat.rbi ?? 0, er = o.stat.er ?? 0;
+  if (o.id === "single" && rbi && rbi <= gap) return rbi === gap
+    ? { title: "동점 적시타", body: "중전 안타로 주자를 불러들여 균형을 맞췄습니다." }
+    : { title: "추격의 적시타", body: "중전 안타로 주자를 불러들였습니다. 이제 사정권입니다." };
+  if (o.id === "bb_win" && rbi === gap) return { title: "동점 밀어내기", body: "끝까지 골라 동점을 만들었습니다. 다음 타자가 이어받습니다." };
+  if (o.id === "hr_allow" && er > 1 && er <= gap) return {
+    title: er === gap ? "동점 피홈런" : `${RUNS[er]} 피홈런`, body: `가운데로 몰린 공이 그대로 넘어갔습니다.${er === gap ? " 승부가 원점으로 돌아갔습니다." : " 앞서던 점수가 크게 줄었습니다."}`,
+  };
+  return null;
+}
+
+/**
  * 결과 문구를 그 자리에 맞춘다.
  *
  * 승부처의 결과는 주사위로 뽑지만, **경기의 승패는 이미 정해져 있다**.
  * 둘을 따로 두면 "끝내기 만루홈런" 바로 밑에 "패배 3-7"이 찍힌다. (실제로 겪음)
- * 승패를 맞출 때 기록(stat)은 건드리지 않는다. 주자에 따른 타점은 `sceneOutcome`이 맞춘다.
+ * 승패를 맞출 때 기록(stat)은 건드리지 않는다. 주자에 따른 점수는 `statOf`가 맞춘다.
  */
-function fitOutcome(o: ClutchOutcome, c: Clutch): ClutchOutcome {
-  const seen = sceneOutcome(o, basesOf(c), c);
+function fitOutcome(raw: ClutchOutcome, c: Clutch): ClutchOutcome {
+  const b = basesOf(c), o = { ...raw, stat: statOf(raw, b) }, seen = gapOutcome(o, c) ?? sceneOutcome(o, b, c);
   if (seen) return { ...o, ...seen };
   const alt = c.teamWon === false ? o.inLoss
     : c.teamWon === true ? o.inWin

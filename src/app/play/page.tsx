@@ -21,6 +21,7 @@ import {
 } from "@/lib/career";
 import { collegeOffers, collegeShare, type CollegeTier } from "@/lib/school";
 import { foeOf } from "@/lib/duel";
+import { duelKey, openDuel } from "@/lib/duelkeep";
 import { shareCard } from "@/lib/card";
 import { ShareCardBox } from "@/components/share";
 import { fastForward, type FastResult } from "@/lib/fast";
@@ -120,6 +121,14 @@ function PlayScreen() {
   const closeHelp = useCallback(() => setHelp(null), []);
   const anim: BroadcastKind | null = recap ? null : animQueue[0]
     ?? (g?.phase === "HALF_REVIEW" ? (g.liveHalf === "H2" ? "H2" : "H1") : null);
+
+  // 가을야구·대회·학교의 중계는 phase로 되살릴 수 없다 — 직접 치르던 승부가 있으면 그 중계를 다시 건다
+  const [checked, setChecked] = useState("");
+  if (g && checked !== g.id) {
+    setChecked(g.id);
+    const at = openDuel(g)?.where;
+    if (at && at !== "AS") setAnimQueue([at === "AM" ? "HS" : at]);
+  }
 
   const run = (action: Action) => {
     if (busy || !g) return;
@@ -999,7 +1008,8 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
                     art={{ p, color: suit, bg: "bg-night" }}
                     clutch={g.allStarGame.clutchSituation} busy={busy} dark
                     foe={canDuel(g) ? foeOf("AS") : null}
-                    onPick={(id, hand) => run({ type: "RESOLVE_CLUTCH", choice: id, where: "AS", hand })}
+                    keep={duelKey(g, "AS", g.allStarGame.clutchSituation!)}
+                    onPick={(id, hand, deg) => run({ type: "RESOLVE_CLUTCH", choice: id, where: "AS", hand, deg })}
                   />
                 ) : g.allStarGame.clutch ? (
                   <ClutchReveal r={g.allStarGame.clutch} art={{ p, color: suit, bg: "bg-night" }} />

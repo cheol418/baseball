@@ -17,7 +17,9 @@ import {
   addSwing, BALLS, comboOf, EMPTY_ROUND, BALL_HALF, fenceAt, judge, LAG, learn, pitchAt, PITCH_NAME, ringFrom, sweetOf, travel, windowOf, ZONE_HALF,
   type Batter, type Pitch, type Round, type Swing,
 } from "@/lib/derby";
-import { countUp, duelPitch, duelSwing, isBall, type Call as Verdict, type Count, type DuelEnd } from "@/lib/duel";
+import { Diamond } from "@/components/bases";
+import { situationText, type Situation } from "@/lib/clutch";
+import { countUp, duelPitch, duelSwing, isBall, type Call as Verdict, type Count, type DuelEnd, type Thrown } from "@/lib/duel";
 import { RNG } from "@/lib/rng";
 import type { ArmSlot } from "@/lib/types";
 import { sfx, useBgm } from "@/lib/sound";
@@ -132,7 +134,7 @@ export function drawBall(g: CanvasRenderingContext2D, x: number, y: number, rad:
 }
 
 /** 승부처의 전광판 — 더비의 점수 대신 볼카운트를 건다 */
-export function DuelBoard({ head, title, count, name, onQuit }: { head: string; title: string; count: Count; name: string; onQuit?: () => void }) {
+export function DuelBoard({ head, title, count, at, name, onQuit }: { head: string; title: string; count: Count; at: Situation; name: string; onQuit?: () => void }) {
   const dots = (label: string, n: number, of: number, c: string) => (
     <span className="flex items-center gap-1.5" aria-label={`${label} ${n}`}>
       <span className="num text-[15px] font-bold">{label}</span>
@@ -148,13 +150,25 @@ export function DuelBoard({ head, title, count, name, onQuit }: { head: string; 
         <span className="w-[54px] truncate text-right text-[11.5px] font-bold opacity-80">{name}</span>
       </div>
       <div className="menu-title mt-0.5 text-center text-[20px] leading-tight">{title}</div>
-      <div className="mt-2 flex justify-center gap-5">{dots("B", count.balls, 3, "#6fd08c")}{dots("S", count.strikes, 2, "#ffd34d")}</div>
+      <div className="mt-2 flex items-center justify-center gap-[clamp(9px,3.4vw,18px)]">
+        <span role="img" aria-label={situationText(at)}><Diamond on={at.on} size={40} /></span>
+        {dots("B", count.balls, 3, "#6fd08c")}{dots("S", count.strikes, 2, "#ffd34d")}{dots("O", at.outs, 2, "#ff7a63")}
+      </div>
     </div>
   );
 }
 
 /** 더비가 아니라 승부처의 한 타석일 때 */
-export interface DuelBat { head: string; title: string; bg: ArtName; onEnd: (e: DuelEnd) => void }
+export interface DuelBat {
+  head: string; title: string; at: Situation; bg: ArtName;
+  /** 여기서부터 잇는다. `n`이 0이고 `fresh`면 아직 첫 공 전이다 */
+  from: { seed: number; n: number; count: Count; seen: Thrown[]; fresh: boolean };
+  /** 공 하나가 정해졌다 */
+  onPitch: (at: { n: number; count: Count; seen?: Thrown[]; end?: DuelEnd; deg?: number }) => void;
+  onEnd: (e: DuelEnd, deg?: number) => void;
+}
+/** 공마다 제 주사위를 쓴다 — 다시 열어도 같은 공이 온다 */
+export const diceOf = (seed: number, n: number) => new RNG((seed + n * 7919) >>> 0);
 const HOW: Record<DuelEnd, readonly [string, Call["tone"]]> = {
   big: ["초대형 홈런!", "epic"], homer: ["홈런!", "epic"], double: ["2루타!", "epic"], single: ["안타!", "epic"], walk: ["볼넷", "good"],
   k: ["헛스윙 삼진", "bad"], look: ["루킹 삼진", "bad"], fly: ["뜬공 아웃", "bad"], ground: ["땅볼 아웃", "bad"],
@@ -172,28 +186,31 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit, duel }: {
   const [pitch, setPitch] = useState<Pitch | null>(null);
   /** 투수가 다리를 들었는가 · 공이 떠났는가 */
   const [pose, setPose] = useState<BatPose>("ready");
-  const [count, setCount] = useState<Count>({ balls: 0, strikes: 0 });
+  const [count, setCount] = useState<Count>(duel?.from.count ?? { balls: 0, strikes: 0 });
   /** 첫 공이 손을 떠나기 전 */
-  const [fresh, setFresh] = useState(true);
+  const [fresh, setFresh] = useState(duel?.from.fresh ?? true);
   const [act, setAct] = useState<"wait" | "wind" | "pitch" | "swing" | "fly">("wait");
 
   /** 상대 투수 — 만날 때마다 팔 각도가 다르다 */
-  const [foe] = useState(() => ({ slot: SLOTS[Math.floor(Math.random() * SLOTS.length)], lefty: Math.random() < 0.3 }));
+  const [foe] = useState(() => {
+    const d = duel ? diceOf(duel.from.seed, -1) : { next: Math.random };
+    return { slot: SLOTS[Math.floor(d.next() * SLOTS.length)], lefty: d.next() < 0.3 };
+  });
   const [arm, setArm] = useState<ThrowPose>("set");
 
   useEffect(() => {
     const HAND = handOf(foe.slot, foe.lefty);
     const cv = canvas.current!, g = cv.getContext("2d")!;
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const rng = new RNG((Date.now() ^ (Math.random() * 1e9)) >>> 0);
+    let rng = new RNG((Date.now() ^ (Math.random() * 1e9)) >>> 0);
     const ring = ringFrom(batter.eye), win = windowOf(batter.contact), [rx, ry] = sweetOf(batter.contact);
     const side = batter.lefty ? -1 : 1;
     /** 조준점 — `goal`은 손이 가리키는 곳, `aim`은 거기로 따라가는 점 */
     const goal: [number, number] = [ZONE[0], ZONE[1]], aim: [number, number] = [ZONE[0], ZONE[1]];
     let touchAt = -1, lift = 0, followed = false;
-    let raf = 0, over = false, r: Round = EMPTY_ROUND, i = 0;
-    let cnt: Count = { balls: 0, strikes: 0 }, end: DuelEnd | null = null;
-    const deal = () => (duel ? duelPitch(rng, i, cnt) : pitchAt(rng, i));
+    let raf = 0, over = false, r: Round = EMPTY_ROUND, i = duel?.from.n ?? 0;
+    let cnt: Count = duel?.from.count ?? { balls: 0, strikes: 0 }, end: DuelEnd | null = null;
+    const deal = () => { if (!duel) return pitchAt(rng, i); rng = diceOf(duel.from.seed, i); return duelPitch(rng, i, cnt); };
     let p = deal();
     /** 지금 무엇을 하는 중인가 — `at`은 그 일이 시작된 시각 */
     let mode: "wait" | "wind" | "pitch" | "after" | "fly" | "rest" = "wait";
@@ -213,8 +230,15 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit, duel }: {
     };
 
     /** 승부처의 한 타석 — 점수 대신 볼카운트가 움직인다 */
+    const verdict = (s: Swing & { play?: DuelEnd }): Verdict => s.play ?? (s.kind === "look" ? (isBall(p) ? "ball" : "strike") : s.kind === "foul" ? "foul" : "whiff");
+    /** 이 공은 이제 물릴 수 없다 */
+    const keep = (s: Swing & { play?: DuelEnd }) => {
+      const u = countUp(cnt, verdict(s));
+      duel?.onPitch({ n: i + 1, count: u.count, end: u.end ?? undefined, deg: s.play ? s.deg : undefined });
+    };
     const settle = (s: Swing & { play?: DuelEnd }, now: number) => {
-      const call: Verdict = s.play ?? (s.kind === "look" ? (isBall(p) ? "ball" : "strike") : s.kind === "foul" ? "foul" : "whiff");
+      const call = verdict(s);
+      if (s.kind === "look") keep(s);
       ({ count: cnt, end } = countUp(cnt, call)); setCount(cnt);
       if (end) {
         const [title, tone] = HOW[end];
@@ -253,6 +277,7 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit, duel }: {
       swungAt = when;
       const [bx, by] = ballAt(1);
       const s: Swing & { play?: DuelEnd } = (duel ? duelSwing(batter, off, [aim[0] - bx, aim[1] - by], p, rng) : judge(batter, off, [aim[0] - bx, aim[1] - by], rng));
+      if (duel) keep(s);
       setAct("swing"); setPose("hit"); followed = false;
       if (s.kind === "whiff") { missed = s; return; }
       hit = s;
@@ -289,7 +314,7 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit, duel }: {
 
     const nextBall = (now: number) => {
       i++;
-      if (duel ? end : i >= BALLS) { over = true; if (duel) duel.onEnd(end!); else onDone?.(r); return; }
+      if (duel ? end : i >= BALLS) { over = true; if (duel) duel.onEnd(end!, hit?.play ? hit.deg : undefined); else onDone?.(r); return; }
       p = deal(); hit = null; missed = null; swungAt = -1; trail.length = 0; setPose("ready");
       mode = "wait"; at = now + 380; setPitch(null); setAct("wait"); setCall(null);
     };
@@ -333,7 +358,7 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit, duel }: {
       else if (mode === "wait") setArm("set");
       else setArm(mode === "pitch" && now - at < 60 ? "release" : "follow");
       if (mode === "wait" && now >= at) { mode = "wind"; at = now; setAct("wind"); setPitch(p); if (p.gold) { say("마지막 황금공", "넘기면 점수 두 배", "epic"); sfx("good"); } }
-      if (mode === "wind" && now >= at + p.windup + (p.gold ? 500 : 0)) { mode = "pitch"; at = now; setFresh(false); setAct("pitch"); setPose("load"); setCall(null); }
+      if (mode === "wind" && now >= at + p.windup + (p.gold ? 500 : 0)) { mode = "pitch"; at = now; setFresh(false); if (duel && !i) duel.onPitch({ n: 0, count: cnt }); setAct("pitch"); setPose("load"); setCall(null); }
       if (mode === "pitch") {
         const t = (now - at) / p.flight, [x, y, rad] = ballAt(t);
         // 타이밍 고리 — 공에 딱 닿을 때가 맞는 때다
@@ -457,7 +482,7 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit, duel }: {
       </div>
 
       {/* 전광판 */}
-      {duel ? <DuelBoard head={duel.head} title={duel.title} count={count} name={batter.name} onQuit={fresh ? onQuit : undefined} /> :
+      {duel ? <DuelBoard head={duel.head} title={duel.title} count={count} at={duel.at} name={batter.name} onQuit={fresh ? onQuit : undefined} /> :
       <div className="pointer-events-none relative z-10 px-3 pb-8 pt-2.5" style={{ background: "linear-gradient(rgba(4,12,24,.86) 45%, transparent)" }}>
         <div className="flex items-center gap-2">
           <button type="button" onClick={onQuit} className="pointer-events-auto -ml-1 rounded-lg px-2.5 py-2 text-[12px] font-extrabold opacity-75">그만하기</button>

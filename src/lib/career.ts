@@ -2382,7 +2382,7 @@ export type Action =
   | { type: "TRAIN"; optionId: string; hell?: boolean; resolveId?: string }
   | { type: "PLAY_FIRST_HALF" }
   | { type: "FINISH_HALF" }
-  | { type: "RESOLVE_CLUTCH"; choice: string; where?: "AS" | "INTL" | "PS" | "AM"; /** 직접 치르고 온 결말 — 한 해에 한 번 */ hand?: DuelEnd }
+  | { type: "RESOLVE_CLUTCH"; choice: string; where?: "AS" | "INTL" | "PS" | "AM"; /** 직접 치르고 온 결말 — 한 해에 한 번 */ hand?: DuelEnd; /** 그 타구의 방향 */ deg?: number }
   | { type: "PLAY_SECOND_HALF" }
   | { type: "PLAY_POSTSEASON" }
   | { type: "FINISH_SEASON" }
@@ -2856,7 +2856,7 @@ export function advance(prev: GameState, action: Action): GameState {
         fameScale = 1,
       ): GameState | null => {
         if (!situation) return null;
-        const r = resolveClutch(situation, action.choice, s, rng, hand);
+        const r = resolveClutch(situation, action.choice, s, rng, hand, action.deg);
         spent();
         tallyClutch(s, situation, r);
         put(r, applyClutchToLine(emptyLine(s.player.kind), r));
@@ -2933,7 +2933,7 @@ export function advance(prev: GameState, action: Action): GameState {
       const mi = lines?.findIndex((m) => m.clutchSituation && !m.clutch) ?? -1;
       if (!lines || mi < 0) return s;
       const m = lines[mi];
-      const r = resolveClutch(m.clutchSituation!, action.choice, s, rng, hand);
+      const r = resolveClutch(m.clutchSituation!, action.choice, s, rng, hand, action.deg);
       spent();
       tallyClutch(s, m.clutchSituation!, r);
       m.line = applyClutchToLine(m.line, r);
