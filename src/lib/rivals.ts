@@ -118,7 +118,41 @@ export function makeRivals(rng: RNG, playerTeamId: string, debutAge: number, myK
     taken.add(n);
     r.pick = n;
   }
+
+  /*
+   * 대졸 동기는 대학에서 자란 몸으로 입단한다.
+   *
+   * 고교 수준으로 만든 뒤 나이만 스물둘로 적었더니, 나는 OVR 67로 입단하는데
+   * 동기는 전원 52였다 — 1군을 못 밟고 스물다섯에 방출돼 **대졸 커리어의 85%에서
+   * 라이벌이 한 명도 안 남았다** (실제로 겪음). 고졸은 이 고리를 돌지 않는다.
+   */
+  for (const r of list) {
+    r.player.age = Math.min(PRO_AGE, debutAge);
+    while (r.player.age < debutAge) winter(r, rng);
+  }
   return list;
+}
+
+/** 고졸이 입단하는 나이 — 여기서부터 늦은 만큼을 대학에서 보냈다 */
+const PRO_AGE = 19;
+
+/**
+ * 한 살 먹고 겨울을 난다.
+ *
+ * 성장·노쇠는 플레이어와 같은 곡선을 쓴다.
+ *
+ * **동기도 겨울마다 훈련한다.** 이걸 빼먹으면 플레이어만 매년
+ * 집중 훈련과 한계 돌파를 받고 동기는 제자리라, 열 시즌이면
+ * 상대가 안 된다. (실제로 겪음: 동기 통산 WAR 중앙 2.2, 내가 1위인
+ * 커리어가 89%였다 — 라이벌이 아니라 들러리였다)
+ */
+function winter(r: Rival, rng: RNG) {
+  r.player.age += 1;
+  const opts = makeTrainingOptions(r.player, rng);
+  const focus = opts.length ? opts[rng.int(0, opts.length - 1)] : null;
+  // 잘 크는 유망주일수록 좋은 환경에서 자란다 — 지명 순위가 대리 지표다
+  const devRate = clamp(1.16 - r.pick * 0.006, 0.9, 1.16);
+  grow(r.player, rng, focus, devRate, 1, { breakMul: 1.1 });
 }
 
 /** 기량에 맞는 자리 — 플레이어의 `assignRole`을 흉내 내되 훨씬 단순하게 */
@@ -170,20 +204,7 @@ export function advanceRivals(rivals: Rival[], rng: RNG, year: number, lead: Lea
       r.lastAwards = [];
       r.lastLine = null;
     }
-    /**
-     * 성장·노쇠는 플레이어와 같은 곡선을 쓴다.
-     *
-     * **동기도 겨울마다 훈련한다.** 이걸 빼먹으면 플레이어만 매년
-     * 집중 훈련과 한계 돌파를 받고 동기는 제자리라, 열 시즌이면
-     * 상대가 안 된다. (실제로 겪음: 동기 통산 WAR 중앙 2.2, 내가 1위인
-     * 커리어가 89%였다 — 라이벌이 아니라 들러리였다)
-     */
-    r.player.age += 1;
-    const opts = makeTrainingOptions(r.player, rng);
-    const focus = opts.length ? opts[rng.int(0, opts.length - 1)] : null;
-    // 잘 크는 유망주일수록 좋은 환경에서 자란다 — 지명 순위가 대리 지표다
-    const devRate = clamp(1.16 - r.pick * 0.006, 0.9, 1.16);
-    grow(r.player, rng, focus, devRate, 1, { breakMul: 1.1 });
+    winter(r, rng);
 
     // 2군에서만 해를 보내면 방출된다 — 스물여섯까지 못 올라오면 끝이다
     if (!inKbo) r.minorYears = (r.minorYears ?? 0) + 1;

@@ -10,7 +10,7 @@ import { fitScore, thirds,
   simAllStarGame, simHitter, simPitcher,
 } from "./sim";
 import {
-  HOF_CUT, advanceHofVote, legacyContext, newHofVote, resolveSecondLife,
+  ADVICE_TAKEN, HOF_CUT, advanceHofVote, legacyContext, newHofVote, resolveSecondLife,
 } from "./legacy";
 import type { Clutch, ClutchResult } from "./clutch";
 import type { DuelEnd } from "./duel";
@@ -92,9 +92,18 @@ function celebrate(s: GameState, cheers: Cheer[]) {
   });
 }
 
+/**
+ * 기록의 안전망 — 정상 커리어가 닿으면 안 되는 수다.
+ *
+ * 240으로 두었더니 절반이 넘는 커리어가 여기 걸려, 은퇴하고 돌아보면
+ * **고교 우승과 드래프트와 첫 1군이 지워져 있었다** (실제로 겪음).
+ * 다 남겨도 커리어당 중앙 245줄 · 최대 380줄 안쪽이다 (`scripts/logkeep.ts`).
+ */
+const LOG_MAX = 600;
+
 function log(s: GameState, e: Omit<LogEntry, "year">) {
   s.logs.unshift({ year: s.year, ...e, title: josa(e.title), body: josa(e.body) });
-  if (s.logs.length > 240) s.logs.pop();
+  if (s.logs.length > LOG_MAX) s.logs.pop();
 }
 
 /**
@@ -3479,7 +3488,9 @@ export function advance(prev: GameState, action: Action): GameState {
             : `${t.name}이(가) 홈 경기에서 ${s.player.name} 선수의 은퇴식을 열었습니다.`,
         });
       }
+      // 권고문은 묻는 말이다 — 그대로 두면 은퇴한 사람에게 은퇴 시기를 묻는다 (실제로 겪음)
       if (!s.retireReason) s.retireReason = "스스로 유니폼을 벗기로 결정했습니다.";
+      else if (s.retireForced === false) s.retireReason = ADVICE_TAKEN;
       log(s, {
         icon: "🎖️", title: "은퇴", tone: "epic",
         body: `${s.player.name} 선수가 ${s.player.age}세의 나이로 은퇴했습니다. 통산 평가: ${hof.tier}`,

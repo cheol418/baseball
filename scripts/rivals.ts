@@ -69,3 +69,26 @@ for (let i = 0; i < 40; i++) {
 }
 console.log(`\n■ 불변식 — 부문 1위가 한 해에 둘 이상인 경우 ${dup}/${checked}건 (0이어야 한다)`);
 console.log(`  동기에게 타이틀을 뺏긴 횟수 ${beaten}회 · 내가 가져간 횟수 ${beat}회`);
+
+/*
+ * 대졸로도 잰다 — 고졸만 돌리는 동안 대졸 동기는 고교 수준 그대로 입단해
+ * 97%가 1군을 못 밟고 사라지고 있었다 (실제로 겪음).
+ */
+console.log("\n■ 입단 경로별 — 두 줄이 비슷해야 한다");
+const gone: number[] = [];
+for (const college of [false, true]) {
+  let n = 0, zero = 0, wiped = 0;
+  const best: number[] = [];
+  for (let i = 0; i < 60; i++) {
+    const hit = i % 2 === 1;
+    const p = rollCandidate({ name: "나", number: 1, kind: hit ? "HITTER" : "PITCHER", position: hit ? "CF" : "SP", bats: "R", throws: "R", styleId: hit ? "gap" : "power_p", armSlot: hit ? undefined : "OVER" }, new RNG(5000 + i * 13));
+    const rv = autoPlay(newGame(p, "DAG", i * 31 + 7), { college }).rivals ?? [];
+    if (!rv.length) continue;
+    const z = rv.filter((r) => r.seasons === 0).length;
+    n++; zero += z; if (z === rv.length) wiped++;
+    best.push(Math.max(...rv.map((r) => r.war)));
+  }
+  gone.push(zero / (n * 6));
+  console.log(`  ${college ? "대졸" : "고졸"}  1군 기록 없이 사라진 동기 ${(zero / (n * 6) * 100).toFixed(0)}% · 여섯이 전부 사라진 커리어 ${wiped}/${n} · 최고 동기 WAR 중앙 ${q(best, .5).toFixed(1)}`);
+}
+if (Math.abs(gone[0] - gone[1]) > 0.15) { console.log("  ✗ 입단 경로에 따라 동기가 다르게 산다"); process.exitCode = 1; }

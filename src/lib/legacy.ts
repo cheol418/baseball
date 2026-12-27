@@ -8,6 +8,9 @@ import type { GameState, HofVote, SecondLife, SecondLifeId, SeasonRecord } from 
 /* 명예의 전당 헌액 투표                                                 */
 /* ------------------------------------------------------------------ */
 
+/** 은퇴 권고를 받아들인 사람의 은퇴 사유 — 화면에 남는 것은 권고문이 아니라 그 답이다 */
+export const ADVICE_TAKEN = "구단의 권유를 받아들여 유니폼을 벗었습니다.";
+
 /** 은퇴 후 몇 해가 지나야 후보가 되는가 (실제 KBO 명예의 전당과 같은 5년) */
 export const HOF_WAIT = 5;
 /** 헌액 기준 득표율 */
