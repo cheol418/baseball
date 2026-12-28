@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AtBat, AWAY, diceOf, drawBall, drawZone, DuelBoard, Ground, handOf, IMG_H, IMG_W, TAP, Thrower, THROWS, TONE, ZONE, DerbyPlay, type Call, type DuelBat, type Hand } from "@/components/derby";
+import { useBack } from "@/components/toss";
 import { atBat, bodyOf, onMound, type ArtName, type BatPose, type ThrowPose } from "@/lib/art";
 import { situationOf, type Clutch } from "@/lib/clutch";
 import { keepDuel, readDuel, type DuelKeep } from "@/lib/duelkeep";
@@ -203,6 +204,8 @@ function MoundPlay({ p, arm, color, scene, onQuit }: { p: Player; arm: Arm; colo
     };
   }, [arm, onEnd, onPitch, from, slot, lefty]);
 
+  const quit = thrown || act !== "ready" ? undefined : onQuit;
+  useBack(quit);
   const point = (e: React.PointerEvent) => {
     const b = canvas.current?.getBoundingClientRect();
     if (b) hand.current.move(((e.clientX - b.left) / b.width) * IMG_W, ((e.clientY - b.top) / b.height) * IMG_H);
@@ -227,7 +230,7 @@ function MoundPlay({ p, arm, color, scene, onQuit }: { p: Player; arm: Arm; colo
         </div>
       </div>
 
-      <DuelBoard head={scene.head} title={scene.title} count={count} at={scene.at} name={p.name} onQuit={thrown || act !== "ready" ? undefined : onQuit} />
+      <DuelBoard head={scene.head} title={scene.title} count={count} at={scene.at} name={p.name} onQuit={quit} />
       <div className="pointer-events-none absolute inset-x-0 z-10 px-4 text-center" style={{ top: "27%" }} aria-live="polite">
         {call ? (
           <div key={call.id} className="pop" style={{ textShadow: "0 3px 0 rgba(0,0,0,.65), 0 0 18px rgba(0,0,0,.55)" }}>
@@ -241,7 +244,7 @@ function MoundPlay({ p, arm, color, scene, onQuit }: { p: Player; arm: Arm; colo
         )}
       </div>
       <div className="flex-1" />
-      <div className="relative z-10 flex gap-1.5 px-3 pb-[max(12px,env(safe-area-inset-bottom))]" role="group" aria-label="던질 공">
+      <div className="relative z-10 flex gap-1.5 px-3 pb-[max(12px,var(--sab,env(safe-area-inset-bottom)))]" role="group" aria-label="던질 공">
         {pitches.map((x, k) => (
           <button key={x.name} type="button" aria-pressed={pick === k} disabled={act !== "ready"} onClick={() => { setPick(k); ball.current = x; }}
             className="min-w-0 flex-1 rounded-xl border-2 px-1 py-2.5 text-[12.5px] font-extrabold"

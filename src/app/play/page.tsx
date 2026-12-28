@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Fragment, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useBack } from "@/components/toss";
 import { AbilityBar, AppBar, Column, Container, Empty, Fold, Pill, Section, SeasonProgress } from "@/components/ui";
 import { Broadcast, type BroadcastKind } from "@/components/broadcast";
 import { CheerOverlay } from "@/components/cheer";
@@ -51,6 +52,7 @@ import { isFranchiseRole } from "@/lib/roles";
 import { useBgm, useSfxOnce } from "@/lib/sound";
 import type { SfxName } from "@/lib/soundlist";
 import { teamById } from "@/lib/teams";
+import { ask, IN_TOSS } from "@/lib/toss";
 import { Emblem } from "@/components/emblem";
 import { BottomBar, NavIcon } from "@/components/homenav";
 import { useHoldSaveAsk } from "@/components/savefull";
@@ -288,7 +290,8 @@ function PlayScreen() {
       <AppBar
         title={`${p.name} · ${g.year}년`}
         back="/"
-        right={<span className="rounded-full bg-white/15 px-2 py-[3px] text-[10px] font-black">{gradeOf(ovr)} {ovr}</span>}
+        // 토스에서는 오른쪽을 토스 단추가 쓴다. 이름을 남기고 아래 숫자판에도 있는 OVR을 내린다
+        right={!IN_TOSS && <span className="rounded-full bg-white/15 px-2 py-[3px] text-[10px] font-black">{gradeOf(ovr)} {ovr}</span>}
       />
 
       {/*
@@ -1643,7 +1646,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
             */}
             {epilogue === "card" && <div className="text-left">
               <p className="text-[11.5px] leading-relaxed text-[var(--ink-3)]">
-                한 장으로 정리했습니다. 저장하거나 그대로 공유할 수 있습니다.
+                {IN_TOSS ? "한 장으로 정리했습니다. 이미지로 저장할 수 있습니다." : "한 장으로 정리했습니다. 저장하거나 그대로 공유할 수 있습니다."}
               </p>
               <ShareCardBox card={shareCard(g)} />
             </div>}
@@ -1734,7 +1737,7 @@ function SignModal({ g, onSign }: { g: GameState; onSign: () => void }) {
   const t = teamById(d.teamId);
   const [signed, setSigned] = useState(false);
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 px-5 backdrop-blur-[2px]">
+    <div className="fit fixed inset-0 z-[60] flex items-center justify-center bg-black/55 px-5 backdrop-blur-[2px]">
       <div className="pop max-h-[88dvh] w-full max-w-[420px] overflow-y-auto rounded-2xl bg-[var(--surface)] shadow-2xl">
         <Banner scene="scene-contract" p={g.player} h={230} rounded={false} />
         <div className="pinstripe px-5 py-4 text-white" style={{ backgroundColor: t.color }}>
@@ -1806,7 +1809,7 @@ function EventModal({ g, ev, busy, run }: {
   g: GameState; ev: NonNullable<GameState["pendingEvent"]>; busy: boolean; run: (a: Action) => void;
 }) {
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 px-5 backdrop-blur-[2px]">
+    <div className="fit fixed inset-0 z-[60] flex items-center justify-center bg-black/50 px-5 backdrop-blur-[2px]">
       <div className="pop max-h-[86dvh] w-full max-w-[420px] overflow-y-auto rounded-2xl bg-[var(--surface)] shadow-2xl">
         <ShotBanner shot={eventShot(ev.key)} p={g.player} color={g.contract ? teamById(g.contract.teamId).color : SCHOOL_COLOR} h={250} />
         <div className="px-6 pt-4 text-center">
@@ -1841,13 +1844,14 @@ function EventModal({ g, ev, busy, run }: {
 function NoticeOverlay({ g, notice, onClose }: { g: GameState; notice: Notice; onClose: () => void }) {
   useSfxOnce(`${g.id}|${g.year}|${notice.eyebrow}|${notice.title}|${notice.body}`,
     () => notice.tone === "epic" ? [["epic"]] : notice.tone === "good" ? [["good"]] : notice.tone === "bad" ? [["bad"]] : [["page"]]);
+  useBack(onClose);
   const suit = notice.eyebrow === "National Team" ? NATIONAL_COLOR
     : g.contract ? teamById(g.contract.teamId).color : SCHOOL_COLOR;
   const accent = notice.accent
     ?? (notice.tone === "bad" ? "var(--danger)" : notice.tone === "epic" ? "var(--gold)" : "var(--brand)");
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-5 backdrop-blur-[2px]"
+      className="fit fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-5 backdrop-blur-[2px]"
       onClick={onClose}>
       <div
         className="pop max-h-[92dvh] w-full max-w-[420px] overflow-y-auto rounded-2xl bg-[var(--surface)] shadow-2xl"
@@ -2096,7 +2100,7 @@ function SumCell({ label, value }: { label: string; value: number | string }) {
 function RetireLink({ run, busy }: { run: (a: Action) => void; busy: boolean }) {
   return (
     <button
-      onClick={() => { if (confirm("정말 은퇴하시겠습니까? 되돌릴 수 없습니다.")) run({ type: "RETIRE" }); }}
+      onClick={async () => { if (await ask("정말 은퇴하시겠습니까? 되돌릴 수 없습니다.", "은퇴")) run({ type: "RETIRE" }); }}
       disabled={busy}
       className="mt-4 w-full text-center text-[11.5px] text-[var(--ink-3)] underline underline-offset-2 hover:text-[var(--danger)]"
     >은퇴 선언하기</button>

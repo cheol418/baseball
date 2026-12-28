@@ -51,7 +51,7 @@ export default function Home() {
       <span aria-hidden className="absolute inset-0"
         style={{ background: "linear-gradient(180deg, #071528 13%, rgba(7,21,40,.35) 27%, rgba(7,21,40,0) 40%, rgba(7,21,40,.55) 58%, rgba(7,21,40,.94) 78%)" }} />
 
-      <SoundButton className="absolute! right-2 top-2 z-10 bg-black/25" />
+      <SoundButton className="home-sound absolute! right-2 top-2 z-10 bg-black/25" />
       <div className="relative flex min-h-0 flex-1 flex-col px-5 pb-4 pt-5">
         <Logo className="mx-auto w-full max-w-[350px] shrink-0" />
         <div className="flex-1" />

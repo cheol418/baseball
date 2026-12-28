@@ -7,6 +7,7 @@ import { Avatar, faceOf } from "@/components/art";
 import { Emblem } from "@/components/emblem";
 import { HomeNav } from "@/components/homenav";
 import { AppBar, Empty, Pill } from "@/components/ui";
+import { ask } from "@/lib/toss";
 import { SCHOOL_COLOR } from "@/lib/art";
 import { PHASE_LABEL } from "@/lib/phases";
 import { gradeOf, overall, POSITION_LABEL } from "@/lib/player";
@@ -18,8 +19,8 @@ export default function PlayersPage() {
   const active = games.filter((g) => g.phase !== "RETIRED")
     .sort((a, b) => (b.savedAt ?? b.createdAt) - (a.savedAt ?? a.createdAt));
 
-  const remove = (id: string) => {
-    if (!confirm("이 선수 기록을 삭제할까요? 되돌릴 수 없습니다.")) return;
+  const remove = async (id: string) => {
+    if (!await ask("이 선수 기록을 삭제할까요? 되돌릴 수 없습니다.", "삭제")) return;
     deleteGame(id);
   };
 

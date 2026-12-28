@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useBack } from "@/components/toss";
 import { setSound, setVolume, sfx, soundNow, startSound, useBgm, useSound } from "@/lib/sound";
 import type { BgmName } from "@/lib/soundlist";
 
@@ -55,6 +56,7 @@ export function SoundButton({ className = "" }: { className?: string }) {
   const on = bgm || sfx;
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  useBack(open ? () => setOpen(false) : null);
   useEffect(() => {
     if (!open) return;
     const out = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
@@ -72,7 +74,7 @@ export function SoundButton({ className = "" }: { className?: string }) {
         </svg>
       </button>
       {open && (
-        <div role="group" aria-label="소리 크기" className="rise absolute right-0 top-[calc(100%+6px)] z-50 w-[272px] rounded-2xl px-3.5 py-1.5 text-white shadow-xl"
+        <div role="group" aria-label="소리 크기" className="sound-pop rise absolute right-0 top-[calc(100%+6px)] z-50 w-[272px] rounded-2xl px-3.5 py-1.5 text-white shadow-xl"
           style={{ background: "#10253f", border: "1px solid rgba(255,255,255,.16)" }}>
           <Sliders />
         </div>

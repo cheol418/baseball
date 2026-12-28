@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { useBack } from "@/components/toss";
 import { STAT_HELP, usesNow, type StatId, type StatUse } from "@/lib/stathelp";
 
 /** 숫자를 누르면 뜨는 설명. 페이지 최상위에서 그린다 (`.stage` 안의 fixed는 탭 바에 깔린다) */
@@ -12,11 +13,12 @@ export function StatHelpSheet({ id, value, pro, onClose }: {
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, [onClose]);
+  useBack(onClose);
   const h = STAT_HELP[id];
   const name = id === "trust" && !pro ? "감독 신뢰" : h.name;
   const { now, later } = usesNow(id, pro ? "PRO" : "AM");
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 px-5 backdrop-blur-[2px]" onClick={onClose}>
+    <div className="fit fixed inset-0 z-[60] flex items-center justify-center bg-black/55 px-5 backdrop-blur-[2px]" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label={`${name} 설명`} onClick={(e) => e.stopPropagation()}
         className="pop flex max-h-[88dvh] w-full max-w-[420px] flex-col rounded-2xl bg-[var(--surface)] shadow-2xl">
         <div className="flex shrink-0 items-baseline justify-between px-5 pt-5">

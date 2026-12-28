@@ -41,7 +41,8 @@ const slots = [...new Set([...source.matchAll(/process\.env\.(NEXT_PUBLIC_AD_[A-
 if (!slots.length) stop("src/lib/ads.ts에서 광고 자리를 찾지 못했습니다.");
 
 nextEnv.loadEnvConfig(ROOT, false, { info() {}, error: console.error });
-const env = { NEXT_PUBLIC_ADS: mode === "noads" ? "off" : "toss" };
+// NEXT_PUBLIC_TOSS는 광고와 따로다 — 광고 없이 내도 토스 단추 자리 · 뒤로가기 · 파일 저장은 토스 것이어야 한다 (lib/toss.ts)
+const env = { NEXT_PUBLIC_TOSS: "1", NEXT_PUBLIC_ADS: mode === "noads" ? "off" : "toss" };
 // 비우면 ads.ts가 테스트 ID를 쓴다. 빈 값도 넘겨야 .env.local에 적힌 진짜 ID가 새어 들지 않는다
 for (const k of slots) env[k] = mode === "release" ? (process.env[k] ?? "").trim() : "";
 if (mode === "release") {
@@ -73,6 +74,9 @@ if (mode === "test" && !has(TEST_PREFIX)) stop("번들에 테스트 광고 ID가
 if (has("env.NEXT_PUBLIC_ADS")) stop("광고 설정이 번들에 들어가지 않았습니다 (NEXT_PUBLIC_ADS).");
 const mb = files.reduce((n, f) => n + fs.statSync(f).size, 0) / 1024 / 1024;
 if (mb > LIMIT_MB) stop(`번들이 ${mb.toFixed(1)}MB입니다. 토스는 ${LIMIT_MB}MB까지 받습니다.`);
+
+// 웹용 HTML에도 `data-toss`라는 글자는 들어 있다 (값이 비어 있을 뿐) — 태그에 붙었는지를 본다
+if (!files.some((f) => f.endsWith("index.html") && /<html[^>]*data-toss/.test(fs.readFileSync(f, "utf8")))) stop("토스용 화면으로 만들어지지 않았습니다 (NEXT_PUBLIC_TOSS).");
 
 // ── 싼다. 이름에 방식을 적어 따로 둔다 — `ait deploy`는 루트에서 처음 본 .ait를 올려 버린다
 const made = path.join(ROOT, `${appName}.ait`);

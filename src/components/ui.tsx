@@ -26,7 +26,7 @@ export function Column({ children }: { children: ReactNode }) {
 
 export function AppBar({ title, back, right }: { title: string; back?: string; right?: ReactNode }) {
   return (
-    <header className="sticky top-0 z-30 border-b-[3px] border-[var(--danger)] bg-[var(--brand)] text-[var(--brand-ink)]">
+    <header className="app-bar sticky top-0 z-30 border-b-[3px] border-[var(--danger)] bg-[var(--brand)] text-[var(--brand-ink)]">
       <Container className="flex items-center gap-3 px-4 py-3">
         {back ? (
           <Link href={back} aria-label="뒤로" className="-my-2 -ml-2 rounded-lg px-3 py-2.5 text-lg leading-none opacity-80 hover:opacity-100">

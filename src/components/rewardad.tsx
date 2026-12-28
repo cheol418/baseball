@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useBack } from "@/components/toss";
 import { AD_MODE, loadAd, showTossAd, type AdFail, type AdSlot } from "@/lib/ads";
 import { holdSound } from "@/lib/sound";
 
@@ -38,6 +39,9 @@ export function useRewardedAd(slot: AdSlot, on: boolean): {
     setMock(null);
     retry();
   }, [retry]);
+
+  // 광고가 떠 있는 동안의 뒤로가기는 광고의 것이다 — 뒤에서 화면이 넘어가지 않게 받아 두기만 한다
+  useBack(state === "showing" ? () => {} : null);
 
   const show = useCallback((onReward: () => void) => {
     if (state !== "ready") return;

@@ -1,6 +1,7 @@
 "use client";
 
 import { KeyStats } from "@/components/stats";
+import { useBack } from "@/components/toss";
 import { canFast, LATE, type FastResult } from "@/lib/fast";
 import { josa } from "@/lib/josa";
 import type { GameState } from "@/lib/types";
@@ -23,11 +24,12 @@ export function FastBar({ g, busy, onFast }: { g: GameState; busy: boolean; onFa
 export function FastRecap({ r, busy, onAgain, onClose }: {
   r: FastResult; busy: boolean; onAgain: () => void; onClose: () => void;
 }) {
+  useBack(onClose);
   const { season, stop } = r;
   const level = season?.level === "KBO" ? "1군" : season?.level === "MINOR" ? "2군" : "";
   const again = r.state.phase === "SPRING_CAMP" && !r.state.notices?.length && canFast(r.state);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-5 backdrop-blur-[2px]">
+    <div className="fit fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-5 backdrop-blur-[2px]">
       <div className="pop max-h-[92dvh] w-full max-w-[420px] overflow-y-auto rounded-2xl bg-[var(--surface)] px-5 pb-5 pt-5 shadow-2xl">
         <div className="text-[9.5px] font-black uppercase tracking-[0.2em] text-[var(--ink-3)]">Fast Forward</div>
         <div className="mt-0.5 text-[20px] font-black">{r.winter ? `${r.year}년 겨울` : `${r.year} 시즌${season ? "" : " · 여기까지"}`}</div>

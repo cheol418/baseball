@@ -1,0 +1,33 @@
+/*
+ * 토스 앱 안에서만 걸리는 자리 (`<html data-toss>`). 웹에는 아무것도 바꾸지 않는다.
+ *
+ * 토스는 화면 위에 자기 단추 둘(더보기 · X)을 오른쪽 끝에 띄운다. 자리는 위에서 안전 영역 + 5~10px,
+ * 오른쪽에서 10px이다. **우리 단추가 그 밑에 깔리면 심사에서 반려된다.**
+ * --sat · --sab은 SDK가 알려 주면 `lib/toss.ts`가 덮어쓴다.
+ */
+html[data-toss] {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  /* 토스 단추에 비워 두는 높이와 폭. 문서에 단추 크기가 없어 넉넉히 잡았다 */
+  --bar-h: 50px;
+  --bar-w: 108px;
+}
+
+html[data-toss] .app-bar { padding-top: var(--sat); }
+html[data-toss] .app-bar > div { min-height: var(--bar-h); padding-right: var(--bar-w); gap: 8px; }
+/* 스피커가 왼쪽으로 밀렸으니 펼친 칸은 화면 오른쪽 끝에 맞춘다 */
+html[data-toss] .app-bar .sound-pop { right: calc(20px - var(--bar-w)); }
+
+/* 타이틀 · 홈런 더비 · 직접 승부 — 배경은 끝까지 깔리고 글과 단추만 내려온다 */
+html[data-toss] .screen-fixed { padding-top: calc(var(--sat) + var(--bar-h)); }
+/* 전광판의 어두운 바탕은 화면 맨 위부터 — 안 그러면 하늘 가운데서 뚝 끊긴다 */
+html[data-toss] .top-board { margin-top: calc(0px - var(--sat) - var(--bar-h)); padding-top: calc(var(--sat) + var(--bar-h)); }
+html[data-toss] .home-sound { left: 8px; right: auto; top: calc(var(--sat) + 6px); }
+html[data-toss] .home-sound .sound-pop { left: 0; right: auto; }
+
+/* 아래에 붙은 단추 */
+html[data-toss] .foot { padding-bottom: calc(12px + var(--sab)); }
+
+/* 겹쳐 뜨는 창 — 위아래를 비우고 그 안에서 가운데 선다 */
+html[data-toss] .fit { padding-top: calc(var(--sat) + var(--bar-h)); padding-bottom: calc(var(--sab) + 12px); }
+html[data-toss] .fit .pop { max-height: calc(100dvh - var(--sat) - var(--sab) - var(--bar-h) - 12px); }

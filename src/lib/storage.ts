@@ -138,6 +138,7 @@ export function askCleanup(ask: boolean) {
 
 /** 아직 저장소에 못 쓴 선수인가 */
 export const isUnsaved = (id: string) => unsaved.has(id);
+export const hasUnsaved = () => unsaved.size > 0;
 
 /* ------------------------------------------------------------------ */
 /* 도감 — 세이브를 지워도 남는다                                         */

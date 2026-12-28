@@ -270,6 +270,7 @@ stacking context를 만들어, 그 안에서 그린 `fixed`는 sticky 탭 바보
 | `fast.ts` | **빠른 진행** — 별일 없는 해를 대신 눌러 넘기고 큰일 앞에서 멈춘다 |
 | `absence.ts` | **다쳐서 비운 달의 까닭** — 월별 카드의 "부상 결장"과 복귀 시점 |
 | `stathelp.ts` | **숫자 설명** — 인지도·신뢰·동료·컨디션이 어디에 쓰이는가 (그리기는 `components/stathelp.tsx`) |
+| `toss.ts` | **토스 앱과 만나는 곳** — 안전 영역 · 뒤로가기 · 닫기 · 저장 · 복사 · 되묻기 (그리기는 `components/toss.tsx`) |
 | `phases.ts` | 단계 이름 — 타이틀의 이어하기와 선수단이 같이 쓴다 |
 | `storage.ts` | localStorage + `useSyncExternalStore` |
 
@@ -644,6 +645,19 @@ npm run build:toss        # 〃 — 진짜 광고 (출시)
 - 진짜 광고 ID는 `.env.local`에 `NEXT_PUBLIC_AD_REROLL`로 넣는다(커밋되지 않는다). 비우면 토스 테스트 ID다 — 개발 중에 진짜 ID를 쓰면 정책 위반이다
 - 토스 앱 밖에서는 SDK의 `isSupported()`가 거짓을 주는 게 아니라 **던진다**
 
+### 토스 앱 안에서만 다른 것
+
+`scripts/toss.mjs`가 `NEXT_PUBLIC_TOSS=1`을 넣어 빌드한다. 없으면(웹) 전부 잠들어 **웹 화면은 한 칸도 안 바뀐다.**
+콘솔에서 할 일과 실제 앱에서 볼 것은 `docs/TOSS.md`에 있다. 등록용 그림은 `docs/toss/`.
+
+- **오른쪽 위는 토스 자리다** (더보기 · X). 우리 단추가 깔리면 반려된다. 자리는 `src/app/toss.css`의 `--bar-h` · `--bar-w`가 비운다.
+  머리에는 `app-bar`, 아래에 붙은 단추에는 `foot`, 겹쳐 뜨는 창에는 `fit`, 더비 전광판에는 `top-board`를 단다 — 새로 만들면 여기도 단다
+- 토스용 스타일은 `html[data-toss]` 아래에만 적는다
+- **겹쳐 뜨는 창은 `useBack(닫는 함수)`를 부른다** — 안 부르면 안드로이드 뒤로가기에 창은 남고 뒤의 화면만 바뀐다. 마지막에 연 것부터 닫힌다
+- 되묻는 창은 `confirm`을 직접 쓰지 않고 `await ask(글, 단추)`를 쓴다
+- 파일 저장 · 복사는 `tossSave` · `tossCopy`를 지난다. 웹의 내려받기는 앱에서 안 된다. 실패하면 실패했다고 적는다
+- 우리 사이트 주소는 토스 번들에 넣지 않는다(`SITE`). **`process.env.NEXT_PUBLIC_TOSS`를 그 자리에서 직접 읽어야** 번들에서 빠진다 — 들여온 `IN_TOSS`로 가르니 주소가 남았다 (실제로 겪음)
+
 ### 측정의 전제 — 같은 시드는 같은 커리어다
 
 측정이 거의 전부 **같은 시드에서 짝지어 재는 것**이다(`agency` · `styledrift` · `campreport`).
@@ -676,6 +690,7 @@ npm run build:toss        # 〃 — 진짜 광고 (출시)
 
 ## 문서
 
+- `docs/TOSS.md` — 토스에 올리는 순서 (등급분류 · 콘솔 입력값 · 실제 앱에서 볼 것 · 광고)
 - `docs/ARCHITECTURE.md` — 프로젝트 구조도 (모듈 관계·시즌 흐름·시뮬레이션 방식)
 - `README.md` — 게임 시스템 설명 (플레이어·개발자용)
 - `docs/HISTORY.md` — 개발 이력, 결정 이유, 발견한 버그

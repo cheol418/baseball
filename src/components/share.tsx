@@ -14,6 +14,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { cardText, SITE, type ShareCard } from "@/lib/card";
+import { IN_TOSS, tossCopy, tossSave } from "@/lib/toss";
 
 const W = 1080, H = 1350;
 
@@ -239,6 +240,12 @@ export function ShareCardBox({ card }: { card: ShareCard }) {
 
   const fileName = `${card.name}_은퇴성적표.png`;
 
+  /** 토스는 자기 길로만 파일을 남긴다 */
+  const keep = async (b: Blob) => {
+    if (IN_TOSS) return setDone(await tossSave(b, fileName) ? "saved" : "saveFail");
+    download(b);
+  };
+
   const share = async () => {
     const b = await blob();
     if (!b) return setDone("saveFail");
@@ -267,7 +274,7 @@ export function ShareCardBox({ card }: { card: ShareCard }) {
 
   const save = async () => {
     const b = await blob();
-    if (b) download(b); else setDone("saveFail");
+    if (b) await keep(b); else setDone("saveFail");
   };
 
   /*
@@ -276,6 +283,7 @@ export function ShareCardBox({ card }: { card: ShareCard }) {
    */
   const copy = async () => {
     const text = cardText(card, SITE);
+    if (IN_TOSS && await tossCopy(text)) return setDone("copied");
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);
@@ -303,11 +311,12 @@ export function ShareCardBox({ card }: { card: ShareCard }) {
           style={{ aspectRatio: `${W} / ${H}`, opacity: ready ? 1 : 0, transition: "opacity .3s" }} />
       </div>
 
-      <div className="mt-2.5 grid grid-cols-3 gap-1.5">
-        <button type="button" onClick={share} disabled={!ready}
+      {/* 토스 웹뷰는 파일을 공유 시트에 넘기지 못한다 — 눌러도 저장만 되는 단추를 두지 않는다 */}
+      <div className={`mt-2.5 grid gap-1.5 ${IN_TOSS ? "grid-cols-2" : "grid-cols-3"}`}>
+        {!IN_TOSS && <button type="button" onClick={share} disabled={!ready}
           className="btn btn-primary py-2.5 text-[12.5px] disabled:opacity-50">
           공유하기
-        </button>
+        </button>}
         <button type="button" onClick={save} disabled={!ready}
           className="rounded-xl py-2.5 text-[12.5px] font-extrabold disabled:opacity-50"
           style={{ background: "var(--surface-2)", color: "var(--ink-2)" }}>
@@ -335,8 +344,8 @@ export function ShareCardBox({ card }: { card: ShareCard }) {
         {done === "copied" ? "기록을 복사했습니다 — 어디든 붙여넣으세요."
           : done === "saved" ? "이미지를 저장했습니다."
           : done === "copyFail" ? "복사하지 못했습니다. 아래 기록을 직접 긁어 복사해 주세요."
-          : done === "saveFail" ? "저장하지 못했습니다. 이미지를 길게 눌러 저장해 보세요."
-          : "이미지를 길게 눌러도 저장할 수 있습니다."}
+          : done === "saveFail" ? (IN_TOSS ? "저장하지 못했습니다. 화면을 캡처해 주세요." : "저장하지 못했습니다. 이미지를 길게 눌러 저장해 보세요.")
+          : IN_TOSS ? "" : "이미지를 길게 눌러도 저장할 수 있습니다."}
       </p>
     </div>
   );

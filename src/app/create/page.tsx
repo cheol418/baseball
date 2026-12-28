@@ -5,6 +5,7 @@ import { Bgm } from "@/components/sound";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Intro } from "@/components/intro";
+import { useBack } from "@/components/toss";
 import { AbilityBar, AppBar, Column, Pill, Section } from "@/components/ui";
 import { AD_MODE } from "@/lib/ads";
 import { newGame } from "@/lib/career";
@@ -52,6 +53,7 @@ const keepRoll = (next: Roll) => {
 export default function CreatePage() {
   const router = useRouter();
   const [step, setStep] = useState(0);
+  useBack(step > 0 ? () => setStep(step - 1) : null);
   /**
    * 도입 연출은 한 번만 — 세션 안에서 다시 만들 때는 건너뛴다.
    *
@@ -511,7 +513,7 @@ export default function CreatePage() {
       )}
 
       </Column>
-      <div className="fixed inset-x-0 bottom-0 z-30 mx-auto flex w-full max-w-[460px] gap-2 border-t border-[var(--line)] bg-[var(--surface)] px-4 py-3">
+      <div className="foot fixed inset-x-0 bottom-0 z-30 mx-auto flex w-full max-w-[460px] gap-2 border-t border-[var(--line)] bg-[var(--surface)] px-4 py-3">
         {step > 0 && (
           <button onClick={() => setStep(step - 1)} className="btn btn-ghost flex-1 py-3 text-[14px]">이전</button>
         )}

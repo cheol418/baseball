@@ -37,7 +37,7 @@ export function BottomBar({ items }: {
 }) {
   return (
     <nav className="sticky bottom-0 z-30 grid border-t border-white/12 bg-[#071528]/95 backdrop-blur"
-      style={{ gridTemplateColumns: `repeat(${items.length}, 1fr)`, paddingBottom: "env(safe-area-inset-bottom)" }}>
+      style={{ gridTemplateColumns: `repeat(${items.length}, 1fr)`, paddingBottom: "var(--sab, env(safe-area-inset-bottom))" }}>
       {items.map((t) => {
         const cls = `flex flex-col items-center gap-1 border-t-[3px] pb-2.5 pt-2 text-[10.5px] font-extrabold transition ${
           t.on ? "border-[var(--danger)] bg-white/8 text-white" : "border-transparent text-white/50 hover:text-white/80"}`;

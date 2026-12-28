@@ -18,6 +18,7 @@ import {
   type Batter, type Pitch, type Round, type Swing,
 } from "@/lib/derby";
 import { Diamond } from "@/components/bases";
+import { useBack } from "@/components/toss";
 import { situationText, type Situation } from "@/lib/clutch";
 import { countUp, duelPitch, duelSwing, isBall, type Call as Verdict, type Count, type DuelEnd, type Thrown } from "@/lib/duel";
 import { RNG } from "@/lib/rng";
@@ -142,7 +143,7 @@ export function DuelBoard({ head, title, count, at, name, onQuit }: { head: stri
     </span>
   );
   return (
-    <div className="pointer-events-none relative z-10 px-3 pb-9 pt-2.5" style={{ background: "linear-gradient(rgba(4,12,24,.88) 55%, transparent)" }}>
+    <div className="top-board pointer-events-none relative z-10 px-3 pb-9 pt-2.5" style={{ background: "linear-gradient(rgba(4,12,24,.88) 55%, transparent)" }}>
       <div className="flex min-h-[34px] items-center gap-2">
         {/* 첫 공을 보고 나면 물릴 수 없다 — 불리해지면 나가 버리는 승부는 승부가 아니다 */}
         {onQuit ? <button type="button" onClick={onQuit} className="pointer-events-auto -ml-1 rounded-lg px-2.5 py-2 text-[12px] font-extrabold opacity-80">돌아가기</button> : <span className="w-[54px]" />}
@@ -446,6 +447,8 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit, duel }: {
     raf = requestAnimationFrame(frame);
     return () => { over = true; cancelAnimationFrame(raf); hand.current = { move() {}, down() {}, up() {} }; document.removeEventListener("visibilitychange", back); window.removeEventListener("keydown", key); };
   }, [batter, color, onDone, duel, foe]);
+  // 치르던 승부는 물릴 수 없다 — 그때 뒤로가기는 홈으로 간다 (다시 열면 잇는다)
+  useBack(!duel || fresh ? onQuit : null);
 
   const n = round.balls.length;
   const swung = act === "swing" || act === "fly";
@@ -483,7 +486,7 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit, duel }: {
 
       {/* 전광판 */}
       {duel ? <DuelBoard head={duel.head} title={duel.title} count={count} at={duel.at} name={batter.name} onQuit={fresh ? onQuit : undefined} /> :
-      <div className="pointer-events-none relative z-10 px-3 pb-8 pt-2.5" style={{ background: "linear-gradient(rgba(4,12,24,.86) 45%, transparent)" }}>
+      <div className="top-board pointer-events-none relative z-10 px-3 pb-8 pt-2.5" style={{ background: "linear-gradient(rgba(4,12,24,.86) 45%, transparent)" }}>
         <div className="flex items-center gap-2">
           <button type="button" onClick={onQuit} className="pointer-events-auto -ml-1 rounded-lg px-2.5 py-2 text-[12px] font-extrabold opacity-75">그만하기</button>
           <div className="flex flex-1 justify-center gap-[5px]" aria-label={`${BALLS}개 중 ${n}개`}>
@@ -518,7 +521,7 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit, duel }: {
       </div>
 
       <div className="flex-1" />
-      <div className="pointer-events-none relative z-10 px-4 pb-[max(14px,env(safe-area-inset-bottom))] text-center">
+      <div className="pointer-events-none relative z-10 px-4 pb-[max(14px,var(--sab,env(safe-area-inset-bottom)))] text-center">
         {pitch && batter.eye >= 70 && (act === "pitch" || act === "wind")
           ? <span className="rounded-full bg-black/60 px-3.5 py-1.5 text-[12.5px] font-extrabold">구종이 보인다 · {PITCH_NAME[pitch.kind]}</span>
           : duel ? !swung && (count.balls + count.strikes < 2) && <span className="rounded-full bg-black/65 px-3.5 py-1.5 text-[12.5px] font-extrabold">고리가 닿을 때 치고, 존 밖으로 빠지면 참으세요</span>

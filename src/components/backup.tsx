@@ -3,17 +3,21 @@
 import { useRef, useState } from "react";
 import { backupFilename, buildBackup, IMPORT_MESSAGE, parseBackup, type MergeMode } from "@/lib/backup";
 import { exportGames, importGames, useGames } from "@/lib/storage";
+import { useBack } from "@/components/toss";
+import { IN_TOSS, tossSave } from "@/lib/toss";
 import type { GameState } from "@/lib/types";
 
 /** 가진 선수 전부를 파일로 내려받는다 — 저장이 막혔을 때의 안내도 이것을 쓴다 */
-export function downloadBackup() {
+export async function downloadBackup(): Promise<boolean> {
   const blob = new Blob([JSON.stringify(exportGames(), null, 1)], { type: "application/json" });
+  if (IN_TOSS) return tossSave(blob, backupFilename());
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = backupFilename();
   a.click();
   URL.revokeObjectURL(url);
+  return true;
 }
 
 /**
@@ -33,10 +37,12 @@ export function BackupPanel() {
   const [done, setDone] = useState<string | null>(null);
   const [mode, setMode] = useState<MergeMode>("newer");
 
-  const download = () => {
-    downloadBackup();
-    setDone(`${games.length}명을 파일로 내보냈습니다.`);
-    setError(null);
+  useBack(pending ? () => setPending(null) : null);
+
+  const download = async () => {
+    const ok = await downloadBackup();
+    setDone(ok ? `${games.length}명을 파일로 내보냈습니다.` : null);
+    setError(ok ? null : "파일로 내보내지 못했습니다. 토스 앱을 최신 버전으로 올린 뒤 다시 시도해 주세요.");
   };
 
   const onPick = async (file: File | undefined) => {
@@ -74,7 +80,9 @@ export function BackupPanel() {
     <>
       <div className="card flex flex-col gap-2.5 px-4 py-4">
         <p className="text-[11.5px] leading-relaxed text-[var(--ink-3)]">
-          기록은 이 브라우저에만 저장됩니다. 파일로 내보내 두면 <b>다른 PC나 브라우저에서 이어서</b> 할 수 있습니다.
+          {IN_TOSS
+            ? <>기록은 이 기기에만 저장됩니다. 파일로 내보내 두면 <b>기기를 바꿔도 이어서</b> 할 수 있습니다.</>
+            : <>기록은 이 브라우저에만 저장됩니다. 파일로 내보내 두면 <b>다른 PC나 브라우저에서 이어서</b> 할 수 있습니다.</>}
         </p>
         <div className="flex gap-2">
           <button onClick={download} disabled={!hydrated || games.length === 0}
@@ -94,7 +102,7 @@ export function BackupPanel() {
 
       {/* 덮어쓰기 전에 무엇이 바뀌는지 먼저 보여준다 */}
       {pending && preview && (
-        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/55 p-4 sm:items-center"
+        <div className="fit fixed inset-0 z-[60] flex items-end justify-center bg-black/55 p-4 sm:items-center"
           onClick={() => setPending(null)}>
           <div className="w-full max-w-[420px] rounded-2xl bg-[var(--surface)] p-5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}>

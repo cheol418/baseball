@@ -2,7 +2,10 @@ import type { Metadata, Viewport } from "next";
 import { Black_Han_Sans, Oswald } from "next/font/google";
 import { SaveGuard } from "@/components/savefull";
 import { SoundRoot } from "@/components/sound";
+import { TossRoot } from "@/components/toss";
+import { IN_TOSS } from "@/lib/toss";
 import "./globals.css";
+import "./toss.css";
 
 /**
  * 숫자 전용 서체.
@@ -31,15 +34,18 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   themeColor: "#0e2a4d",
+  // 토스에서는 상태바 밑까지 그리고(toss.css), 손가락으로 벌려 키우지 않는다
+  ...(IN_TOSS && { viewportFit: "cover" as const, userScalable: false }),
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ko" className={`${scoreboard.variable} ${logo.variable}`}>
+    <html lang="ko" data-toss={IN_TOSS ? "" : undefined} className={`${scoreboard.variable} ${logo.variable}`}>
       <body>
         <SoundRoot />
         <div className="app-shell">{children}</div>
         <SaveGuard />
+        <TossRoot />
       </body>
     </html>
   );

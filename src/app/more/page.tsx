@@ -7,6 +7,7 @@ import { HomeNav } from "@/components/homenav";
 import { SoundPanel } from "@/components/sound";
 import { AppBar, Section } from "@/components/ui";
 import { MILITARY_DEADLINE } from "@/lib/career";
+import { IN_TOSS } from "@/lib/toss";
 
 export default function MorePage() {
   return (
@@ -30,7 +31,7 @@ export default function MorePage() {
           <li><b className="text-[var(--ink)]">7. FA와 은퇴</b> — 1군 8시즌을 채우면 FA 자격을 얻습니다. 은퇴 후에는 진로를 고르고, 5년 뒤 명예의 전당 투표를 받습니다.</li>
         </ol>
         <p className="mt-3 text-center text-[11px] text-[var(--ink-3)]">
-          모든 기록은 브라우저에만 저장됩니다 (localStorage).
+          {IN_TOSS ? "모든 기록은 이 기기에만 저장됩니다." : "모든 기록은 브라우저에만 저장됩니다 (localStorage)."}
           <br />게임 속 그림은 AI로 만들었으며, 실존 인물·구단과 관계가 없습니다.
         </p>
         </Section>

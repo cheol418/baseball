@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Avatar, Banner, Figure } from "@/components/art";
 import { DerbyPlay } from "@/components/derby";
 import { HomeNav } from "@/components/homenav";
+import { useBack } from "@/components/toss";
 import { AppBar, Section } from "@/components/ui";
 import { atBat, bodyOf, faceOf, figureOf, SCHOOL_COLOR, type ArtName, type BatPose, type Body } from "@/lib/art";
 import { BALLS, batterOf, GUESTS, type Batter, type Round } from "@/lib/derby";
@@ -63,6 +64,7 @@ export default function DerbyPage() {
     sfx(rank === 1 ? "epic" : round.homers >= 5 ? "good" : "sign");
   }, [batter]);
   const quit = useCallback(() => setView("pick"), []);
+  useBack(view === "done" ? quit : null);
 
   if (view === "play" && chosen) return <DerbyPlay key={turn} batter={chosen.b} body={chosen.body} wide={WIDE[chosen.body]} color={chosen.color} onDone={done} onQuit={quit} />;
 

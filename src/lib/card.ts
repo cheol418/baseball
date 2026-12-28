@@ -28,8 +28,11 @@ import type { GameState } from "./types";
  * Vercel 기본 주소(`baseball-<해시>-levilee-s-projects.vercel.app`)도 쓰지 않는다.
  * 계정 이름이 그대로 박혀 공개 이미지에 개인 정보가 실린다.
  * 도메인이 정해지면 여기만 채운다.
+ *
+ * 토스 앱에서는 비운다 — 바깥 사이트로 이끄는 주소가 있으면 심사에 걸린다.
+ * (`IN_TOSS`를 가져다 쓰면 주소가 번들에 글자로 남아서 여기서 직접 본다)
  */
-export const SITE: string = "https://baseball-livid.vercel.app";
+export const SITE: string = process.env.NEXT_PUBLIC_TOSS === "1" ? "" : "https://baseball-livid.vercel.app";
 
 export interface CardStat { label: string; value: string }
 

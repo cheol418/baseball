@@ -2,6 +2,7 @@
 
 import type { CSSProperties } from "react";
 import { ShotBanner } from "@/components/art";
+import { useBack } from "@/components/toss";
 import { useSfxOnce } from "@/lib/sound";
 import type { Notice, Player } from "@/lib/types";
 
@@ -23,11 +24,12 @@ export function CheerOverlay({ notice, p, color, soundKey, onClose }: {
   notice: Notice; p: Player; color: string; soundKey: string; onClose: () => void;
 }) {
   useSfxOnce(soundKey, () => [["epic"]]);
+  useBack(onClose);
   const list = notice.cheers ?? [];
   const many = list.length > 3;
   const inks = [color, "#e0b64a", "#ffffff", "#7fa8e0"];
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-5 backdrop-blur-[3px]" onClick={onClose}>
+    <div className="fit fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-5 backdrop-blur-[3px]" onClick={onClose}>
       <div className="relative w-full max-w-[420px]" onClick={(e) => e.stopPropagation()}>
         <div role="dialog" aria-label={notice.title}
           className="pop flex max-h-[92dvh] flex-col overflow-hidden rounded-2xl bg-[var(--surface)] shadow-2xl">
