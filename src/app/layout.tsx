@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Black_Han_Sans, Oswald } from "next/font/google";
 import { SaveGuard } from "@/components/savefull";
 import { SoundRoot } from "@/components/sound";
+import { Visits } from "@/components/visits";
 import { TossRoot } from "@/components/toss";
 import { IN_TOSS } from "@/lib/toss";
 import "./globals.css";
@@ -46,6 +47,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <div className="app-shell">{children}</div>
         <SaveGuard />
         <TossRoot />
+        <Visits />
       </body>
     </html>
   );

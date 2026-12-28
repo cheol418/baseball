@@ -43,8 +43,19 @@ export default function PrivacyPage() {
         <p><a className={link} href="https://vercel.com/legal/privacy-policy" target="_blank" rel="noreferrer">Vercel 개인정보처리방침</a></p>
       </Block>
 
-      <Block title="4. 쿠키와 광고">
-        <p>지금은 광고가 없고, 운영자가 쿠키를 만들거나 방문 통계를 모으지 않습니다.</p>
+      <Block title="4. 방문 통계">
+        <p>몇 분이 오시고 어떤 화면을 보시는지 알기 위해 Vercel Web Analytics를 씁니다. 아래 정보를 모으며, 운영자는 합계만 봅니다.</p>
+        <ul className="card list-disc space-y-1 py-3 pl-8 pr-4 text-[12.5px]">
+          <li>본 화면의 주소와 시각, 들어오기 전에 있던 사이트</li>
+          <li>국가와 도시 같은 대략적인 지역</li>
+          <li>기기 종류, 운영체제, 브라우저</li>
+        </ul>
+        <p>제3자 쿠키를 쓰지 않고, 방문자를 구분하는 값은 24시간이 지나면 버려집니다. 선수 이름과 게임 기록은 보내지 않습니다.</p>
+        <p><a className={link} href="https://vercel.com/docs/analytics/privacy-policy" target="_blank" rel="noreferrer">Vercel Web Analytics가 정보를 다루는 방식</a></p>
+      </Block>
+
+      <Block title="5. 쿠키와 광고">
+        <p>지금은 광고가 없고, 운영자가 쿠키를 만들지 않습니다.</p>
         <p>앞으로 운영비를 마련하려고 Google 애드센스 광고를 실을 수 있습니다. 광고를 시작하면 이렇게 달라집니다.</p>
         <ul className="card list-disc space-y-1 py-3 pl-8 pr-4 text-[12.5px]">
           <li>Google을 비롯한 광고 사업자가 쿠키를 사용해, 이 사이트나 다른 사이트를 방문한 기록을 바탕으로 광고를 보여줄 수 있습니다.</li>
@@ -54,12 +65,12 @@ export default function PrivacyPage() {
         <p>광고를 시작할 때 이 방침을 먼저 고치고 시행일을 바꿔 적겠습니다.</p>
       </Block>
 
-      <Block title="5. 제3자 제공과 어린이">
-        <p>운영자는 이용자의 개인정보를 모으지 않으므로 팔거나 넘기는 정보도 없습니다. 만 14세 미만 어린이에게도 개인정보를 요구하지 않습니다.</p>
+      <Block title="6. 제3자 제공과 어린이">
+        <p>운영자는 이용자의 이름이나 연락처를 모으지 않으며, 방문 통계를 팔거나 다른 곳에 넘기지 않습니다. 만 14세 미만 어린이에게도 개인정보를 요구하지 않습니다.</p>
       </Block>
 
       {CONTACT && (
-        <Block title="6. 문의">
+        <Block title="7. 문의">
           <p>개인정보에 관한 문의는 <a className={link} href={`mailto:${CONTACT}`}>{CONTACT}</a>로 보내 주세요.</p>
         </Block>
       )}
