@@ -36,7 +36,7 @@ export default function Home() {
     : last?.logs.slice(0, 12).find((l) => l.tone !== "neutral") ?? last?.logs[0];
 
   return (
-    <main className="screen screen-fixed screen-title overflow-hidden text-white" style={{ background: "#071528" }}>
+    <main className="screen screen-fixed overflow-hidden text-white" style={{ background: "#071528" }}>
       {/* 저장소를 읽기 전에는 아무도 세우지 않는다 — 남의 얼굴이 먼저 떴다가 바뀐다 */}
       {hydrated && (
         <Art key={last?.id ?? "none"} name={face ?? "bg-night"} eager y={0} color={suit} className="title-art"

@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AtBat, AWAY, diceOf, drawBall, drawZone, DuelBoard, Ground, handOf, IMG_H, IMG_W, TAP, Thrower, THROWS, TONE, ZONE, DerbyPlay, type Call, type DuelBat, type Hand } from "@/components/derby";
+import { AtBat, AWAY, diceOf, drawBall, drawZone, DuelBoard, FIELD_W, Ground, handOf, IMG_H, IMG_W, TAP, Thrower, THROWS, TONE, ZONE, DerbyPlay, type Call, type DuelBat, type Hand } from "@/components/derby";
 import { useBack } from "@/components/toss";
 import { atBat, bodyOf, onMound, type ArtName, type BatPose, type ThrowPose } from "@/lib/art";
 import { situationOf, type Clutch } from "@/lib/clutch";
@@ -220,7 +220,7 @@ function MoundPlay({ p, arm, color, scene, onQuit }: { p: Player; arm: Arm; colo
           e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); point(e); hand.current.down(performance.now(), e.pointerType !== "mouse");
         }}
         className="absolute inset-0 select-none overflow-hidden" style={{ touchAction: "none", containerType: "size" }}>
-        <div className="absolute bottom-0 left-1/2" style={{ width: `max(100cqw, calc(100cqh * ${IMG_W / IMG_H}))`, aspectRatio: `${IMG_W} / ${IMG_H}`, transform: "translateX(-50%)" }}>
+        <div className="absolute bottom-0 left-1/2" style={{ width: FIELD_W, aspectRatio: `${IMG_W} / ${IMG_H}`, transform: "translateX(-50%)" }}>
           <div ref={world} className="absolute inset-0">
             <Ground name={scene.bg} />
             <Thrower slot={slot} pose={body} color={color} lefty={lefty} />

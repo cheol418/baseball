@@ -16,10 +16,12 @@ const url = (n: string) => `/art/${n}.webp`;
  * 구단색을 곱하면 주름과 음영이 그대로 살아난다 — 그림 한 장으로 열 구단을 입힌다.
  * `isolation`이 없으면 곱하기가 뒤 배경까지 물들인다.
  */
-export function Art({ name, color, y = 0.5, className = "", style, eager }: {
+export function Art({ name, color, y = 0.5, className = "", style, eager, children }: {
   name: ArtName; color?: string;
   /** 넘치는 그림의 어느 높이를 보여줄지 (0 위 ~ 1 아래) */
   y?: number; className?: string; style?: CSSProperties; eager?: boolean;
+  /** 그림과 함께 켜질 것 */
+  children?: ReactNode;
 }) {
   const pos = `50% ${y * 100}%`;
   /*
@@ -52,6 +54,7 @@ export function Art({ name, color, y = 0.5, className = "", style, eager }: {
           maskRepeat: "no-repeat", WebkitMaskRepeat: "no-repeat",
         }} />
       )}
+      {children}
       </span>
     </span>
   );

@@ -64,10 +64,7 @@
 .screen-fixed { height: 100dvh; min-height: 540px; }
 @media (min-width: 520px) {
   .screen { min-height: calc(100dvh - 32px); }
-  .screen-fixed { height: min(calc(100dvh - 32px), 940px); min-height: 540px; }
-  .app-shell:has(> .screen-fixed) { min-height: 0; }
-  /* 첫 화면은 다른 탭처럼 창 끝까지 편다. 더비와 직접 승부는 높이에 맞춰 짠 놀이판이라 그대로 둔다 */
-  .screen-title { height: calc(100dvh - 32px); }
+  .screen-fixed { height: calc(100dvh - 32px); }
 }
 /* 타이틀의 그림 — 키 큰 창에서는 화면을 따라 커진다. 그대로 두면 로고와 선수 사이가 빈다 */
 .title-art { aspect-ratio: 9 / 16; max-height: 86%; }

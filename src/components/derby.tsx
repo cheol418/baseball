@@ -26,6 +26,11 @@ import type { ArmSlot } from "@/lib/types";
 import { sfx, useBgm } from "@/lib/sound";
 
 export const IMG_W = 720, IMG_H = 1127;
+/**
+ * 구장 그림의 폭 — 칸을 덮되, 폰보다 더 좁게 잘라 보여주지는 않는다.
+ * 키 큰 PC 창에서 높이에만 맞추면 타석의 타자가 옆으로 잘려 나간다. 남는 위쪽은 `Ground`의 하늘이 채운다.
+ */
+export const FIELD_W = `max(100cqw, min(142cqw, calc(100cqh * ${IMG_W / IMG_H})))`;
 /** 스트라이크존 한가운데 */
 export const ZONE = [360, 872] as const;
 /** 타자 — 포수 뒤에서 보면 우타자는 왼쪽 타석에서 **옆모습**이다. 오른 어깨가 이쪽, 얼굴은 투수를 봐서
@@ -70,7 +75,12 @@ export function Man({ name, color, x, feet, h, flip, wide = 1, hide }: {
 const FIELD: Partial<Record<ArtName, readonly [number, number]>> = { "bg-day": [1.36, -327], "bg-minor": [1.26, -188], "bg-school": [1.08, -5] };
 export function Ground({ name }: { name: ArtName }) {
   const [k, dy] = FIELD[name] ?? [1, 0];
-  return <Art name={name} eager style={{ position: "absolute", inset: 0, transformOrigin: "50% 0", transform: `translateY(${(dy / IMG_H) * 100}%) scale(${k})` }} />;
+  return (
+    <Art name={name} eager style={{ position: "absolute", inset: 0, overflow: "visible", transformOrigin: "50% 0", transform: `translateY(${(dy / IMG_H) * 100}%) scale(${k})` }}>
+      {/* 그림 위로 이어지는 하늘 — 맨 위 한 뼘을 뒤집어 길게 늘인다. 더 쓰면 조명탑과 그물 기둥이 거꾸로 비친다 */}
+      <span className="absolute inset-x-0" style={{ bottom: "99.9%", height: "50%", transform: "scaleY(-1)", background: `url(/art/${name}.webp) top / 100% 2800% no-repeat` }} />
+    </Art>
+  );
 }
 
 /** 타석에 선 네 동작 — 그림을 갈아 끼우면 디코딩하는 사이 사람이 사라지므로 다 깔아 두고 하나만 켠다 */
@@ -469,7 +479,7 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit, duel }: {
         onPointerUp={(e) => { if (e.isPrimary) hand.current.up(performance.now()); }} onPointerCancel={(e) => { if (e.isPrimary) hand.current.up(performance.now()); }} role="button" tabIndex={-1} aria-label="스윙" data-sfx="none"
         className="absolute inset-0 cursor-none select-none overflow-hidden" style={{ touchAction: "none", containerType: "size" }}>
         {/* 그림의 비율 그대로, 칸을 덮는 크기로 — 바닥(홈플레이트)을 기준으로 맞춘다 */}
-        <div className="absolute bottom-0 left-1/2" style={{ width: `max(100cqw, calc(100cqh * ${IMG_W / IMG_H}))`, aspectRatio: `${IMG_W} / ${IMG_H}`, transform: "translateX(-50%)" }}>
+        <div className="absolute bottom-0 left-1/2" style={{ width: FIELD_W, aspectRatio: `${IMG_W} / ${IMG_H}`, transform: "translateX(-50%)" }}>
           <div className="absolute inset-0 transition-transform duration-700 ease-out"
             style={{ transform: act === "fly" ? "scale(1.12)" : "none", transformOrigin: "50% 45%" }}>
             <div ref={world} className="absolute inset-0">
