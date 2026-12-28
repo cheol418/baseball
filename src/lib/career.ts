@@ -20,7 +20,7 @@ import { RESOLVES, resolveEffect } from "./resolve";
 import { rollBarracks, serviceOptionById } from "./military";
 import { ABILITIES, abilityById, mergeEffects, type AbilityContext } from "./ability";
 import { advanceSquad, blockerOf, competeAdjust, makeSquad, type Mate } from "./squad";
-import { makeManager, managerFit, managerStyle, managerView, shouldReplace, trustOnChange } from "./manager";
+import { makeManager, managerFit, managerStyle, managerView, leaveReason, noteRank, trustOnChange } from "./manager";
 import { isFinal, newStandings, playMonth, recordText, rowOf, tableOf } from "./standings";
 import { advanceLeague, newLeague, powerOf, projectedRanks, teamPhase } from "./league";
 import { josa } from "./josa";
@@ -1146,7 +1146,11 @@ function leaveTeam(s: GameState) {
 function refreshManager(s: GameState, rng: RNG, teamId: string, years = 1) {
   const cur = s.manager;
   const moved = !cur || cur.teamId !== teamId;
-  const fired = !!cur && !moved && shouldReplace(cur, s, rng);
+  // 지난해 순위표는 새 시즌이 열리기 전까지 남아 있다
+  const table = s.standings;
+  if (cur && !moved && table?.year === s.year - 1 && isFinal(table)) noteRank(cur, table.year, rowOf(table, teamId)?.rank);
+  const why = cur && !moved ? leaveReason(cur, s, rng, years) : null;
+  const fired = !!why;
   if (!moved && !fired) { if (cur) cur.seasons += years; return; }
 
   const next = makeManager(rng, teamId, s.year);
@@ -1158,14 +1162,14 @@ function refreshManager(s: GameState, rng: RNG, teamId: string, years = 1) {
   const st = managerStyle(next.styleId);
   log(s, {
     icon: "🧢", title: `${next.name} 감독 부임`, tone: "neutral",
-    body: `${st.name} — ${st.desc}. ${managerView(next, s)}.`
+    body: (fired ? `${cur!.name} 감독이 ${why}. ` : "") + `${st.name} — ${st.desc}. ${managerView(next, s)}.`
       + (fired ? ` 구단 신뢰 ${Math.round(before)} → ${Math.round(s.trust)}.` : ""),
   });
   if (fired) {
     notify(s, {
       icon: "🧢", eyebrow: "New Manager", title: `${next.name} 감독 부임`,
       tone: s.trust >= before ? "neutral" : "bad",
-      body: `${cur?.name} 감독이 물러나고 ${next.name} 감독이 왔습니다. ${st.name} — ${st.desc}.`,
+      body: `${cur!.name} 감독이 ${why}. 새 감독은 ${st.name} — ${st.desc}.`,
       change: [
         ...(cur!.styleId === next.styleId ? [] : [{ label: "감독 성향", from: managerStyle(cur!.styleId).name, to: st.name }]),
         { label: "구단 신뢰", from: `${before}`, to: `${s.trust}` },

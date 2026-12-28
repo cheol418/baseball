@@ -88,6 +88,11 @@ export interface Manager {
   since: number;
   /** 이 감독 아래에서 치른 시즌 수 */
   seasons: number;
+  /**
+   * 이 감독이 낸 팀 순위 — 캠프마다 지난해 순위표에서 옮겨 적는다.
+   * 내 시즌 기록에서 뽑으면 내가 2군에 있던 해의 팀 성적이 통째로 빠진다.
+   */
+  ranks?: { year: number; rank: number }[];
 }
 
 
@@ -111,23 +116,52 @@ export function managerFit(m: Manager | null | undefined, s: GameState): number 
   return clamp(managerStyle(m.styleId).fit(s.player, { recent, recentWar }), -3, 3);
 }
 
+/** 감독 계약 — 실제 KBO처럼 3년씩 맺는다 */
+const TERM = 3;
+/** 이 순위부터 부진이다 — 가을야구에 못 간 해 */
+const SLUMP = 6;
+
+/** 지난해 팀 순위를 감독에게 적어 둔다 */
+export function noteRank(m: Manager, year: number, rank: number | undefined) {
+  if (!rank || year < m.since || m.ranks?.some((r) => r.year === year)) return;
+  m.ranks = [...(m.ranks ?? []), { year, rank }];
+}
+
 /**
- * 감독이 바뀔 때인가.
+ * 감독이 왜 물러나는가. 그대로 가면 `null`.
  *
- * 실제 KBO 감독 평균 재임은 3년 안팎이다. 계약은 보통 3년이고, 성적이
- * 나쁘면 그 전에 잘린다. 2년 차까지는 거의 안 바꾼다.
+ * 예전엔 햇수가 거의 정했다 — 재임 내내 1위여도 6년 차부터 해마다 28%로 잘렸고,
+ * 통보에는 까닭이 없어 뜬금없이 바뀌는 것 같았다 (실제로 겪음).
+ * 이제 물러나는 길은 둘뿐이고, **그 까닭을 통보에 그대로 적는다.**
+ *  · 성적 부진 — 지난해 가을야구에 못 갔을 때만. 낮을수록 · 거듭될수록 위험하다
+ *  · 계약 만료 — 3년마다 한 번만. 성적이 좋을수록 재계약한다
+ *
+ * `years`는 지난 캠프 뒤로 흐른 해다(복무하면 둘 이상) — 그 사이에 끝난 계약도 본다.
  */
-export function shouldReplace(m: Manager, s: GameState, rng: RNG): boolean {
-  if (m.seasons < 2) return false;
-  const ranks = s.seasons
-    .filter((r) => r.level === "KBO" && r.year >= m.since && r.teamRank)
-    .map((r) => r.teamRank!);
-  const avg = ranks.length ? ranks.reduce((a, b) => a + b, 0) / ranks.length : 5.5;
-  // 하위권이면 빨리, 상위권이면 오래 간다
-  // 실제 KBO 감독 계약은 3년이고 그 전에 잘리는 일이 흔하다 —
-  // 0.16/0.3/0.55로 뒀더니 평균 재임이 5.1시즌이 됐다
-  const base = m.seasons >= 5 ? 0.6 : m.seasons >= 3 ? 0.38 : 0.25;
-  return rng.chance(clamp(base + (avg - 5.5) * 0.07, 0.05, 0.85));
+export function leaveReason(m: Manager, s: GameState, rng: RNG, years = 1): string | null {
+  const done = s.year - m.since;
+  if (done < 2) return null;
+  const before = s.year - 1;
+  if (s.seasons.some((r) => r.year === before && r.teamId === m.teamId && r.champion)) return null;
+
+  // 순위를 적기 전의 세이브는 내 시즌 기록에서 찾는다
+  const ranks = m.ranks ?? s.seasons
+    .filter((r) => r.level === "KBO" && r.teamId === m.teamId && r.year >= m.since && r.teamRank)
+    .map((r) => ({ year: r.year, rank: r.teamRank! }));
+  const last = ranks.find((r) => r.year === before)?.rank;
+  const avg = ranks.length ? ranks.reduce((a, r) => a + r.rank, 0) / ranks.length : 5.5;
+  const form = last ? last * 0.6 + avg * 0.4 : avg;
+
+  if (last && last >= SLUMP) {
+    // 두 해만 치른 감독에게는 한 해를 더 준다
+    const odds = (0.27 + (form - 5) * 0.13) * (done < TERM ? 0.5 : 1);
+    return rng.chance(clamp(odds, 0.05, 0.75))
+      ? `지난해 ${last}위에 그친 책임을 지고 물러났습니다` : null;
+  }
+  const expired = Math.floor(done / TERM) > Math.floor((done - years) / TERM);
+  if (!expired) return null;
+  return rng.chance(clamp(0.17 + (form - 1) * 0.12, 0.17, 0.75))
+    ? `${done}년 동안 팀을 이끌고 계약이 끝나 팀을 떠났습니다` : null;
 }
 
 /**
