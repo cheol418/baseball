@@ -24,6 +24,19 @@ export function readDerby(): DerbyRecord[] {
   return list;
 }
 
+/** 두 순위표를 합쳐 상위만 남긴다. 같은 파일을 두 번 들여와도 한 줄이다 */
+export function mergeDerby(mine: DerbyRecord[], incoming: DerbyRecord[]): DerbyRecord[] {
+  const all = new Map([...mine, ...incoming].map((r) => [`${r.at}|${r.batter}|${r.score}`, r]));
+  return [...all.values()].sort((a, z) => z.score - a.score).slice(0, KEEP);
+}
+
+/** 순위표를 통째로 바꾼다. 못 썼으면 예전 것을 그대로 두고 false */
+export function writeDerby(next: DerbyRecord[]): boolean {
+  try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { return false; }
+  listeners.forEach((l) => l());
+  return true;
+}
+
 /** 몇 위인지 돌려준다. 순위 밖이면 0 */
 export function recordDerby(b: Batter, r: Round): number {
   if (r.score <= 0) return 0;

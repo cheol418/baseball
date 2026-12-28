@@ -208,3 +208,6 @@ export interface CareerStamp {
   from: number; to: number; seasons: number; war: number;
   teamId: string; nickname: string | null; hof: boolean;
 }
+
+/** 도감에 남는 것 — 채운 칸과 역대 선수 */
+export interface Codex { ids: string[]; careers: CareerStamp[] }

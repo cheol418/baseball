@@ -49,7 +49,7 @@ async function main() {
   ok("저장 안 된 선수로 표시된다", st.isUnsaved("g9"));
   ok("목록의 참조가 안 바뀐다", st.getSnapshot() === st.getSnapshot());
   const before = box.get("slb:games");
-  ok("자리가 모자란 가져오기는 아무것도 안 바꾼다", st.importGames([make(5)]) === null && box.get("slb:games") === before && !now("g5"));
+  ok("자리가 모자란 가져오기는 아무것도 안 바꾼다", st.importAll({ games: [make(5)], codex: { ids: [], careers: [] }, derby: [] }) === null && box.get("slb:games") === before && !now("g5"));
 
   console.log("■ 조금만 비웠을 때");
   const full = quota;

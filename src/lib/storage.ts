@@ -1,9 +1,10 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { buildBackup, mergeSaves, type MergeMode, type MergePlan } from "./backup";
-import { type CareerStamp, earnedFrom } from "./codex";
+import { type BackupData, buildBackup, mergeCodex, mergeSaves, type MergeMode, type MergePlan } from "./backup";
+import { type CareerStamp, type Codex, earnedFrom } from "./codex";
 import { careerTotals, seasonsAtLevel } from "./career";
+import { mergeDerby, readDerby, writeDerby } from "./derbyscore";
 import { nickname } from "./records";
 import { migrateSave } from "./migrate";
 import type { GameState } from "./types";
@@ -144,7 +145,6 @@ export const hasUnsaved = () => unsaved.size > 0;
 /* 도감 — 세이브를 지워도 남는다                                         */
 /* ------------------------------------------------------------------ */
 
-export interface Codex { ids: string[]; careers: CareerStamp[] }
 const EMPTY_CODEX: Codex = { ids: [], careers: [] };
 let codexRaw = "";
 let codexCache: Codex = EMPTY_CODEX;
@@ -226,21 +226,32 @@ export function deleteGames(ids: string[]): boolean {
   return unsaved.size === 0;
 }
 
-/** 지금 가진 것 전부를 백업 파일 모양으로 */
-export function exportGames() {
-  return buildBackup(getSnapshot());
+/** 지금 가진 것 전부를 백업 파일 모양으로 — 선수 · 도감 · 홈런 더비 */
+export function exportAll() {
+  return buildBackup(getSnapshot(), { codex: readCodex(), derby: readDerby() });
 }
 
 /**
- * 들여온 세이브를 합쳐 저장한다.
+ * 들여온 기록을 합쳐 저장한다. `mode`는 선수에만 걸리고, 도감과 더비는 늘 보탠다.
  * 합치는 규칙 자체는 `backup.ts`에 있다 — 클라우드도 같은 규칙을 쓴다.
  * 자리가 모자라면 **아무것도 바꾸지 않고** null을 준다.
  */
-export function importGames(incoming: GameState[], mode: MergeMode = "newer"): MergePlan | null {
-  const plan = mergeSaves(getSnapshot(), incoming, mode);
-  if (!tryWrite(plan.result)) return null;
+export function importAll(data: BackupData, mode: MergeMode = "newer"): MergePlan | null {
+  const plan = mergeSaves(getSnapshot(), data.games, mode);
+  const codex = readCodex(), derby = readDerby();
+  const writeCodex = (c: Codex) => {
+    try { localStorage.setItem(CODEX_KEY, JSON.stringify(c)); return true; } catch { return false; }
+  };
+  // 작은 것부터 쓰고, 하나라도 막히면 되돌린다 — 되돌리는 쪽은 늘 더 작아 들어간다
+  if (!writeDerby(mergeDerby(derby, data.derby)) || !writeCodex(mergeCodex(codex, data.codex)) || !tryWrite(plan.result)) {
+    writeDerby(derby); writeCodex(codex); emit();
+    return null;
+  }
   unsaved.clear();
   flush();
+  // 도감이 없던 예전 파일도 선수가 채운 칸은 살린다. 복사본은 같은 선수라 역대 명단에 또 올리지 않는다
+  const own = new Set(data.games.map((g) => g.id));
+  for (const g of [...plan.added, ...plan.updated]) if (own.has(g.id)) recordCodex(g);
   emit();
   return plan;
 }

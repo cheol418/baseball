@@ -1,15 +1,15 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { backupFilename, buildBackup, IMPORT_MESSAGE, parseBackup, type MergeMode } from "@/lib/backup";
-import { exportGames, importGames, useGames } from "@/lib/storage";
+import { backupFilename, buildBackup, IMPORT_MESSAGE, parseBackup, type BackupData, type MergeMode } from "@/lib/backup";
+import { useDerby } from "@/lib/derbyscore";
+import { exportAll, importAll, readCodex, useCodex, useGames } from "@/lib/storage";
 import { useBack } from "@/components/toss";
 import { IN_TOSS, tossSave } from "@/lib/toss";
-import type { GameState } from "@/lib/types";
 
-/** 가진 선수 전부를 파일로 내려받는다 — 저장이 막혔을 때의 안내도 이것을 쓴다 */
+/** 가진 기록 전부(선수 · 도감 · 홈런 더비)를 파일로 내려받는다 — 저장이 막혔을 때의 안내도 이것을 쓴다 */
 export async function downloadBackup(): Promise<boolean> {
-  const blob = new Blob([JSON.stringify(exportGames(), null, 1)], { type: "application/json" });
+  const blob = new Blob([JSON.stringify(exportAll(), null, 1)], { type: "application/json" });
   if (IN_TOSS) return tossSave(blob, backupFilename());
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -31,8 +31,11 @@ export async function downloadBackup(): Promise<boolean> {
  */
 export function BackupPanel() {
   const { games, hydrated } = useGames();
+  const codex = useCodex(), derby = useDerby();
+  // 선수를 다 지웠어도 도감이 남아 있으면 옮길 것이 있다
+  const empty = !games.length && !codex.ids.length && !codex.careers.length && !derby.length;
   const fileRef = useRef<HTMLInputElement>(null);
-  const [pending, setPending] = useState<GameState[] | null>(null);
+  const [pending, setPending] = useState<BackupData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [mode, setMode] = useState<MergeMode>("newer");
@@ -41,7 +44,7 @@ export function BackupPanel() {
 
   const download = async () => {
     const ok = await downloadBackup();
-    setDone(ok ? `${games.length}명을 파일로 내보냈습니다.` : null);
+    setDone(ok ? `${games.length ? `선수 ${games.length}명과 ` : ""}도감, 홈런 더비 기록을 파일로 내보냈습니다.` : null);
     setError(ok ? null : "파일로 내보내지 못했습니다. 토스 앱을 최신 버전으로 올린 뒤 다시 시도해 주세요.");
   };
 
@@ -50,14 +53,14 @@ export function BackupPanel() {
     if (!file) return;
     const r = parseBackup(await file.text());
     if (!r.ok) { setError(IMPORT_MESSAGE[r.error]); return; }
-    setPending(r.games);
+    setPending(r);
   };
 
   // 확인 화면에 쓸 미리보기 — 실제로 합치기 전에 무엇이 바뀌는지 센다
   const preview = pending && (() => {
     const mine = new Map(games.map((g) => [g.id, g]));
     let add = 0, replace = 0, keep = 0;
-    for (const g of pending) {
+    for (const g of pending.games) {
       const cur = mine.get(g.id);
       if (!cur) { add++; continue; }
       if (mode === "both") { add++; continue; }
@@ -70,10 +73,16 @@ export function BackupPanel() {
 
   const confirm = () => {
     if (!pending) return;
-    const p = importGames(pending, mode);
+    const before = readCodex().ids.length;
+    const p = importAll(pending, mode);
     setPending(null);
     if (!p) { setError("저장 공간이 모자라 가져오지 못했습니다. 안 하는 선수를 지운 뒤 다시 시도하세요."); return; }
-    setDone(`가져왔습니다 — 새로 ${p.added.length}명 · 교체 ${p.updated.length}명 · 유지 ${p.kept.length}명.`);
+    const cells = readCodex().ids.length - before;
+    setDone(`가져왔습니다 — ${[
+      pending.games.length > 0 && `새로 ${p.added.length}명 · 교체 ${p.updated.length}명 · 유지 ${p.kept.length}명`,
+      cells > 0 && `도감 ${cells}칸 추가`,
+      pending.derby.length > 0 && "홈런 더비 순위 합침",
+    ].filter(Boolean).join(" · ") || "도감에 새로 채울 칸이 없었습니다"}.`);
   };
 
   return (
@@ -81,11 +90,11 @@ export function BackupPanel() {
       <div className="card flex flex-col gap-2.5 px-4 py-4">
         <p className="text-[11.5px] leading-relaxed text-[var(--ink-3)]">
           {IN_TOSS
-            ? <>기록은 이 기기에만 저장됩니다. 파일로 내보내 두면 <b>기기를 바꿔도 이어서</b> 할 수 있습니다.</>
-            : <>기록은 이 브라우저에만 저장됩니다. 파일로 내보내 두면 <b>다른 PC나 브라우저에서 이어서</b> 할 수 있습니다.</>}
+            ? <>기록은 이 기기에만 저장됩니다. 선수와 도감, 홈런 더비 기록을 파일로 내보내 두면 <b>기기를 바꿔도 이어서</b> 할 수 있습니다.</>
+            : <>기록은 이 브라우저에만 저장됩니다. 선수와 도감, 홈런 더비 기록을 파일로 내보내 두면 <b>다른 PC나 브라우저에서 이어서</b> 할 수 있습니다.</>}
         </p>
         <div className="flex gap-2">
-          <button onClick={download} disabled={!hydrated || games.length === 0}
+          <button onClick={download} disabled={!hydrated || empty}
             className="btn btn-primary flex-1 py-2.5 text-[13px] disabled:opacity-40">
             ⬇ 내보내기{hydrated && games.length > 0 ? ` (${games.length}명)` : ""}
           </button>
@@ -107,8 +116,9 @@ export function BackupPanel() {
           <div className="w-full max-w-[420px] rounded-2xl bg-[var(--surface)] p-5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}>
             <div className="eyebrow">Import</div>
-            <h3 className="mt-0.5 text-[17px] font-black">{pending.length}명을 가져옵니다</h3>
+            <h3 className="mt-0.5 text-[17px] font-black">{pending.games.length ? `${pending.games.length}명을 가져옵니다` : "도감과 더비 기록을 가져옵니다"}</h3>
 
+            {pending.games.length > 0 && (<>
             <div className="mt-3 flex flex-col gap-1.5">
               {([
                 ["newer", "최신만 남기기", "같은 선수는 저장 시각이 늦은 쪽을 씁니다 (권장)"],
@@ -128,6 +138,12 @@ export function BackupPanel() {
             <div className="tabular mt-3 rounded-lg bg-[var(--surface-2)] px-3 py-2.5 text-[12px]">
               새로 추가 <b>{preview.add}명</b> · 교체 <b style={{ color: preview.replace ? "var(--danger)" : undefined }}>{preview.replace}명</b> · 그대로 <b>{preview.keep}명</b>
             </div>
+            </>)}
+            {(pending.codex.ids.length > 0 || pending.derby.length > 0) && (
+              <p className="mt-2 text-[11.5px] leading-relaxed text-[var(--ink-3)]">
+                도감은 빈칸만 더 채우고, 홈런 더비는 높은 점수 다섯 개를 남깁니다.
+              </p>
+            )}
 
             <div className="mt-3 flex gap-2">
               <button onClick={() => setPending(null)} className="btn btn-ghost flex-1 py-2.5 text-[13px]">취소</button>

@@ -1,3 +1,5 @@
+import type { CareerStamp, Codex } from "./codex";
+import type { DerbyRecord } from "./derbyscore";
 import { migrateSave } from "./migrate";
 import type { GameState } from "./types";
 
@@ -30,15 +32,25 @@ export interface BackupFile {
   /** 사람이 열어봤을 때 무엇인지 알게 */
   app: string;
   games: GameState[];
+  /**
+   * 세이브와 따로 사는 기록. 지운 선수가 채운 칸은 세이브에서 되살릴 수 없어 함께 싣는다.
+   * 예전 파일에는 없고 예전 앱은 읽지 않고 지나가므로 버전은 올리지 않는다.
+   */
+  codex?: Codex;
+  derby?: DerbyRecord[];
 }
 
-export function buildBackup(games: GameState[]): BackupFile {
+/** 파일에서 꺼낸 것 — 없던 칸은 빈 값으로 채워 준다 */
+export interface BackupData { games: GameState[]; codex: Codex; derby: DerbyRecord[] }
+
+export function buildBackup(games: GameState[], extra: Pick<BackupFile, "codex" | "derby"> = {}): BackupFile {
   return {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
     exportedAt: Date.now(),
     app: "야구는 9회말 2아웃부터",
     games,
+    ...extra,
   };
 }
 
@@ -58,11 +70,26 @@ export const IMPORT_MESSAGE: Record<ImportError, string> = {
   NOT_JSON: "JSON 파일이 아닙니다.",
   NOT_BACKUP: "이 게임의 세이브 파일이 아닙니다.",
   TOO_NEW: "더 새로운 버전에서 내보낸 파일입니다. 앱을 최신으로 올린 뒤 다시 시도하세요.",
-  EMPTY: "파일 안에 선수가 없습니다.",
+  EMPTY: "파일 안에 가져올 기록이 없습니다.",
+};
+
+const str = (...v: unknown[]) => v.every((x) => typeof x === "string");
+const num = (...v: unknown[]) => v.every((x) => Number.isFinite(x));
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+/** 화면이 그대로 그리는 값이라 모양이 다른 줄은 버린다 */
+const isStamp = (v: unknown): v is CareerStamp => {
+  const c = v as CareerStamp | null;
+  return !!c && str(c.id, c.name, c.position, c.kind, c.teamId) && num(c.from, c.to, c.seasons, c.war)
+    && (c.nickname === null || str(c.nickname));
+};
+const isDerby = (v: unknown): v is DerbyRecord => {
+  const d = v as DerbyRecord | null;
+  return !!d && str(d.name, d.batter) && num(d.score, d.homers, d.longest, d.at);
 };
 
 /** 들어오는 파일을 읽는다 — 여기서 걸러야 뒤가 깨지지 않는다 */
-export function parseBackup(text: string): { ok: true; games: GameState[] } | { ok: false; error: ImportError } {
+export function parseBackup(text: string): ({ ok: true } & BackupData) | { ok: false; error: ImportError } {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -78,8 +105,24 @@ export function parseBackup(text: string): { ok: true; games: GameState[] } | { 
   const games = f.games
     .map(migrateSave)
     .filter((g): g is GameState => g !== null);
-  if (!games.length) return { ok: false, error: "EMPTY" };
-  return { ok: true, games };
+  const codex: Codex = {
+    ids: list(f.codex?.ids).filter((id): id is string => typeof id === "string"),
+    careers: list(f.codex?.careers).filter(isStamp),
+  };
+  const derby = list(f.derby).filter(isDerby);
+  if (!games.length && !codex.ids.length && !codex.careers.length && !derby.length) return { ok: false, error: "EMPTY" };
+  return { ok: true, games, codex, derby };
+}
+
+/** 도감은 **빼지 않고 보태기만** 한다. 같은 선수는 지금 것을 두되, 헌액은 나중 일이므로 헌액된 쪽을 쓴다 */
+export function mergeCodex(mine: Codex, incoming: Codex): Codex {
+  const theirs = new Map(incoming.careers.map((c) => [c.id, c]));
+  const careers = mine.careers.map((c) => {
+    const other = theirs.get(c.id);
+    theirs.delete(c.id);
+    return other?.hof && !c.hof ? other : c;
+  });
+  return { ids: [...new Set([...mine.ids, ...incoming.ids])], careers: [...careers, ...theirs.values()] };
 }
 
 export type MergeMode = "newer" | "replace" | "keep" | "both";
