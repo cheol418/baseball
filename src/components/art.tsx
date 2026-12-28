@@ -64,7 +64,7 @@ export function Figure({ name, color, h, className = "", style }: {
   const [w0, h0] = ART[name];
   return (
     <Art name={name} color={color} className={className} eager
-      style={{ height: h, width: Math.round((h * w0) / h0), flexShrink: 0, ...style }} />
+      style={{ height: h, width: Math.round((h * w0) / h0), aspectRatio: `${w0} / ${h0}`, flexShrink: 0, ...style }} />
   );
 }
 
