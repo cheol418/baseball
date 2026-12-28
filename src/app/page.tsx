@@ -31,7 +31,9 @@ export default function Home() {
   const face = last ? portraitOf(last.player) : "face-mid-prime";
   const suit = last ? team?.color ?? SCHOOL_COLOR : "#2a7199";
   // 늘 붙는 안내보다 그해에 벌어진 일을 앞세운다
-  const news = last?.logs.slice(0, 12).find((l) => l.tone !== "neutral") ?? last?.logs[0];
+  // 중계를 보다 나갔으면 비운다 — 기록은 중계보다 먼저 쌓여 아직 못 본 달을 앞질러 말한다
+  const news = last?.phase === "HALF_REVIEW" ? undefined
+    : last?.logs.slice(0, 12).find((l) => l.tone !== "neutral") ?? last?.logs[0];
 
   return (
     <main className="screen screen-fixed overflow-hidden text-white" style={{ background: "#071528" }}>
@@ -57,9 +59,13 @@ export default function Home() {
         {last && (
           <>
             {news && (
-              <div className="mb-2 flex items-center gap-2 rounded-lg border border-white/20 bg-[#071528]/75 px-3 py-2 text-[11.5px]">
-                <b className="shrink-0 text-[9.5px] tracking-[0.14em]" style={{ color: "#ffd34d" }}>NEWS</b>
-                <span className="truncate font-bold">{news.year} · {josa(news.title)}</span>
+              <div className="home-news mb-2 rounded-lg border border-white/20 bg-[#071528]/75 px-3 py-2 text-[11.5px]">
+                <div className="flex min-w-0 items-center gap-2">
+                  <b className="shrink-0 text-[10.5px]" style={{ color: "#ffd34d" }}>최근 소식</b>
+                  <span className="truncate font-bold">{news.year} · {josa(news.title)}</span>
+                </div>
+                {/* 제목만 두면 "부상" 두 글자뿐이라 무슨 일인지 알 수 없다. 첫 화면은 스크롤이 없어 두 줄에서 멈춘다 */}
+                <p className="mt-0.5 line-clamp-2 leading-snug text-white/75">{josa(news.body)}</p>
               </div>
             )}
             <Link href={`/play?id=${last.id}`} className="menu-key" style={{ background: "linear-gradient(180deg, #ffe58f, #ffc93c)", color: "#3a2500" }}>
