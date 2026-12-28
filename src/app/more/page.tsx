@@ -2,6 +2,7 @@
 
 /** 더보기 — 기록 옮기기와 게임 방법. 매번 볼 것이 아니라 홈에서 뺐다 */
 
+import Link from "next/link";
 import { BackupPanel } from "@/components/backup";
 import { HomeNav } from "@/components/homenav";
 import { SoundPanel } from "@/components/sound";
@@ -30,10 +31,17 @@ export default function MorePage() {
           <li><b className="text-[var(--ink)]">6. 국가대표와 병역</b> — 아시안게임 금메달·올림픽 메달이면 병역이 면제됩니다. 상무는 지원해서 뽑혀야 가고, {MILITARY_DEADLINE}세까지 못 풀면 현역으로 18개월을 복무합니다.</li>
           <li><b className="text-[var(--ink)]">7. FA와 은퇴</b> — 1군 8시즌을 채우면 FA 자격을 얻습니다. 은퇴 후에는 진로를 고르고, 5년 뒤 명예의 전당 투표를 받습니다.</li>
         </ol>
+        <Link href="/guide/" className="btn btn-primary mt-2.5 w-full py-3 text-[13.5px]">게임 가이드 자세히 보기</Link>
         <p className="mt-3 text-center text-[11px] text-[var(--ink-3)]">
           {IN_TOSS ? "모든 기록은 이 기기에만 저장됩니다." : "모든 기록은 브라우저에만 저장됩니다 (localStorage)."}
           <br />게임 속 그림은 AI로 만들었으며, 실존 인물·구단과 관계가 없습니다.
         </p>
+        {/* 웹 이야기(호스팅·웹 광고)라 토스에서는 길을 두지 않는다 */}
+        {!IN_TOSS && (
+          <p className="mt-2 text-center text-[12px]">
+            <Link href="/privacy/" className="inline-block px-3 py-2 font-bold text-[var(--ink-2)] underline underline-offset-2">개인정보처리방침</Link>
+          </p>
+        )}
         </Section>
       </div>
       <HomeNav current="more" />
