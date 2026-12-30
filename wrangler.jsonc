@@ -1,0 +1,7 @@
+{
+  // Cloudflare에 올릴 때만 쓴다. Vercel은 이 파일을 보지 않는다 (docs/HOSTING.md)
+  "name": "baseball",
+  "compatibility_date": "2026-12-01",
+  // 서버 코드 없이 정적 파일만 올린다
+  "assets": { "directory": "./out", "not_found_handling": "404-page" }
+}

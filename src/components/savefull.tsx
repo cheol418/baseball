@@ -16,6 +16,8 @@ import { ask } from "@/lib/toss";
 /** 중계가 도는 동안에는 안내를 미룬다 — 덮으면 경기를 못 보고 지나간다 */
 let holding = 0;
 const HOLD = "slb:save-hold";
+/** 보관함도 이때는 선수를 갈아 끼우지 않는다 */
+export const isHolding = () => holding > 0;
 export function useHoldSaveAsk(on: boolean) {
   useEffect(() => {
     if (!on) return;

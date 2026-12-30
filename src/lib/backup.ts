@@ -88,6 +88,18 @@ const isDerby = (v: unknown): v is DerbyRecord => {
   return !!d && str(d.name, d.batter) && num(d.score, d.homers, d.longest, d.at);
 };
 
+/** 밖에서 온 도감과 더비를 거른다 — 파일과 보관함이 같이 쓴다 */
+export function cleanBook(f: { codex?: unknown; derby?: unknown }): { codex: Codex; derby: DerbyRecord[] } {
+  const c = f.codex as Partial<Codex> | null | undefined;
+  return {
+    codex: {
+      ids: list(c?.ids).filter((id): id is string => typeof id === "string"),
+      careers: list(c?.careers).filter(isStamp),
+    },
+    derby: list(f.derby).filter(isDerby),
+  };
+}
+
 /** 들어오는 파일을 읽는다 — 여기서 걸러야 뒤가 깨지지 않는다 */
 export function parseBackup(text: string): ({ ok: true } & BackupData) | { ok: false; error: ImportError } {
   let raw: unknown;
@@ -105,11 +117,7 @@ export function parseBackup(text: string): ({ ok: true } & BackupData) | { ok: f
   const games = f.games
     .map(migrateSave)
     .filter((g): g is GameState => g !== null);
-  const codex: Codex = {
-    ids: list(f.codex?.ids).filter((id): id is string => typeof id === "string"),
-    careers: list(f.codex?.careers).filter(isStamp),
-  };
-  const derby = list(f.derby).filter(isDerby);
+  const { codex, derby } = cleanBook(f);
   if (!games.length && !codex.ids.length && !codex.careers.length && !derby.length) return { ok: false, error: "EMPTY" };
   return { ok: true, games, codex, derby };
 }

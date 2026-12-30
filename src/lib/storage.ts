@@ -222,9 +222,14 @@ export function deleteGames(ids: string[]): boolean {
   tryWrite(readStored().filter((g) => !gone.has(g.id)));
   for (const g of [...codexMissed.values()]) recordCodex(g);
   flush();
+  for (const f of onDrop) f(ids);
   emit();
   return unsaved.size === 0;
 }
+
+/** 지운 선수를 듣는다 — 로그인했으면 보관함에서도 지워야 다시 내려오지 않는다 (`cloud.ts`) */
+const onDrop = new Set<(ids: string[]) => void>();
+export const onDelete = (f: (ids: string[]) => void) => { onDrop.add(f); return () => { onDrop.delete(f); }; };
 
 /** 지금 가진 것 전부를 백업 파일 모양으로 — 선수 · 도감 · 홈런 더비 */
 export function exportAll() {

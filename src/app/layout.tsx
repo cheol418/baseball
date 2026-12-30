@@ -1,9 +1,13 @@
 import type { Metadata, Viewport } from "next";
 import { Black_Han_Sans, Oswald } from "next/font/google";
+import { CloudRoot } from "@/components/cloud";
+import { MovedRoot } from "@/components/moved";
 import { SaveGuard } from "@/components/savefull";
 import { SoundRoot } from "@/components/sound";
 import { Visits } from "@/components/visits";
 import { TossRoot } from "@/components/toss";
+import { ADSENSE } from "@/lib/ads";
+import { SITE } from "@/lib/card";
 import { IN_TOSS } from "@/lib/toss";
 import "./globals.css";
 import "./toss.css";
@@ -25,9 +29,26 @@ const scoreboard = Oswald({
 /** 타이틀 로고와 메뉴 단추. 한글은 조각으로 나뉘어 오므로 미리 받지 않는다 */
 const logo = Black_Han_Sans({ weight: "400", subsets: ["latin"], variable: "--font-logo", display: "block", preload: false });
 
+const TITLE = "야구는 9회말 2아웃부터 — 야구선수 커리어 시뮬레이션";
+const DESC = "고교 3학년부터 드래프트, 프로 시즌, FA, 은퇴까지. 9회말 2아웃에서도 커리어는 뒤집힙니다.";
+
+/**
+ * 메신저와 커뮤니티에 주소를 붙였을 때 뜨는 그림과 글. 이 장르는 링크로 퍼지는데 글자 주소만 덜렁 떴다.
+ * 그림은 `docs/toss/thumbnail.png`에서 잘랐다. 토스 번들에는 주소가 없으므로(`SITE`) 통째로 빠진다.
+ */
 export const metadata: Metadata = {
-  title: "야구는 9회말 2아웃부터 — 야구선수 커리어 시뮬레이션",
-  description: "고교 3학년부터 드래프트, 프로 시즌, FA, 은퇴까지. 9회말 2아웃에서도 커리어는 뒤집힙니다.",
+  title: TITLE,
+  description: DESC,
+  ...(SITE && {
+    metadataBase: new URL(SITE),
+    openGraph: {
+      type: "website", locale: "ko_KR", siteName: "야구는 9회말 2아웃부터", title: TITLE, description: DESC,
+      images: [{ url: "/og.jpg", width: 1200, height: 630, alt: "야구는 9회말 2아웃부터" }],
+    },
+    twitter: { card: "summary_large_image", title: TITLE, description: DESC, images: ["/og.jpg"] },
+  }),
+  // 애드센스가 사이트 주인을 확인하는 태그
+  ...(ADSENSE && { other: { "google-adsense-account": ADSENSE } }),
 };
 
 export const viewport: Viewport = {
@@ -46,6 +67,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <SoundRoot />
         <div className="app-shell">{children}</div>
         <SaveGuard />
+        <CloudRoot />
+        <MovedRoot />
         <TossRoot />
         <Visits />
       </body>

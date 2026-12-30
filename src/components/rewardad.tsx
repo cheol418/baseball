@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useBack } from "@/components/toss";
-import { AD_MODE, loadAd, showTossAd, type AdFail, type AdSlot } from "@/lib/ads";
+import { AD_MODE, loadAd, showTossAd, showWebAd, type AdFail, type AdSlot } from "@/lib/ads";
+import { restBreaks } from "@/lib/adbreak";
 import { holdSound } from "@/lib/sound";
 
 type State = "loading" | "ready" | "showing" | AdFail;
@@ -43,11 +44,13 @@ export function useRewardedAd(slot: AdSlot, on: boolean): {
   // 광고가 떠 있는 동안의 뒤로가기는 광고의 것이다 — 뒤에서 화면이 넘어가지 않게 받아 두기만 한다
   useBack(state === "showing" ? () => {} : null);
 
-  const show = useCallback((onReward: () => void) => {
+  const show = useCallback((give: () => void) => {
     if (state !== "ready") return;
+    const onReward = () => { restBreaks(); give(); };
     setState("showing");
     holdSound(true);
     if (AD_MODE === "mock") setMock({ onReward });
+    else if (AD_MODE === "web") showWebAd({ onReward, onClose: close });
     else showTossAd(slot, { onReward, onClose: close });
   }, [slot, state, close]);
 

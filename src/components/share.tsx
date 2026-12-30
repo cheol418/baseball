@@ -254,7 +254,11 @@ export function ShareCardBox({ card }: { card: ShareCard }) {
     // 공유 시트가 파일을 받는 기기에서만 — 아니면 조용히 저장으로 내려간다
     if (nav.canShare?.({ files: [file] })) {
       try {
-        await navigator.share({ files: [file], title: `${card.name} 은퇴 성적표` });
+        // 그림만 보내면 받은 사람이 게임을 찾아올 길이 없다
+        await navigator.share({
+          files: [file], title: `${card.name} 은퇴 성적표`,
+          text: `${card.name} · 1군 ${card.seasons}시즌 · ${card.tier}${SITE && `\n${SITE}`}`,
+        });
         return;
       } catch {
         return; // 사용자가 취소한 것도 여기로 온다 — 실패로 적지 않는다

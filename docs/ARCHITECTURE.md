@@ -1,7 +1,7 @@
 # 프로젝트 구조
 
 KBO 배경의 야구선수 커리어 시뮬레이션. **게임 로직은 React를 전혀 모르는 순수 TypeScript**이고,
-UI는 그 위에 얹힌 얇은 층이다. 저장은 `localStorage`뿐이라 서버가 없다.
+UI는 그 위에 얹힌 얇은 층이다. 저장은 `localStorage`가 먼저다. 로그인하면 Supabase에 사본을 둔다(`cloud.ts` · 선택). 우리 서버는 없다.
 
 ```
 Next.js 16 (App Router · Turbopack) · React 19 · TypeScript · Tailwind v4
@@ -172,6 +172,7 @@ npx tsx scripts/audit.ts      # ★ 288개 커리어 전 경로 스트레스 테
 ## 세이브
 
 `GameState` 하나가 세이브 하나다. `localStorage`에 `slb:games` 키로 전부 들어간다.
+로그인했으면 `cloud.ts`가 뒤에서 보관함과 맞춘다. 규칙은 `cloudsync.ts`.
 
 ```
 localStorage ──▶ migrate.ts ──▶ GameState[]  ──▶ useSyncExternalStore ──▶ 화면
@@ -186,8 +187,8 @@ localStorage ──▶ migrate.ts ──▶ GameState[]  ──▶ useSyncExtern
 
 ## 배포
 
-서버도 API도 환경변수도 없다. 정적 자산과 클라이언트 번들만 나가므로
-Vercel에 GitHub 저장소를 연결하면 추가 설정 없이 배포된다.
+서버도 API도 없다. 정적 자산과 클라이언트 번들만 나가므로 GitHub 저장소를 연결하면 추가 설정 없이 배포된다.
+로그인 · 광고 · 호스팅은 빌드할 때의 환경 변수로 켠다 (`docs/CLOUD.md` · `docs/ADS.md` · `docs/HOSTING.md`).
 
 ```bash
 npm run dev     # http://localhost:3000

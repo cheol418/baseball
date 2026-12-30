@@ -4,10 +4,12 @@
 
 import Link from "next/link";
 import { BackupPanel } from "@/components/backup";
+import { AccountPanel } from "@/components/cloud";
 import { HomeNav } from "@/components/homenav";
 import { SoundPanel } from "@/components/sound";
 import { AppBar, Section } from "@/components/ui";
 import { MILITARY_DEADLINE } from "@/lib/career";
+import { CLOUD } from "@/lib/host";
 import { IN_TOSS } from "@/lib/toss";
 
 export default function MorePage() {
@@ -18,6 +20,7 @@ export default function MorePage() {
         <Section eyebrow="Sound" title="소리">
           <SoundPanel />
         </Section>
+        <AccountPanel />
         <Section eyebrow="Backup" title="기록 옮기기">
           <BackupPanel />
         </Section>
@@ -33,7 +36,7 @@ export default function MorePage() {
         </ol>
         <Link href="/guide/" className="btn btn-primary mt-2.5 w-full py-3 text-[13.5px]">게임 가이드 자세히 보기</Link>
         <p className="mt-3 text-center text-[11px] text-[var(--ink-3)]">
-          {IN_TOSS ? "모든 기록은 이 기기에만 저장됩니다." : "모든 기록은 브라우저에만 저장됩니다 (localStorage)."}
+          {IN_TOSS ? "모든 기록은 이 기기에만 저장됩니다." : CLOUD ? "기록은 이 브라우저에 저장되고, 로그인하면 보관함에도 저장됩니다." : "모든 기록은 브라우저에만 저장됩니다 (localStorage)."}
           <br />게임 속 그림은 AI로 만들었으며, 실존 인물·구단과 관계가 없습니다.
         </p>
         {/* 웹 이야기(호스팅·웹 광고)라 토스에서는 길을 두지 않는다 */}

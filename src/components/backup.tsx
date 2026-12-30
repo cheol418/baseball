@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { backupFilename, buildBackup, IMPORT_MESSAGE, parseBackup, type BackupData, type MergeMode } from "@/lib/backup";
+import { CLOUD } from "@/lib/host";
 import { useDerby } from "@/lib/derbyscore";
 import { exportAll, importAll, readCodex, useCodex, useGames } from "@/lib/storage";
 import { useBack } from "@/components/toss";
@@ -91,7 +92,7 @@ export function BackupPanel() {
         <p className="text-[11.5px] leading-relaxed text-[var(--ink-3)]">
           {IN_TOSS
             ? <>기록은 이 기기에만 저장됩니다. 선수와 도감, 홈런 더비 기록을 파일로 내보내 두면 <b>기기를 바꿔도 이어서</b> 할 수 있습니다.</>
-            : <>기록은 이 브라우저에만 저장됩니다. 선수와 도감, 홈런 더비 기록을 파일로 내보내 두면 <b>다른 PC나 브라우저에서 이어서</b> 할 수 있습니다.</>}
+            : <>{CLOUD ? "로그인하지 않아도 기록을 옮길 수 있습니다." : "기록은 이 브라우저에만 저장됩니다."} 선수와 도감, 홈런 더비 기록을 파일로 내보내 두면 <b>다른 PC나 브라우저에서 이어서</b> 할 수 있습니다.</>}
         </p>
         <div className="flex gap-2">
           <button onClick={download} disabled={!hydrated || empty}

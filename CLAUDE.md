@@ -273,6 +273,9 @@ stacking context를 만들어, 그 안에서 그린 `fixed`는 sticky 탭 바보
 | `toss.ts` | **토스 앱과 만나는 곳** — 안전 영역 · 뒤로가기 · 닫기 · 저장 · 복사 · 되묻기 (그리기는 `components/toss.tsx`) |
 | `phases.ts` | 단계 이름 — 타이틀의 이어하기와 선수단이 같이 쓴다 |
 | `storage.ts` | localStorage + `useSyncExternalStore` |
+| `cloud.ts` | **로그인과 보관함** — Supabase를 부르는 단일 소스. 자동으로 올리고 받는다 (그리기는 `components/cloud.tsx`) |
+| `cloudsync.ts` | **기기 ↔ 보관함을 맞추는 규칙** — React도 네트워크도 모르는 순수 함수 |
+| `host.ts` | **어디에 올렸는가** — 호스팅 · 통계 · 이사 · 로그인을 켜는 환경 변수 |
 
 UI는 `src/app/page.tsx`(타이틀) · `players` `hall` `codex` `more`(바깥 화면) · `derby`(홈런 더비) · `create/page.tsx`(4단계 생성) · `play/[id]/page.tsx`(본편 4탭) ·
 `components/broadcast.tsx`(월별 중계 연출) · `components/art.tsx`(그림) ·
@@ -609,20 +612,39 @@ UI는 `src/app/page.tsx`(타이틀) · `players` `hall` `codex` `more`(바깥 �
 (주소는 마운트 뒤에 읽는다 — 렌더 중에 보면 404.html과 값이 달라 hydration이 깨진다).
 
 공유 카드에 찍는 주소는 `card.ts`의 **`SITE` 한 곳**이다. 비어 있으면 아무것도 안 적는다 —
-임시로 박아둔 `baseball-nine.vercel.app`이 **남의 사이트로 넘어가고 있었다**.
+새 주소는 `NEXT_PUBLIC_SITE`로 넣는다. 임시로 박아둔 `baseball-nine.vercel.app`이 **남의 사이트로 넘어가고 있었다**.
 Vercel 기본 주소(`baseball-<해시>-levilee-s-projects`)도 쓰지 않는다: 계정 이름이
 공개 이미지에 그대로 실린다.
 
 **서버에 기대는 것을 새로 들이지 않는다** — API 라우트·서버 컴포넌트 데이터·이미지 최적화.
 하나라도 들어오면 앱 번들이 안 나온다.
 
-### 보상형 광고 (앱인토스)
+### 로그인과 보관함
 
-광고는 `lib/ads.ts` 한 곳에서 부르고, 화면은 `useRewardedAd(자리, 켤지)`만 쓴다.
+켜는 순서와 회원 · 비회원 전환 표는 `docs/CLOUD.md`, 옮기는 순서는 `docs/HOSTING.md`에 있다.
+`NEXT_PUBLIC_SUPABASE_URL`과 `NEXT_PUBLIC_SUPABASE_KEY`가 둘 다 있어야 켜진다. 토스 번들에는 안 들어간다.
+
+- **로그인은 선택이다.** 기기 저장이 먼저고 보관함은 사본이다. 끊겨도 게임을 세우지 않는다
+- 브라우저가 Supabase를 바로 부른다. **비밀 열쇠(secret · service_role)를 넣지 않는다** — 화면에 그대로 실린다.
+  누가 무엇을 보는지는 `supabase/migrations`가 막는다. 표에 직접 쓰지 못하고 함수로만 쓴다
+- 받는 개인정보는 **회원번호뿐**이다. 항목을 늘리면 `/privacy/`부터 고친다
+- 양쪽이 다 바뀐 선수는 **둘 다 남긴다.** 시각만 보고 덮어쓰면 한쪽이 사라진다. 지운 선수는 자리를 남겨 되살아나지 않게 한다
+- 로그아웃 · 계정 삭제는 기기의 선수를 지우지 않는다. 다른 계정에 올릴 때는 먼저 묻는다
+- 무료 플랜이 멈추지 않게 `.github/workflows/db-awake.yml`이 하루 네 번 `ping()`을 부른다. 지우면 일주일 뒤 멈출 수 있다
+- 규칙을 바꿨으면 `npx tsx scripts/cloud.ts` 0건
+- **환경 변수로 갈리는 값을 `"use client"` 파일에서 내보내지 않는다.** 빌드할 때 그리는 화면이 가져가면 값이 아니라 껍데기를 받아
+  늘 참이 된다 — 로그인을 꺼도 처리방침이 "로그인하면 보관하는 것"을 적었다 (실제로 겪음). `host.ts`에 둔다
+- 주소를 바꾸면 기록이 안 따라간다. 옛 주소는 자동으로 넘기지 않고 `NEXT_PUBLIC_MOVED_TO`로 안내한다
+
+### 광고
+
+광고는 `lib/ads.ts` 한 곳에서 부른다. 보상형은 `useRewardedAd(자리, 켤지)`, 시즌 사이의 전면은 `lib/adbreak.ts`가 쓴다.
+자리 · 수익 어림 · 웹에서 켜는 순서는 `docs/ADS.md`에 있다.
 빌드할 때 `NEXT_PUBLIC_ADS`가 정한다 — 없으면 광고도 없다. **웹(Vercel)은 광고 없이 예전처럼 돈다.**
 
 ```bash
 npm run dev:ads     # 가짜 광고로 흐름 보기
+npm run dev:ads:web # 구글의 테스트 광고 (웹)
 npm run build:toss:test   # 토스에 올릴 파일 — 테스트 광고 (토스 앱에서 확인할 때)
 npm run build:toss:noads  # 〃 — 광고 없음 (광고 자격을 채우기 전의 출시)
 npm run build:toss        # 〃 — 진짜 광고 (출시)
@@ -634,7 +656,13 @@ npm run build:toss        # 〃 — 진짜 광고 (출시)
 - **`npx ait init`을 돌리지 않는다** — `npm run build` 뒤에 `ait build`를 붙여 Vercel 배포까지 건드린다
 - 토스는 **자연 유입 방문자 500명**을 채워야 광고를 열어 준다(2026-12-26부터). 첫 출시는 `noads`다
 
-- 자리를 늘리려면 `AD_SLOTS`에 넣고 화면에서 `useRewardedAd`를 부른다. `view`는 페이지 최상위에 그린다
+- **전면 광고는 게임을 세우지 않는다** — 저장하고 화면을 넘긴 뒤 그 위에 띄운다. 닫혔다는 소식이 안 오는 토스 앱이 있어
+  기다리면 멈춘다. 소리와 뒤로가기는 정말 뜬 뒤에만 붙들고, 우리 화면이 눌리면 놓는다
+- 전면은 해가 바뀔 때와 은퇴한 뒤 새로 시작할 때만이다. 간격(3시즌부터 · 2시즌과 3분)을 바꿨으면 `scripts/adbreak.ts`로 커리어당 횟수를 본다.
+  `NEXT_PUBLIC_AD_BREAK`가 비면 자리가 없다 — 보상형처럼 테스트 ID로 떨어지지 않는다
+- 웹 광고(`NEXT_PUBLIC_ADS=web`)는 애드센스와 H5 Games Ads 승인을 받은 뒤에만 켠다
+- npm 스크립트에 `이름=값 명령`을 쓰거나 스크립트에서 `npx`를 `spawn`하지 않는다 — 윈도우에서 안 돈다 (실제로 겪음)
+- 보상형 자리를 늘리려면 `AD_SLOTS`에 넣고 화면에서 `useRewardedAd`를 부른다. `view`는 페이지 최상위에 그린다
 - 무료로 쓴 것과 **후보의 씨앗**은 세션(`slb:reroll`)에 적는다 — 메모리에만 두면 새로고침할 때마다 다시 공짜가 되고,
   씨앗을 안 적으면 홈에 다녀오기만 해도 광고 없이 후보가 새로 뽑힌다 (둘 다 실제로 겪음). 광고 없는 웹에는 안 적는다
 - 보상은 `onReward`에서만 준다. 닫힘(`dismissed`)은 중간에 꺼도 온다
@@ -683,13 +711,16 @@ npm run build:toss        # 〃 — 진짜 광고 (출시)
 `titles`(성적 대비 수상), `titlebar`(부문별 기준선·수상률), `nego`(협상 도박 균형), `negotext`(협상 통보 문구), `integrity`(기록 불변식), `valuecheck`(값의 범위), `goaltext`(목표 표기↔판정), `campreport`(훈련 몫 ↔ 나이 몫), `logic`(칸 사이의 모순), `ceiling`(천장·훈련 몫), `headroom`(성장 여지), `traincover`(훈련 방향의 덮개), `injurybal`(부상 빈도·무게), `earlygame`(초반 여덟 시즌), `rolebar`(OVR ↔ 보직), `fair`(자리만 바꿨을 때의 격차), `stylewar`(같은 OVR에서 유형의 값), `styledrift`(유형 격차가 어디서 오는가), `stylestart`(고른 유형 ↔ 생성 능력치), `styletrain`(훈련 방향 ↔ 유형 변화), `roleswitch`(보직·포지션 전환), `traingrade`(훈련 성과 분포), `agency`(선택의 무게), `decisions`(결정 밀도), `repeat`(장면 반복), `oddscheck`(표기 확률 검수), `rivals`(동기 분포·타이틀 중복), `fame`(인지도 눈금), `leagueavg`(리그 평균 기준), `injurymonth`(부상의 달력 배치), `wish`(희망 구단의 무게), `park`(구장 효과 크기), `scenefit`(장면↔자리 일치), `service2`(복무 방침의 값), `ability`(특수능력 보유·상실), `abilitysim`(구현 전 드라이런), `media`(인터뷰의 무게), `backup`(내보내기 왕복·합치기 규칙), `savefull`(저장소가 가득 찼을 때), `squad`(동료 교체·자리 경쟁), `squadsim`(구현 전 드라이런), `manager`(재임·성향 중립성), `league`(판도 변화·평균 고정), `powerfit`(전력 ↔ 보직), `worldcheck`(동료·감독·리그의 상태 모순), `wl`(투수 승패), `randomcreate`(랜덤 조합 정합성), `agelimit`(AG 연령 제한), `wl`(투수 승패), `ipfmt`(이닝 표기), `titlebar`(부문별 기준선), `asscore`(올스타 스코어↔승패), `asorder`(올스타 정보 유출), `textcheck`(문구 빈칸),
 `service_fa`(서비스타임 ↔ FA 도달), `titlemark`(타이틀↔기록 대응),
 `monthform`(월별 단계 분포·이달의 선수), `mvppay`(성적 대비 제시액),
-`artcheck`(그림 파일·장면이 다 보이는가), `soundcheck`(음원·이음매), `determinism`(같은 시드 ↔ 같은 커리어), `namecheck`(실존 야구인 이름), `codex`(도감이 실제로 채워지는가), `cardcheck`(은퇴 성적표의 빈칸·숫자·팀), `roleshift`(보직 이동 통보의 방향), `abilitygate`(특수능력 조건 ↔ 통보 문구), `clutch`(승부처 선택지 균형), `clutchwin`(승부처 문구 ↔ 경기 결과), `clutchgame`(승부처 ↔ 출장 기록), `clutchseat`(장면 ↔ 그 달의 자리), `clutchsay`(승부처 버튼의 가짓수), `buzz`(기사·댓글 ↔ 그달 기록), `teamname`(옛 구단명이 남았는지 · 옛 세이브 변환), `acecheck`(에이스 = 선발 계산), `voice`(투수·타자·보직에 맞는 말), `feedcheck`(시즌 총평·인터뷰 ↔ 그해 뛴 자리), `clutchbase`(승부처 장면·버튼·결과 ↔ 주자·실제 경기), `fagate`(FA를 막는 조건), `fast`(빠른 진행이 놓친 큰일 · 누르는 수), `plotholes`(앞뒤로 놓은 줄거리의 구멍), `legs`(유형별 도루·타점), `draftpit`(투수 지명 순위), `absence`(빈 달의 안내 ↔ 그 달 기록), `psgame`(전광판 ↔ 시리즈 기록·승부처 문구), `wildcard`(와일드카드 규칙 · 상대 순위 · 순위별 통과율·우승), `standings`(열 팀의 승패 정합성 · 순위의 모양), `logkeep`(처음 해부터 기록이 남았는지 · 은퇴 사유), `cheer`(그해 이룬 것 ↔ 축하 화면 · 제안한 구종 = 익힌 구종),
+`artcheck`(그림 파일·장면이 다 보이는가), `soundcheck`(음원·이음매), `determinism`(같은 시드 ↔ 같은 커리어), `namecheck`(실존 야구인 이름), `codex`(도감이 실제로 채워지는가), `cardcheck`(은퇴 성적표의 빈칸·숫자·팀), `roleshift`(보직 이동 통보의 방향), `abilitygate`(특수능력 조건 ↔ 통보 문구), `clutch`(승부처 선택지 균형), `clutchwin`(승부처 문구 ↔ 경기 결과), `clutchgame`(승부처 ↔ 출장 기록), `clutchseat`(장면 ↔ 그 달의 자리), `clutchsay`(승부처 버튼의 가짓수), `buzz`(기사·댓글 ↔ 그달 기록), `teamname`(옛 구단명이 남았는지 · 옛 세이브 변환), `acecheck`(에이스 = 선발 계산), `voice`(투수·타자·보직에 맞는 말), `feedcheck`(시즌 총평·인터뷰 ↔ 그해 뛴 자리), `clutchbase`(승부처 장면·버튼·결과 ↔ 주자·실제 경기), `fagate`(FA를 막는 조건), `fast`(빠른 진행이 놓친 큰일 · 누르는 수), `plotholes`(앞뒤로 놓은 줄거리의 구멍), `legs`(유형별 도루·타점), `draftpit`(투수 지명 순위), `absence`(빈 달의 안내 ↔ 그 달 기록), `psgame`(전광판 ↔ 시리즈 기록·승부처 문구), `wildcard`(와일드카드 규칙 · 상대 순위 · 순위별 통과율·우승), `standings`(열 팀의 승패 정합성 · 순위의 모양), `adbreak`(전면 광고의 간격·횟수), `cloud`(기기 ↔ 보관함: 잃거나 겹친 선수), `logkeep`(처음 해부터 기록이 남았는지 · 은퇴 사유), `cheer`(그해 이룬 것 ↔ 축하 화면 · 제안한 구종 = 익힌 구종),
 `aging2`·`aging3`(나이별 기록·OVR 낙폭), `refused`(은퇴 권고 거부 후 협상),
 `games2`(입지별 출전 경기), `derby`(홈런 더비의 손맛 ↔ 능력치), `duel`(직접 승부의 난이도 · 결말 ↔ 장면 · 한 해 한 번)를 쓴다.
 정합성 검사(`psgame` `clutchwin` `integrity` `logic` `clutchgame`)는 커리어 절반을 `anyDuel`로 돌려 직접 치른 결말도 함께 본다.
 
 ## 문서
 
+- `docs/CLOUD.md` — 로그인과 DB를 켜는 순서 · 회원과 비회원 사이
+- `docs/HOSTING.md` — 어디에 올릴까 · Vercel에서 옮기는 순서
+- `docs/ADS.md` — 광고 자리와 수익 어림 · 웹 광고 켜는 순서
 - `docs/TOSS.md` — 토스에 올리는 순서 (등급분류 · 콘솔 입력값 · 실제 앱에서 볼 것 · 광고)
 - `docs/ARCHITECTURE.md` — 프로젝트 구조도 (모듈 관계·시즌 흐름·시뮬레이션 방식)
 - `README.md` — 게임 시스템 설명 (플레이어·개발자용)

@@ -23,7 +23,9 @@ import {
 import { collegeOffers, collegeShare, type CollegeTier } from "@/lib/school";
 import { foeOf } from "@/lib/duel";
 import { duelKey, openDuel } from "@/lib/duelkeep";
+import { lifeBreak, seasonBreak, startBreaks } from "@/lib/adbreak";
 import { shareCard } from "@/lib/card";
+import { KeepNudge } from "@/components/cloud";
 import { ShareCardBox } from "@/components/share";
 import { fastForward, type FastResult } from "@/lib/fast";
 import { fanFeed, seasonHeadline } from "@/lib/flavor";
@@ -141,6 +143,7 @@ function PlayScreen() {
       const next = advance(current, action);
       saveGame(next);
       setBusy(false);
+      seasonBreak(current, next);
       /**
        * 중계 도중에 일어나는 액션(승부처)은 큐를 건드리면 안 된다.
        * 새로 계산하면 빈 큐가 되어 보고 있던 중계가 통째로 사라진다 —
@@ -182,6 +185,7 @@ function PlayScreen() {
     setTimeout(() => {
       const r = fastForward(g);
       saveGame(r.state);
+      seasonBreak(g, r.state);
       setAnimQueue([]);
       setRecap(r);
       setBusy(false);
@@ -193,6 +197,7 @@ function PlayScreen() {
   useBgm(!g ? null : g.phase === "RETIRED" || g.phase === "RETIRE_CHOICE" || g.phase === "SECOND_LIFE" ? "farewell" : "lounge");
 
   useHoldSaveAsk(anim !== null);
+  useEffect(startBreaks, []);
 
   // 통보는 중계가 끝난 뒤에 띄운다 (중계 중에 덮으면 경기를 가린다)
   const notice = !anim && !recap ? g?.notices?.[0] ?? null : null;
@@ -1649,9 +1654,10 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
                 {IN_TOSS ? "한 장으로 정리했습니다. 이미지로 저장할 수 있습니다." : "한 장으로 정리했습니다. 저장하거나 그대로 공유할 수 있습니다."}
               </p>
               <ShareCardBox card={shareCard(g)} />
+              <KeepNudge />
             </div>}
 
-            <Link href="/create" className="btn btn-primary mt-5 w-full py-3 text-[14px]">새로운 인생 시작하기</Link>
+            <Link href="/create" onClick={() => lifeBreak(g)} className="btn btn-primary mt-5 w-full py-3 text-[14px]">새로운 인생 시작하기</Link>
           </div>
         </Section>
       );

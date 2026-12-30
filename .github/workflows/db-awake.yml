@@ -1,0 +1,27 @@
+# Supabase 무료 플랜은 일주일 동안 DB를 쓰는 사람이 거의 없으면 멈춘다. 하루 네 번 불러 깨워 둔다.
+# 공식 안내가 "하루 몇 번"이라 한 주에 한 번으로는 모자랄 수 있다 (docs/CLOUD.md).
+# 실패하면 GitHub가 메일을 보내므로 DB가 멈춘 것도 이걸로 안다.
+name: DB 깨워 두기
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    # 저장소 변수를 넣기 전에는 쉰다
+    if: vars.SUPABASE_URL != '' && vars.SUPABASE_KEY != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          URL: ${{ vars.SUPABASE_URL }}
+          KEY: ${{ vars.SUPABASE_KEY }}
+        run: |
+          got=$(curl -fsS --retry 3 --retry-all-errors --retry-delay 5 --max-time 30 \
+            -X POST "${URL%/}/rest/v1/rpc/ping" -H "apikey: $KEY" -H "content-type: application/json" -d '{}')
+          echo "$got"
+          test "$got" = "true"
