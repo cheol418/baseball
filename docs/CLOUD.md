@@ -80,14 +80,9 @@ NEXT_PUBLIC_SUPABASE_KEY=sb_publishable_...
 `.github/workflows/db-awake.yml`이 하루 네 번 DB를 부른다. 서버 없이 GitHub가 대신 돌린다.
 
 1. 이 파일이 GitHub의 `main`에 올라가 있어야 한다
-2. GitHub 저장소 > **Settings > Secrets and variables > Actions > Variables**에 둘을 넣는다. 넣기 전에는 쉰다
-
-   | 이름 | 값 |
-   |---|---|
-   | `SUPABASE_URL` | `https://xxxx.supabase.co` |
-   | `SUPABASE_KEY` | `sb_publishable_`로 시작하는 공개 열쇠 |
-
-3. **Actions > DB 깨워 두기 > Run workflow**로 한 번 돌려 초록색이 되는지 본다
+2. 파일 안의 `URL`과 `KEY`가 부르는 DB다. 둘 다 게임 화면에 실려 나가는 공개 값이라 그대로 적었다. **비밀 열쇠(`sb_secret_`)는 적지 않는다.**
+   Supabase 프로젝트를 새로 만들거나 열쇠를 바꾸면 여기도 고친다
+3. 이 파일을 고쳐 올리면 그 자리에서 한 번 돈다. **Actions > DB 깨워 두기**에서 초록색인지 본다
 
 DB가 멈추거나 대답이 없으면 실패로 남고 GitHub가 메일을 보낸다(알림을 꺼 두지 않았다면). 공개 저장소는 **60일 동안 커밋이 없으면** GitHub가
 이 예약을 끈다. 그때는 Actions에서 다시 켠다.
