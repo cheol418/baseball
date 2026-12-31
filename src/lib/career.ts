@@ -41,7 +41,7 @@ import {
   intlNote, isCalledUp, isServing, sangmuOdds, SANGMU_MAX_TRIES, simTournament, tournamentOf,
 } from "./national";
 import type {
-  AmateurTournament, Cheer, GameState, HitterLine, LevelTag, LogEntry, MonthLine, Negotiation,
+  AmateurTournament, Cheer, GameState, HitterLine, LevelTag, LogEntry, AbsenceWhy, MonthLine, Negotiation,
   NegotiationOption, Offer, PitcherLine, Player, SeasonRecord, StatLine, Team,
   Notice, SecondLifeId, TournamentSlot, TransferTarget, TrainingOption,
 } from "./types";
@@ -1034,8 +1034,10 @@ const POS_MARKET: Record<string, number> = {
  * 시즌 개막 준비 — 보직 확정 · 부상 판정 · 구단 목표.
  * 스프링캠프를 마쳤을 때와, 전역해 후반기에 합류할 때 모두 이 경로를 탄다.
  *
- * `availCap`을 주면 그 비율만큼만 뛸 수 있다 (후반기 합류는 0.45).
+ * `availCap`을 주면 그 비율만큼만 뛸 수 있다 (전역해 합류하는 후반기는 0.8).
  */
+/** 이만큼도 못 뛰는 달은 통째로 빈 달이다 */
+export const OUT_ALL_MONTH = 0.02;
 /** 한 시즌의 달 순서 (전반기 4 + 후반기 3) */
 const SEASON_MONTHS = [...H1_MONTHS, ...H2_MONTHS];
 
@@ -1047,45 +1049,68 @@ const SEASON_MONTHS = [...H1_MONTHS, ...H2_MONTHS];
  * 나오는 게 그 증거다. 실제 부상은 **연속된 몇 달을 통째로 지운다.**
  * 다친 달은 0에 가깝고, 성한 달은 제 몫을 다 뛴다.
  *
- * 반환값은 달마다의 가동률이며, 달 비중으로 가중한 평균이
+ * **까닭이 자리를 정한다.** 개막 전에 안고 온 것(지난해 재활 · 캠프 부상 · 전역)은
+ * 시즌 앞에, 올해 새로 다친 것은 그 뒤에 놓는다. 하나로 뭉쳐 아무 달에나 놓았더니
+ * 7월까지 다 뛴 선수에게 8월에 "지난 시즌 부상 때문에 나서지 못했습니다"가 떴다 (실제로 겪음).
+ *
+ * 반환값은 달마다의 가동률과 까닭이며, 달 비중으로 가중한 평균이
  * `seasonAvailability`와 같아지도록 맞춘다 — 시즌 총량은 그대로다.
  */
 function injuryCalendar(
-  avail: number, rng: RNG,
-  /** 개막 전에 다쳤는가 — 말소하고도 4·5월을 던졌다 (실제로 겪음) */
-  fromOpening = false,
-): number[] {
-  const n = SEASON_MONTHS.length;
-  if (avail >= 0.985) return Array(n).fill(1);
+  /** 뛸 수 있는 달 가운데 잃는 몫 — 개막 전에 안고 온 것과 올해 새로 다친 것 */
+  before: number, fresh: number, rng: RNG,
+  opt: {
+    /** 새로 다친 것도 개막부터 이어진다 — 말소하고도 4·5월을 던졌다 (실제로 겪음) */
+    fromOpening?: boolean;
+    /** 뛰기 시작하는 달. 전역하는 해는 8월이다 */
+    first?: number;
+    /** 비우지 않을 달 — 9월을 통째로 쉰다면서 9월 아시안게임을 뛰었다 (실제로 겪음) */
+    keep?: number;
+  } = {},
+): { avail: number[]; why: AbsenceWhy[] } {
+  const n = SEASON_MONTHS.length, first = opt.first ?? 0;
+  const avail: number[] = Array(n).fill(1), why: AbsenceWhy[] = Array(n).fill(null);
+  if (before + fresh <= 0.015) return { avail, why };
 
-  const w = SEASON_MONTHS.map((m) => m.share);
-  const totalW = w.reduce((a, b) => a + b, 0);
-  const lost = 1 - avail;                       // 잃어야 할 비중
-  // 결장이 길수록 여러 달에 걸친다. 한 달치는 대략 1/7.
-  const span = clamp(Math.round(lost * n + rng.float(0, 0.9)), 1, n);
-  const drawn = rng.int(0, n - span);
-  const start = fromOpening ? 0 : drawn;
+  const w = SEASON_MONTHS.map((m) => m.share as number);
+  const scope = w.slice(first).reduce((a, b) => a + b, 0);
+  /** 그 달에서 가져갈 수 있는 만큼 비우고, 모자란 몫을 돌려준다 */
+  const empty = (i: number, need: number, tag: "before" | "fresh") => {
+    const take = Math.min(need, avail[i] * w[i]);
+    if (take <= 1e-9) return need;
+    const left = clamp(avail[i] - take / w[i], 0, 1);
+    // 두 까닭이 한 달에 겹치면 더 많이 비운 쪽을 적는다. 새로 다쳐 남은 경기까지 다 날아갔으면 그쪽이다
+    if (!why[i] || take > (1 - avail[i]) * w[i] || left <= OUT_ALL_MONTH) why[i] = tag;
+    avail[i] = left;
+    return need - take;
+  };
 
-  const out = Array(n).fill(1);
-  // 다친 구간을 먼저 비우고, 모자라거나 남는 만큼 가장자리 달로 조절한다
-  let blockW = 0;
-  for (let i = start; i < start + span; i++) { out[i] = 0; blockW += w[i]; }
-  const needW = lost * totalW;
-  if (blockW > needW) {
-    // 너무 많이 비웠다 — 구간의 마지막 달을 부분 출장으로 되돌린다
-    const back = (blockW - needW) / w[start + span - 1];
-    out[start + span - 1] = clamp(back, 0, 1);
-  } else if (blockW < needW) {
-    // 덜 비웠다 — 구간 바로 앞뒤 달을 부분 출장으로 깎는다
-    let rest = needW - blockW;
-    for (const i of [start + span, start - 1, start + span + 1, start - 2]) {
-      if (rest <= 0 || i < 0 || i >= n || out[i] < 1) continue;
-      const take = Math.min(rest, w[i]);
-      out[i] = clamp(1 - take / w[i], 0, 1);
-      rest -= take;
+  // 안고 온 것은 **시즌 앞에서부터** 비운다
+  let rest = before * scope;
+  for (let i = first; i < n && rest > 1e-9; i++) rest = empty(i, rest, "before");
+
+  if (fresh > 1e-9) {
+    // 결장이 길수록 여러 달에 걸친다. 한 달치는 대략 1/7.
+    const open = Math.max(first, avail.findIndex((v, i) => i >= first && v >= 1));
+    const span = clamp(Math.round(fresh * (n - first) + rng.float(0, 0.9)), 1, n - open);
+    const drawn = rng.int(open, n - span);
+    let start = opt.fromOpening ? first : drawn;
+    const k = opt.keep ?? -1;
+    if (!opt.fromOpening && k >= start && k < start + span) {
+      // 대회가 있는 달을 비켜 앞이나 뒤로 옮긴다. 자리가 없으면 그대로 둔다
+      if (k + span < n) start = k + 1;
+      else if (k - span >= open) start = k - span;
+    }
+    rest = fresh * scope;
+    for (let i = start; i < start + span; i++) rest = empty(i, rest, "fresh");
+    // 덜 비웠으면 구간 바로 앞뒤 달에서 마저 가져간다
+    for (let d = 0; d < n && rest > 1e-9; d++) {
+      for (const i of [start + span + d, start - 1 - d]) if (i >= first && i < n) rest = empty(i, rest, "fresh");
     }
   }
-  return out;
+  // 없던 달도 셈에는 들어간다 — 가중 평균이 한 해의 가동률과 같아야 총량이 맞는다
+  for (let i = 0; i < first; i++) avail[i] = clamp(1 - before - fresh, 0, 1);
+  return { avail, why };
 }
 
 /**
@@ -1301,9 +1326,21 @@ function openSeason(s: GameState, rng: RNG, campInjury = 0, availCap = 1) {
   const real = clamp(s.seasonAvailability * Math.max(1, resolveEffect(s).playing), 0.05, 1);
   // 크게 다친 채 개막을 맞으면 1군 자리를 비운다. 그 결장은 개막부터 이어진다
   const sidelined = s.seasonLevel === "KBO" && s.seasonAvailability < 0.6 * availCap;
-  s.seasonNote = inj.name
-    ? injuryNote(inj.name, clamp(real / availCap, 0, 1), s.seasonLevel ?? "MINOR", campInjury > 0 || carried < 1) : null;
-  s.monthAvail = injuryCalendar(real, rng, sidelined && availCap === 1);
+  const late = availCap < 1;
+  const stacked = campInjury > 0 || carried < 1;
+  // 말소될 만큼이면 둘을 가르지 않는다 — 한 덩어리로 개막부터 쉰다
+  const old = sidelined && inj.name ? 0 : Math.min(1 - real, 1 - (1 - campInjury) * carried * availCap);
+  const tourney = tournamentOf(s.year)?.slot;
+  const fresh = Math.max(0, 1 - real - old);
+  const cal = injuryCalendar(old, fresh, rng, {
+    fromOpening: sidelined, first: late ? H1_MONTHS.length : 0,
+    keep: tourney === "MID" ? H1_MONTHS.length - 1 : tourney === "LATE" ? H1_MONTHS.length + 1 : undefined,
+  });
+  s.monthAvail = cal.avail;
+  s.monthWhy = cal.why;
+  // 전역하는 해에는 뛸 수 있던 후반기에서 빠진 만큼만 센다
+  const played = late ? 1 - fresh * H2_MONTHS.reduce((a, m) => a + m.share, 0) : real;
+  s.seasonNote = inj.name ? injuryNote(inj.name, played, s.seasonLevel ?? "MINOR", stacked) : null;
 
   // 크게 다치면 1군 엔트리를 비워야 한다 — 실제로도 재활은 2군에서 한다
   if (sidelined) {
@@ -1674,10 +1711,10 @@ function armClutch(s: GameState, rng: RNG, months: readonly { key: string; label
   s.clutchResult = null;
 }
 
-/** 바로 앞 달과 견줘 막 내려왔는가, 막 돌아왔는가 */
-const turnOf = (prev: MonthLine | undefined, level: LevelTag) => ({
+/** 바로 앞 달과 견줘 막 내려왔는가, 다쳐서 비웠다가 막 돌아왔는가 */
+const turnOf = (prev: MonthLine | undefined, level: LevelTag, prevAvail: number) => ({
   justDown: prev?.level === "KBO" && level === "MINOR",
-  justBack: !!prev && prev.line.g === 0,
+  justBack: !!prev && prev.line.g === 0 && prevAvail <= OUT_ALL_MONTH,
 });
 
 /** 한 반기를 월 단위로 치른다 — 매달 끝에 엔트리가 바뀔 수 있다 */
@@ -1777,7 +1814,7 @@ function playHalf(
       entry.clutchSituation = fitClutchScene(
         { ...s.pendingClutch!, monthIndex: mi, monthLabel: m.label }, s, rng, level, role, when,
         mergeLines([isFinalHalf ? s.halfLine : null, ...out.map((x) => x.line), line]),
-        turnOf(out[mi - 1] ?? (isFinalHalf ? s.monthLines?.[s.monthLines.length - 1] : undefined), level),
+        turnOf(out[mi - 1] ?? (isFinalHalf ? s.monthLines?.[s.monthLines.length - 1] : undefined), level, avail?.[offset + mi - 1] ?? 1),
       );
       s.pendingClutch = null;
     }
@@ -2735,7 +2772,10 @@ export function advance(prev: GameState, action: Action): GameState {
       openSeason(s, rng, campInjury);
       // 대표팀 발탁은 시즌 개막 전에 통보된다 (대회는 시즌 중에 치른다)
       const tourney = tournamentOf(s.year);
-      if (tourney && s.seasonLevel === "KBO" && isCalledUp(s, tourney, rng)) {
+      // 그 달을 통째로 쉴 선수는 부르지 않는다 (WBC는 개막 앞이라 4월을 본다)
+      const month = tourney && { PRE: 0, MID: H1_MONTHS.length - 1, LATE: H1_MONTHS.length + 1, POST: -1 }[tourney.slot];
+      const lying = month !== null && month !== undefined && (s.monthAvail?.[month] ?? 1) <= OUT_ALL_MONTH;
+      if (tourney && s.seasonLevel === "KBO" && !lying && isCalledUp(s, tourney, rng)) {
         s.pendingTournament = tourney.id;
         notify(s, {
           icon: tourney.icon, eyebrow: "National Team", title: `${tourney.name} 대표팀 발탁`,
@@ -2839,24 +2879,30 @@ export function advance(prev: GameState, action: Action): GameState {
               ? "퓨처스리그 전반기 활약을 인정받아 퓨처스 올스타에 선정되었습니다."
               : "전반기 활약을 인정받아 올스타에 선정되었습니다.",
           });
-          s.allStarGame = simAllStarGame(s.player, s.contract.teamId, rng, futures ? "MINOR" : "KBO");
+          const game = simAllStarGame(s.player, s.contract.teamId, rng, futures ? "MINOR" : "KBO");
+          // 7월도 8월도 통째로 쉬는 선수가 그 사이의 올스타전에 나갈 수는 없다
+          const k = H1_MONTHS.length;
+          const lying = (s.monthAvail?.[k - 1] ?? 1) <= OUT_ALL_MONTH && (s.monthAvail?.[k] ?? 1) <= OUT_ALL_MONTH;
+          s.allStarGame = lying ? null : game;
+          if (lying) log(s, { icon: "🏥", title: `${label} 불참`, tone: "neutral", body: "다친 몸이 낫지 않아 경기에는 나서지 못했습니다. 선정 기록은 그대로 남습니다." });
           // 큰 무대에도 승부처를 하나씩 — 보는 눈이 다른 만큼 인지도가 크게 움직인다
-          if (!futures) {
+          if (!futures && s.allStarGame) {
             s.allStarGame.clutchSituation = rollStageClutch("AS", s, rng, "올스타전", s.allStarGame.won);
           }
           const ag = s.allStarGame;
-          if (ag.mvp) s.player.fame = clamp(s.player.fame + 7, 0, 100);
+          if (ag?.mvp) s.player.fame = clamp(s.player.fame + 7, 0, 100);
           // 승부처가 걸려 있으면 결과를 아직 적지 않는다 —
           // 9회 2사를 고르기도 전에 소식란에 스코어가 먼저 뜬다. (실제로 겪음)
-          if (!ag.clutchSituation) logAllStarGame(s, ag);
+          if (ag && !ag.clutchSituation) logAllStarGame(s, ag);
         }
-        if (s.seasonNote) log(s, { icon: "🏥", title: "부상", tone: "bad", body: s.seasonNote });
         armClutch(s, rng, H2_MONTHS);
         s.phase = "ALL_STAR";
         bump();
         return s;
       }
 
+      // 부상은 시즌을 다 치른 뒤에 적는다 — 7월에 적었더니 9월에 다칠 것을 미리 말했다 (실제로 겪음)
+      if (s.seasonNote) log(s, { icon: "🏥", title: "부상", tone: "bad", body: s.seasonNote });
       runTournament(s, rng, "LATE");
       const team = s.contract ? teamById(s.contract.teamId) : null;
       if (s.seasonLevel === "KBO" && team && s.seasonLine) {
@@ -3158,6 +3204,9 @@ export function advance(prev: GameState, action: Action): GameState {
 
     case "SERVE": {
       const p = s.player;
+      // 열여덟 달이면 다 낫는다 — 전역한 뒤에 두 해 전 부상의 재활 이야기를 이어가지 않는다
+      s.nextSeasonAvailability = 1;
+      s.chains = s.chains.filter((c) => c.key !== "INJURY_RETURN");
       const keys = abilityKeys(p.kind);
       // 병역은 18개월 — 첫 해는 통째로, 둘째 해는 반 시즌만 복무하고 후반기에 복귀한다
       const half = s.militaryLeft <= 1;

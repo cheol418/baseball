@@ -88,7 +88,14 @@ const injuryReturn: ChainDef = {
   key: "INJURY_RETURN", weight: 90, dueIn: 1,
   when: (s) => {
     const rec = s.seasons[s.seasons.length - 1];
-    return !!rec?.note?.includes("심각") || (s.seasonAvailability <= 0.62 && !!rec?.note);
+    if (!rec) return false;
+    // 진단이 아니라 **실제로 빠진 경기**로 본다 — 참고 다 뛴 해에도 "시즌 상당 기간을 날렸습니다"가 떴다.
+    // 전역한 해는 전반기가 부대라 가동률이 원래 낮다
+    const out = missedGames(rec.note);
+    const camp = s.logs.some((l) => l.year === rec.year && l.title === "캠프 중 부상");
+    const back = s.seasons[s.seasons.length - 2]?.level === "ARMY";
+    return (out >= 30 && rec.note!.includes("심각"))
+      || (s.seasonAvailability <= 0.62 && !back && (out > 0 || camp));
   },
   prompt: (s) => ({
     key: "INJURY_RETURN", icon: "🏥",
@@ -112,17 +119,23 @@ const injuryReturn: ChainDef = {
     }
   },
   resolve: (s, choice, rng, log) => {
+    // 그 해에 또 크게 다쳤으면 "다 나았다"고 하지 않는다. 몸에 남는 것은 같다
+    const again = missedGames(s.seasons[s.seasons.length - 1]?.note) >= 25;
     if (choice === "rush") {
       if (rng.chance(0.45)) {
         bump(s, "durability", -rng.int(3, 7));
         s.player.condition = clamp(s.player.condition - 18, 25, 100);
         log({ icon: "💢", title: "부상 재발", tone: "bad", body: "무리한 복귀의 대가를 치렀습니다. 같은 부위가 다시 말썽입니다." });
       } else {
-        log({ icon: "💪", title: "복귀 성공", tone: "good", body: "조기 복귀가 통했습니다. 잃어버린 시간을 되찾았습니다." });
+        log(again
+          ? { icon: "🏥", title: "또 다른 부상", tone: "neutral", body: "지난해 다친 곳은 버텨 줬지만 올해 또 쉬어야 했습니다." }
+          : { icon: "💪", title: "복귀 성공", tone: "good", body: "조기 복귀가 통했습니다. 잃어버린 시간을 되찾았습니다." });
       }
     } else {
       bump(s, "durability", rng.int(2, 6));
-      log({ icon: "🩹", title: "몸을 되찾다", tone: "good", body: "서두르지 않은 덕에 몸이 예전으로 돌아왔습니다." });
+      log(again
+        ? { icon: "🏥", title: "또 다른 부상", tone: "neutral", body: "지난해 다친 곳은 말끔히 나았지만 올해 또 쉬어야 했습니다. 재활로 다진 몸은 남았습니다." }
+        : { icon: "🩹", title: "몸을 되찾다", tone: "good", body: "서두르지 않은 덕에 몸이 예전으로 돌아왔습니다." });
     }
     s.nextSeasonAvailability = 1;
   },

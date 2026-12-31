@@ -338,7 +338,7 @@ export function fanFeed(rec: SeasonRecord, seed: number, count = 4): string[] {
   // 상황에 맞는 한 줄을 앞에 얹는다
   const extra: string[] = [];
   if (rec.champion) extra.push("우승 순간을 함께해줘서 고맙다.");
-  if (rec.allStar) extra.push("올스타에서 보니 확실히 급이 다르더라.");
+  if (rec.allStarGame) extra.push("올스타에서 보니 확실히 급이 다르더라.");
   if (wasHurt(rec)) extra.push("부상만 없었으면 숫자가 더 좋았을 텐데.");
   if (rec.teamRank && rec.teamRank <= 3 && l.war >= 1.5) extra.push("팀 순위가 이만큼 오른 데는 이 선수 지분이 크다.");
 

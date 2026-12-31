@@ -204,7 +204,7 @@ const PIT_SCENES_SP: Scene[] = [
   { eyebrow: "투구수 118개 · 9회", title: "내 손으로 끝낸다", body: "감독이 마운드를 보고 있습니다. 아웃 하나면 완투입니다." },
   { eyebrow: "20승 도전 등판", title: "한 해의 마지막 등판", body: "20승이 걸린 시즌 마지막 등판입니다. 다음은 없습니다.", when: "FINALE", requires: (c) => c.w >= 17 && c.w <= 20 },
   { eyebrow: "상대 에이스와 맞대결", title: "0의 행진", body: "7회까지 양 팀 무득점. 한 점이면 갈립니다." },
-  { eyebrow: "부상 복귀 첫 등판", title: "다시 마운드 위에서", body: "재활에만 반년이 걸렸습니다. 첫 타자를 상대합니다.", requires: (c) => c.injured },
+  { eyebrow: "부상 복귀 첫 등판", title: "다시 마운드 위에서", body: "재활을 마치고 다시 마운드에 섰습니다. 첫 타자를 상대합니다.", requires: (c) => c.injured },
   { eyebrow: "친정팀 상대 선발", title: "떠나온 자리에서", body: "한때 함께 뛰던 타자들이 타석에 들어섭니다.", requires: (c) => c.hasFormerTeam },
   { eyebrow: "3연패 끊기 등판", title: "흐름을 바꿔야 한다", body: "팀이 세 경기를 내리 졌습니다. 오늘은 길게 끌어줘야 합니다." },
   { eyebrow: "만원 관중 · 라이벌전", title: "야유 속의 한 구", body: "원정 구장이 가득 찼습니다. 주자는 득점권에 있습니다." },

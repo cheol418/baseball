@@ -973,7 +973,7 @@ function ActionCard({ g, busy, run }: { g: GameState; busy: boolean; run: (a: Ac
     case "ALL_STAR":
       return (
         <Wrap eyebrow="All-Star Break" title="올스타 브레이크"
-          desc={g.allStar ? "올스타전을 마치고 후반기에 들어갑니다." : "짧은 휴식을 마치고 후반기에 들어갑니다."}>
+          desc={g.allStarGame ? "올스타전을 마치고 후반기에 들어갑니다." : g.allStar ? "올스타에 뽑혔지만 다친 몸이 낫지 않아 경기에는 나서지 못했습니다." : "짧은 휴식을 마치고 후반기에 들어갑니다."}>
           {g.seasonGoal && <GoalCard g={g} />}
           {/*
             올스타전은 중계가 따로 없다. 승부처만 덩그러니 띄우면

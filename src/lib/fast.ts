@@ -95,7 +95,7 @@ function scene(s: GameState): FastResult["stop"] | null {
       return s.seasonLevel === "KBO" && !s.seasons.some((r) => r.level === "KBO" || r.byLevel?.KBO)
         ? { icon: "🎉", title: "1군에서 개막을 맞습니다", body: "처음으로 1군 개막 엔트리에 이름을 올렸습니다." } : null;
     case "ALL_STAR":
-      return s.allStar ? { icon: "🌟", title: "올스타에 뽑혔습니다", body: "별들의 잔치는 직접 보고 가세요." } : null;
+      return s.allStar ? { icon: "🌟", title: "올스타에 뽑혔습니다", body: s.allStarGame ? "별들의 잔치는 직접 보고 가세요." : "다친 몸이 낫지 않아 경기에는 나서지 못합니다." } : null;
     case "SEASON_END": {
       if (!last) return null;
       const won = last.champion ? "한국시리즈 우승" : last.awards.find((a) => a.includes("MVP") || a === "신인왕" || a === "골든글러브" || MAJOR_TITLES.includes(a));
