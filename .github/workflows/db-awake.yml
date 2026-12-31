@@ -1,12 +1,12 @@
-# Supabase 무료 플랜은 일주일 동안 DB를 쓰는 사람이 거의 없으면 멈춘다. 두 시간마다 불러 깨워 둔다.
-# 필요한 것은 "하루 몇 번"이다 (docs/CLOUD.md). GitHub 예약은 늦거나 통째로 빠지기도 해서 넉넉히 건다 —
-# 하루 네 번으로 걸었더니 첫날 한 번이 안 돌았다.
+# Supabase 무료 플랜은 일주일 동안 DB를 쓰는 사람이 거의 없으면 멈춘다. 필요한 것은 "하루 몇 번"이다 (docs/CLOUD.md).
+# GitHub 예약은 늦거나 통째로 빠진다 — 두 시간마다 걸었더니 12시간 동안 일곱 번 중 한 번만 돌았다.
+# 그래서 30분마다 걸고, 한 번 돌 때 세 번 부른다. 하루에 한 번만 돌아도 세 번은 된다.
 # 실패하면 GitHub가 메일을 보내므로 DB가 멈춘 것도 이걸로 안다.
 name: DB 깨워 두기
 
 on:
   schedule:
-    - cron: "23 */2 * * *"
+    - cron: "13,43 * * * *"
   workflow_dispatch:
   # 이 파일을 고치면 그 자리에서 한 번 돌려 본다
   push:
@@ -25,7 +25,10 @@ jobs:
           URL: https://gelpbjufokcytzizotyb.supabase.co
           KEY: sb_publishable_v_H6YMlGZxsMM39cERA3Vw_yJx66e51
         run: |
-          got=$(curl -fsS --retry 3 --retry-all-errors --retry-delay 5 --max-time 30 \
-            -X POST "${URL%/}/rest/v1/rpc/ping" -H "apikey: $KEY" -H "content-type: application/json" -d '{}')
-          echo "$got"
-          test "$got" = "true"
+          for i in 1 2 3; do
+            got=$(curl -fsS --retry 3 --retry-all-errors --retry-delay 5 --max-time 30 \
+              -X POST "${URL%/}/rest/v1/rpc/ping" -H "apikey: $KEY" -H "content-type: application/json" -d '{}')
+            echo "$i: $got"
+            test "$got" = "true"
+            sleep 5
+          done

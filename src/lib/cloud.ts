@@ -98,9 +98,16 @@ const local: Local = {
   note,
 };
 
+/**
+ * 다른 기기에서 계정을 지웠다. 이 기기의 로그인은 한동안(최대 한 시간) 살아 있어 읽기는 빈손으로 되고,
+ * 쓰기만 "그런 회원이 없다"(23503)로 막힌다. 연결 문제로 읽으면 영영 안 될 일을 "다음에 다시 올립니다"라고 한다.
+ */
+class NoAccount extends Error {}
+
 const remoteOf = (c: SupabaseClient): Remote => {
-  const ok = <T,>(r: { data: T; error: { message: string } | null }): T => {
+  const ok = <T,>(r: { data: T; error: { message: string; code?: string } | null }): T => {
     if (!r.error) return r.data;
+    if (r.error.code === "23503") throw new NoAccount(r.error.message);
     throw /TOO_MANY|TOO_BIG|BAD_SAVE/.test(r.error.message) ? new Refused(r.error.message) : new Error(r.error.message);
   };
   return {
@@ -149,8 +156,9 @@ async function round() {
     else if (r.full) set({ error: "이 기기에 자리가 모자라 보관함의 선수를 다 받지 못했습니다. 안 하는 선수를 지워 주세요." });
     if (r.twins) set({ news: `두 기기에서 따로 진행한 선수가 ${r.twins}명 있어 둘 다 남겼습니다. 선수단에서 하나를 골라 주세요.` });
     set({ at: Date.now() });
-  } catch {
-    set({ error: AWAY });
+  } catch (e) {
+    if (e instanceof NoAccount) await forget();
+    else set({ error: AWAY });
   }
   set({ busy: false });
 }
@@ -171,6 +179,7 @@ const nameOf = (s: Session) => LOGINS.find((l) => l.provider === s.user.app_meta
 /** 도는 동안 두 번 부르지 않는다 — 로그인 직후에는 소식이 겹쳐 온다 */
 let adopting = "";
 const LOST = "로그인이 풀렸습니다. 선수는 이 기기에 그대로 있습니다. 다시 로그인하면 이어서 보관합니다.";
+const GONE = "이 계정은 지워져 로그아웃했습니다. 선수는 이 기기에 그대로 있습니다. 다시 로그인하면 새 보관함에 올립니다.";
 const AWAY = "보관함에 연결하지 못했습니다. 기록은 이 기기에 그대로 있고, 다음에 다시 올립니다.";
 async function adopt(s: Session | null) {
   if (!s) {
@@ -186,7 +195,7 @@ async function adopt(s: Session | null) {
   if (l.user !== s.user.id) {
     // 여럿이 쓰는 PC — 앞사람의 선수가 말없이 뒷사람 계정으로 들어가면 안 된다
     const n = getSnapshot().length;
-    if (l.user && n && !await ask(`이 기기에는 다른 계정으로 쓰던 선수 ${n}명이 있습니다. 지금 로그인한 계정에 함께 보관할까요? 취소하면 로그아웃합니다.`, "함께 보관")) {
+    if (l.user && n && !await ask(`이 기기에는 다른 계정이나 지운 계정으로 쓰던 선수 ${n}명이 있습니다. 지금 로그인한 계정에 함께 보관할까요? 취소하면 로그아웃합니다.`, "함께 보관")) {
       await leave();
       return;
     }
@@ -281,6 +290,13 @@ async function leave() {
     // 나갔다는 소식이 한 박자 늦게 온다
     await new Promise((r) => setTimeout(r, 50));
   } finally { leaving = false; }
+}
+
+/** 없어진 계정을 이 기기에서도 잊는다. 맞춘 자리를 비워야 다시 가입했을 때 전부 새로 올린다 */
+async function forget() {
+  writeLink({ user: "", base: {}, gone: [] });
+  await leave();
+  set({ error: GONE });
 }
 
 export async function logout() {
