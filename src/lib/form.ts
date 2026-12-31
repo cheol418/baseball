@@ -113,6 +113,8 @@ const KBO_ONLY = /월간 MVP|리그를|중계 화면/;
 /** 그 달을 한 줄로 */
 export function formNote(
   line: StatLine, form: MonthForm, seed: number, starter = true, level: LevelTag = "KBO",
+  /** 이미 이달의 선수로 뽑혔는가 · 앞 달에 몇 경기를 뛰었는가 */
+  { potm = false, prevGames }: { potm?: boolean; prevGames?: number } = {},
 ): string {
   // 불펜에게 "로테이션을 지켰다"·"조기 강판이 잦았다"고 하지 않는다
   // 홈런 한 개로 "담장을 계속 넘겼다"고 하지 않는다
@@ -123,7 +125,18 @@ export function formNote(
   const er = isHitterLine(line) ? 0 : line.er;
   const pool = (isHitterLine(line) ? NOTE[form].hitter.filter((t) => (hr >= 3 || !t.includes("담장")) && (avg >= 0.32 || !t.includes("족족")))
     : NOTE[form].pitcher.filter((t) => (starter || !/로테이션|조기 강판/.test(t)) && (er === 0 || !t.includes("무실점"))))
-    .filter((t) => level === "KBO" || !KBO_ONLY.test(t));
+    .filter((t) => level === "KBO" || !KBO_ONLY.test(t))
+    // 말이 그달 기록과 맞아야 한다 — 볼넷 0개인 달에 "제구가 흔들렸다"가 떴다 (실제로 겪음)
+    .filter((t) => {
+      if (/MVP가 유력/.test(t)) return !potm;
+      if (/벤치에 앉는 날/.test(t)) return prevGames !== undefined && line.g < prevGames && line.g < 20;
+      if (isHitterLine(line)) return !/승부를 피했다/.test(t) || line.bb >= line.pa * 0.1;
+      if (/제구가|스트라이크를 넣지/.test(t)) return line.bb * 9 >= line.ip * 3.5;
+      return !/조기 강판/.test(t) || line.ip < line.gs * 5;
+    });
+  // 다 걸러졌으면 누구에게나 맞는 말로 돌아간다
+  if (!pool.length) return form === "peak" || form === "hot" ? "좋은 흐름으로 한 달을 보냈다."
+    : form === "cold" || form === "slump" ? "뜻대로 풀리지 않은 한 달이었다." : "큰 탈 없이 한 달을 보냈다.";
   return pool[Math.abs(seed) % pool.length];
 }
 

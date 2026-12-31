@@ -1,4 +1,5 @@
 import type { Clutch, ClutchResult } from "./clutch";
+import type { InjuryStory } from "./injury";
 // 게임 전역 타입 정의
 
 export type Hand = "R" | "L" | "S"; // 우/좌/양
@@ -163,6 +164,8 @@ export interface SeasonRecord {
   teamWL?: string;
   champion?: boolean;
   note?: string;
+  /** 그해 부상 이야기 (다친 해에만) */
+  hurt?: InjuryStory;
   /** 전반기 성적 (프로 시즌만) */
   half?: StatLine;
   /**
@@ -301,6 +304,8 @@ export interface Contract {
   signingBonus?: number;
   /** 매 시즌 달성 시 받는 옵션 (만원) */
   incentivePerYear?: number;
+  /** 그 옵션의 조건 — 계약서에 적힌 글 그대로. 시즌 뒤 판정이 이것을 읽는다 */
+  incentiveTerm?: string;
 }
 
 export interface LogEntry {
@@ -502,6 +507,8 @@ export interface GameState {
   seasonRoleGames?: Record<string, number> | null;
   /** 이번 시즌 올스타 선정 여부 */
   allStar: boolean;
+  /** 뽑힌 곳이 퓨처스 올스타인가 — 1군 올스타로 세지 않는다 */
+  futuresStar?: boolean;
   /** 올스타전 경기 결과 */
   allStarGame: AllStarGame | null;
   /** 이번 시즌 구단이 제시한 목표 */
@@ -514,6 +521,8 @@ export interface GameState {
   calledUpThisSeason: boolean;
   /** 전반기 부상 메모 */
   seasonNote: string | null;
+  /** 그해 부상 이야기 — 어쩌다 · 언제 · 무엇이 위험을 키웠나 */
+  injury?: InjuryStory | null;
   /** 시즌 시작 시점 OVR (변화량 표시용) */
   ovrAtSeasonStart: number;
   /** 팀 정규시즌 순위 */

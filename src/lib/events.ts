@@ -23,6 +23,11 @@ export interface ChainDef {
   resolve: (s: GameState, choice: string, rng: RNG, log: Push) => Cheer | void;
 }
 
+/** 올해 1군에서 낸 WAR — 2군이나 부대에서 보낸 해에 재작년 성적으로 결말을 내지 않는다 */
+const warNow = (s: GameState) => {
+  const r = s.seasons[s.seasons.length - 1];
+  return r?.level === "KBO" ? r.line.war : 0;
+};
 const lastKbo = (s: GameState) => [...s.seasons].reverse().find((r) => r.level === "KBO");
 const bump = (s: GameState, k: string, v: number) =>
   setAb(s.player.abilities, k as never, clamp(getAb(s.player.abilities, k as never) + v, 10, ABILITY_MAX));
@@ -37,7 +42,8 @@ const firstCallup: ChainDef = {
   prompt: (s) => ({
     key: "FIRST_CALLUP", icon: "🚪",
     title: "첫 1군 시즌을 마치고",
-    body: `${s.player.name} 선수가 처음으로 1군 무대를 밟았습니다. 다음 시즌을 어떻게 준비할지 정하세요.`,
+    body: `${s.player.name} 선수가 ${s.seasons.some((r) => r.level === "MINOR" && (r.byLevel?.KBO?.g ?? 0) > 0)
+      ? "처음으로 한 해의 대부분을 1군에서 보냈습니다." : "처음으로 1군 무대를 밟았습니다."} 다음 시즌을 어떻게 준비할지 정하세요.`,
     options: [
       { id: "aggressive", label: "더 큰 자리를 노린다", desc: "경쟁에 정면으로 부딪힌다. 성공하면 단숨에 자리를 잡지만, 밀리면 2군으로 내려간다.", risky: true },
       { id: "steady", label: "차분히 배운다", desc: "선배들을 보며 기본기를 다진다. 극적이진 않아도 흔들리지 않는다." },
@@ -55,8 +61,7 @@ const firstCallup: ChainDef = {
     }
   },
   resolve: (s, choice, rng, log) => {
-    const rec = lastKbo(s);
-    const war = rec?.line.war ?? 0;
+    const war = warNow(s);
     const ok = choice === "aggressive" ? war >= 1.5 : war >= 0.8;
     if (choice === "aggressive") {
       if (ok) {
@@ -125,7 +130,9 @@ const injuryReturn: ChainDef = {
       if (rng.chance(0.45)) {
         bump(s, "durability", -rng.int(3, 7));
         s.player.condition = clamp(s.player.condition - 18, 25, 100);
-        log({ icon: "💢", title: "부상 재발", tone: "bad", body: "무리한 복귀의 대가를 치렀습니다. 같은 부위가 다시 말썽입니다." });
+        log({ icon: "💢", title: again ? "부상 재발" : "가시지 않은 통증", tone: "bad", body: again
+          ? "무리한 복귀의 대가를 치렀습니다. 같은 부위가 다시 말썽입니다."
+          : "한 해는 버텼지만 다친 자리가 다시 뻐근합니다. 무리한 복귀의 대가가 몸에 남았습니다." });
       } else {
         log(again
           ? { icon: "🏥", title: "또 다른 부상", tone: "neutral", body: "지난해 다친 곳은 버텨 줬지만 올해 또 쉬어야 했습니다." }
@@ -188,7 +195,9 @@ const positionChange: ChainDef = {
       title: `${from} → ${to} 전환 제안`,
       body: p.kind === "PITCHER"
         ? `구단이 선발 대신 ${to}(으)로 뛰는 안을 제시했습니다. 이닝은 줄지만 몸에 무리가 덜합니다.`
-        : `수비 범위가 예전 같지 않습니다. 구단이 ${to}(으)로 옮기는 안을 제시했습니다.`,
+        : `${lastKbo(s)?.awards.includes("골든글러브") ? "나이를 생각해 수비 부담을 덜자고 합니다."
+          : getAb(p.abilities, "defense" as never) < 62 ? "수비보다 방망이가 필요한 팀 사정입니다."
+            : "수비 범위가 예전 같지 않습니다."} 구단이 ${to}(으)로 옮기는 안을 제시했습니다.`,
       options: [
         { id: "accept", label: `${to}(으)로 옮긴다`, desc: p.kind === "PITCHER"
           ? "짧게 던지는 만큼 구위에 집중할 수 있습니다. 대신 이닝이 줄어 평가는 낮아집니다."
@@ -242,9 +251,12 @@ const positionChange: ChainDef = {
       } else {
         bump(s, s.player.kind === "HITTER" ? "defense" : "stamina", -rng.int(3, 6));
         s.trust = clamp(s.trust - 8, 0, 100);
-        log({ icon: "📉", title: "결국 밀려나다", tone: "bad", body: s.player.kind === "PITCHER"
-          ? "중반을 넘기지 못하는 경기가 반복됐습니다. 다음엔 선택의 여지가 없을지도 모릅니다."
-          : "수비에서 문제가 반복됐습니다. 다음엔 선택의 여지가 없을지도 모릅니다." });
+        // 자리를 뺏긴 것은 아니다 — 몸이 전보다 힘들다는 말만 한다
+        log({ icon: "📉", title: "버티기가 버거워지다", tone: "bad", body: warNow(s) >= 2.5
+          ? "성적은 지켰지만 몸이 전보다 무겁습니다. 구단은 전환 이야기를 거두지 않았습니다."
+          : s.player.kind === "PITCHER"
+            ? "긴 이닝이 버거워졌습니다. 다음엔 선택의 여지가 없을지도 모릅니다."
+            : "수비 부담이 몸에 쌓였습니다. 다음엔 선택의 여지가 없을지도 모릅니다." });
       }
     }
   },
@@ -258,7 +270,9 @@ const turningPoint: ChainDef = {
   key: "TURNING_POINT", weight: 70, dueIn: 1,
   when: (s) => {
     const kbo = s.seasons.filter((r) => r.level === "KBO").slice(-2);
-    return kbo.length === 2 && kbo.every((r) => r.line.war < 0.8) && s.player.age >= 26;
+    // "두 시즌 연속"이려면 정말 지난 두 해여야 한다 — 사이에 2군이나 군대가 끼면 아니다
+    return kbo.length === 2 && kbo[0].year === s.year - 1 && kbo[1].year === s.year
+      && kbo.every((r) => r.line.war < 0.8 && missedGames(r.note) < 40) && !kbo[1].champion && !kbo[1].goal?.met && s.player.age >= 26;
   },
   prompt: (s) => ({
     key: "TURNING_POINT", icon: "🌫️",
@@ -293,8 +307,7 @@ const turningPoint: ChainDef = {
         log({ icon: "🌀", title: "개조 실패", tone: "bad", body: "결국 원래 감각도, 새 감각도 잡지 못했습니다." });
       }
     } else {
-      const rec = lastKbo(s);
-      if ((rec?.line.war ?? 0) >= 1.5) {
+      if (warNow(s) >= 1.5) {
         log({ icon: "🌤️", title: "반등", tone: "good", body: "묵묵히 버틴 끝에 다시 올라왔습니다." });
         s.trust = clamp(s.trust + 8, 0, 100);
       } else {
@@ -381,9 +394,9 @@ const swingChange: ChainDef = {
   key: "SWING_CHANGE", once: true, weight: 70, dueIn: 1,
   when: (s) => {
     const rec = lastKbo(s);
-    return s.player.kind === "HITTER" && !!rec && rec.line.war < 1.5
+    return s.player.kind === "HITTER" && !!rec && rec.year === s.year && rec.line.war < 1.5
       // 출장이 적어 WAR이 낮은 해를 부진이라 하지 않는다 — 우승하고 목표도 채운 해에 떴다 (실제로 겪음)
-      && isHitterLine(rec.line) && rec.line.pa >= 100 && rec.line.ops < 0.74 && !rec.champion
+      && isHitterLine(rec.line) && rec.line.pa >= 100 && rec.line.ops < 0.74 && !rec.champion && !rec.goal?.met
       && s.player.age >= 24 && s.player.age <= 33;
   },
   prompt: () => ({
@@ -417,7 +430,7 @@ const swingChange: ChainDef = {
       }
     } else {
       bump(s, "mental", rng.int(2, 5));
-      log({ icon: "🧘", title: "흔들리지 않았다", tone: "good", body: "폼을 지킨 채 감각이 돌아왔습니다." });
+      log({ icon: "🧘", title: "흔들리지 않았다", tone: "good", body: warNow(s) >= 1.5 ? "폼을 지킨 채 감각이 돌아왔습니다." : "성적은 아직이지만 자기 폼만은 지켰습니다." });
     }
   },
 };
@@ -452,12 +465,14 @@ const captaincy: ChainDef = {
     if (choice === "accept") {
       bump(s, "mental", rng.int(3, 7));
       s.teammate = clamp(s.teammate + 6, 0, 100);
-      const rec = lastKbo(s);
-      if ((rec?.line.war ?? 0) >= 2.5) {
+      const now = s.seasons[s.seasons.length - 1], before = s.seasons[s.seasons.length - 2];
+      if (before && now.teamId !== before.teamId) {
+        log({ icon: "🫱", title: "완장을 내려놓다", tone: "neutral", body: "팀을 옮기며 완장은 두고 왔습니다. 라커룸을 챙기던 버릇은 남았습니다." });
+      } else if (warNow(s) >= 2.5) {
         s.trust = clamp(s.trust + 8, 0, 100);
         log({ icon: "👑", title: "완장이 무겁지 않았다", tone: "epic", body: "팀도 챙기고 성적도 지켰습니다. 구단 안에서 위치가 달라졌습니다." });
       } else {
-        log({ icon: "🫱", title: "팀을 먼저 챙긴 한 해", tone: "neutral", body: "내 기록은 줄었지만 라커룸은 단단해졌습니다." });
+        log({ icon: "🫱", title: "팀을 먼저 챙긴 한 해", tone: "neutral", body: before && now.line.war < before.line.war ? "내 기록은 줄었지만 라커룸은 단단해졌습니다." : "내 기록보다 팀을 먼저 봤습니다. 라커룸이 단단해졌습니다." });
       }
     } else {
       log({ icon: "📈", title: "내 몫에 집중했다", tone: "neutral", body: "완장 없이 한 시즌을 보냈습니다." });
@@ -490,8 +505,7 @@ const endorsement: ChainDef = {
   },
   resolve: (s, choice, rng, log) => {
     if (choice === "take") {
-      const rec = lastKbo(s);
-      if ((rec?.line.war ?? 0) < 1.5) {
+      if (warNow(s) < 1.5) {
         s.player.fame = clamp(s.player.fame - rng.int(4, 9), 0, 100);
         log({ icon: "📉", title: "\"광고만 찍는다\"", tone: "bad", body: "성적이 따라주지 않자 시선이 싸늘해졌습니다." });
       } else {
@@ -531,7 +545,10 @@ const mentoring: ChainDef = {
     if (choice === "teach") {
       bump(s, "mental", rng.int(2, 5));
       s.player.fame = clamp(s.player.fame + rng.int(2, 5), 0, 100);
-      log({ icon: "🌱", title: "그 신인이 자리를 잡았다", tone: "good", body: "1군에 정착했습니다. 구단이 내 몫으로 쳐줍니다." });
+      const now = s.seasons[s.seasons.length - 1], before = s.seasons[s.seasons.length - 2];
+      log({ icon: "🌱", title: "그 신인이 자리를 잡았다", tone: "good", body: before && now.teamId !== before.teamId
+        ? "떠나온 팀에서 1군에 정착했다는 소식이 왔습니다. 고맙다는 말도 함께였습니다."
+        : "1군에 정착했습니다. 구단이 내 몫으로 쳐줍니다." });
     } else {
       bump(s, "durability", rng.int(1, 3));
       log({ icon: "🦾", title: "한 해를 더 벌었다", tone: "good", body: "몸에 쓴 시간이 그대로 남았습니다." });
@@ -546,6 +563,7 @@ const slumpTalk: ChainDef = {
     const kbo = s.seasons.filter((r) => r.level === "KBO");
     if (kbo.length < 4) return false;
     const last = kbo[kbo.length - 1], prev = kbo[kbo.length - 2];
+    if (last.year !== s.year || prev.year !== s.year - 1) return false;
     // 군대를 다녀온 반 시즌, 다쳐서 비운 해는 "작년과 같은 선수가 아니다"가 아니다
     if (s.seasons.slice(-2).some((r) => r.level === "ARMY") || missedGames(last.note) >= 40) return false;
     return last.line.war < prev.line.war - 2.2 && last.line.war < 1.2;
@@ -595,7 +613,7 @@ const overseasLook: ChainDef = {
   key: "OVERSEAS_LOOK", once: true, weight: 55, dueIn: 1,
   when: (s) => {
     const rec = lastKbo(s);
-    return !!rec && rec.line.war >= 4.5 && s.player.age >= 26 && s.player.age <= 31;
+    return !!rec && rec.year === s.year && rec.line.war >= 4.5 && s.player.age >= 26 && s.player.age <= 31;
   },
   prompt: (s) => ({
     key: "OVERSEAS_LOOK", icon: "✈️",
@@ -618,8 +636,7 @@ const overseasLook: ChainDef = {
   },
   resolve: (s, choice, rng, log) => {
     if (choice === "aim") {
-      const rec = lastKbo(s);
-      if ((rec?.line.war ?? 0) >= 4) {
+      if (warNow(s) >= 4) {
         s.player.fame = clamp(s.player.fame + rng.int(6, 12), 0, 100);
         log({ icon: "🌏", title: "이름이 바다를 건넜다", tone: "epic", body: "해외 매체에 이름이 실렸습니다. 몸값이 달라집니다." });
       } else {

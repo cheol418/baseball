@@ -107,7 +107,8 @@ function look(s: GameState, c: Clutch) {
     // 방금 친 쪽과 다른 말
     if (hitter && Math.abs(deg) >= 20 && /가운데|중전/.test(say)) fail(`${deg}도인데 ${say}`);
     if (hitter && (deg < 0 ? /우중간|우전|오른쪽|1루수|2루수/ : deg > 0 ? /좌중간|좌전|왼쪽|3루수|유격수/ : /선상|좌전|우전/).test(say)) fail(`${deg}도인데 ${say}`);
-    if (/끝내기/.test(say) && !c.walkoff) fail(`${say} ← ${text}`);
+    // 동점 9회말에 점수를 준 마운드는 상대의 끝내기가 맞다
+    if (/끝내기/.test(say) && !c.walkoff && !(!hitter && !r.success && /동점 9회말/.test(text))) fail(`${say} ← ${text}`);
     if (hitter && (e === "homer" || e === "big") !== !!st.hr) fail(`${e} 홈런 기록 ${say}`);
     if (hitter && (e === "k" || e === "look") !== !!st.so) fail(`${e} 삼진 기록 ${say}`);
     if (!hitter && (e === "k" || e === "look") !== !!st.so) fail(`${e} 탈삼진 기록 ${say}`);

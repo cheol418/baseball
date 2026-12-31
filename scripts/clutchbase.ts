@@ -37,7 +37,8 @@ function look(c: Clutch, r?: ClutchResult) {
       if (!third && /희생플라이|3루 주자/.test(x)) add(`3루가 비었는데 ${kind}: ${c.eyebrow} → ${x}`);
       if (on === 1 && /주자들/.test(x)) add(`주자가 하나인데 ${kind}: ${c.eyebrow} → ${x}`);
       if (two && /병살|희생플라이/.test(x)) add(`2사인데 ${kind}: ${c.eyebrow} → ${x}`);
-      if (!c.walkoff && /끝내기/.test(x)) add(`끝낼 수 없는데 ${kind}: ${c.eyebrow} → ${x}`);
+      // 동점 9회말의 마운드는 한 점이면 끝난다 — 맞은 쪽의 "끝내기"는 맞는 말이다
+      if (!c.walkoff && !(kind === "결과" && /동점 9회말/.test(c.eyebrow)) && /끝내기/.test(x)) add(`끝낼 수 없는데 ${kind}: ${c.eyebrow} → ${x}`);
     }
   }
   for (const o of r?.pool ?? []) {

@@ -101,7 +101,7 @@ export function SeasonTable({ seasons, kind, totals }: {
               </th>
               <td className="whitespace-nowrap px-2 py-2 text-[var(--ink-2)]">
                 {s.teamName.replace(/^\S+\s/, "")}
-                {s.awards.length > 0 && <span className="ml-1">🏆</span>}
+                {s.awards.length > 0 && !(s.byLevel && s.level === "MINOR") && <span className="ml-1">🏆</span>}
               </td>
               {cols.map((c) => (
                 <td key={c.k} className="px-2 py-2 text-right">

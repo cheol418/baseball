@@ -119,7 +119,7 @@ const ACTIVE_NEWS: Barracks[] = [
   { icon: "🌙", title: "불 꺼진 생활관", tone: "neutral", bump: { mental: 2 },
     body: "소등 후 천장을 보며 복귀할 날을 셌습니다. 야구가 없는 하루가 길었습니다." },
   { icon: "🥎", title: "부대 야구대회", tone: "good", bump: { mental: 2 }, condition: 4, fame: 1,
-    body: "연대 대항전에서 홀로 다른 수준을 보여줬습니다. 오랜만에 공을 잡았습니다." },
+    body: "연대 대항전에서 홀로 다른 수준을 보여줬습니다. 스탠드에서 이름을 불러줬습니다." },
   { icon: "🪖", title: "혹한기 훈련", tone: "neutral", bump: { durability: 2, mental: 2 }, condition: -8,
     body: "영하의 야전에서 닷새를 보냈습니다. 야구와는 다른 종류의 인내였습니다." },
   { icon: "👨‍👩‍👦", title: "면회", tone: "good", condition: 8, bump: { mental: 2 },

@@ -50,7 +50,8 @@ function tierOf(rec: SeasonRecord): Tier {
 }
 
 /** 그해 다쳤는가 — `note`에는 1군·2군을 오간 안내도 들어가므로 글자를 본다 */
-const wasHurt = (rec: SeasonRecord) => missedGames(rec.note) >= 20;
+/** 캠프에서 다쳐 쉰 경기도 센다 — 부상 이름이 없으면 note에 안 남는다 */
+const wasHurt = (rec: SeasonRecord) => Math.max(missedGames(rec.note), rec.hurt?.beforeGames ?? 0) >= 20;
 
 /** 시즌 총평 한 줄 */
 export function seasonHeadline(rec: SeasonRecord): string {
@@ -328,19 +329,26 @@ export function fanFeed(rec: SeasonRecord, seed: number, count = 4): string[] {
   const relief = !isHitterLine(l) && !isRotationRole(rec.role);
   const pool = (isHitterLine(l) ? FEED[tier].hit
     : relief ? [...FEED[tier].pit.filter((t) => !STARTER_ONLY.test(t)), ...RELIEF[tier]] : FEED[tier].pit)
-    .filter((t) => few || !/적어 평가|기회를 더 받/.test(t))
+    .filter((t) => few || !/적어 평가|기회를 더 받|대타로|벤치에 두기|더 자주 보고|풀타임을|꾸준히 내보내면/.test(t))
     // 서른 넘은 선수에게 "이제 증명할 차례"라고 하지 않는다
+    .filter((t) => wasHurt(rec) || !/몸 상태부터/.test(t))
+    .filter((t) => isRotationRole(rec.role) ? !/로테이션에 자리/.test(t) : true)
+    .filter((t) => !/손도 못 댔다/.test(t) || (!isHitterLine(l) && l.era <= 2.8))
+    // 1군에서 이미 해 본 사람에게 "이제 증명할 차례"라고 하지 않는다
+    .filter((t) => !/증명할 차례/.test(t) || few)
     .filter((t) => rec.age < 30 || !/증명할 차례|풀타임을|로테이션에 자리/.test(t));
   if (tier === "fringe" && rec.age >= 30) {
     pool.push("백업이 든든해야 팀이 버틴다.", "나올 때마다 제 몫을 하려는 게 보인다.", "이런 선수가 더그아웃에 있는 게 크다.");
   }
+
+  if (tier === "fringe" && !few) pool.push("쓰임새가 분명한 선수다.", "자리는 스스로 넓혀 가는 중이다.", "내년에는 한 걸음 더 나아갔으면.", "조금만 더 하면 주전이 보인다.");
 
   // 상황에 맞는 한 줄을 앞에 얹는다
   const extra: string[] = [];
   if (rec.champion) extra.push("우승 순간을 함께해줘서 고맙다.");
   if (rec.allStarGame) extra.push("올스타에서 보니 확실히 급이 다르더라.");
   if (wasHurt(rec)) extra.push("부상만 없었으면 숫자가 더 좋았을 텐데.");
-  if (rec.teamRank && rec.teamRank <= 3 && l.war >= 1.5) extra.push("팀 순위가 이만큼 오른 데는 이 선수 지분이 크다.");
+  if (rec.teamRank && rec.teamRank <= 3 && l.war >= 1.5) extra.push("팀이 이 순위에 있는 데는 이 선수 지분이 크다.");
 
   return [...rng.shuffle(extra).slice(0, 1), ...rng.shuffle(pool)].slice(0, count);
 }

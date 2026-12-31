@@ -82,7 +82,7 @@ const MATCH_MS = 4200;
 function stepDuration(st: Step): number {
   if (st.kind === "match") return MATCH_MS;
   if (st.kind !== "month") return CARD_MS;
-  return MONTH_MS + (st.buzz?.comments.length ?? 0) * 250;
+  return MONTH_MS + (st.buzz?.comments.length ?? 0) * 250 + (st.absence?.how ? 500 : 0);
 }
 
 /* ------------------------------------------------------------------ */
@@ -174,7 +174,7 @@ function buildSteps(g: GameState, kind: BroadcastKind): Step[] {
     return [
       {
         kind: "card", icon: t.icon, title: `${t.name} 개막`, tone: "epic",
-        body: `${g.year}년 ${t.month}. 태극마크를 달고 ${intl.games.length}개국과 맞섭니다.`
+        body: `${g.year}년 ${t.month}. 태극마크를 달고 나섭니다.`
           + (t.exemption && (g.military === "PENDING" || intl.exempted) ? ` ${t.exemption}.` : ""),
       },
       ...intlSteps(g, t.slot),
@@ -192,14 +192,16 @@ function buildSteps(g: GameState, kind: BroadcastKind): Step[] {
     const best = list.reduce((a, b) => (RANK[b.placement] > RANK[a.placement] ? b : a), list[0]);
     if (best) {
       const total = list.reduce((a, t) => a + RANK[t.placement], 0);
+      // 우승 한 번에 "아쉬움이 남는 시즌"이라고 하지 않는다
+      const fine = total >= 5 || best.placement === "우승";
       steps.push({
         kind: "card",
-        icon: total >= 9 ? "🏆" : total >= 5 ? "⚾" : "🌧️",
+        icon: total >= 9 ? "🏆" : fine ? "⚾" : "🌧️",
         title: best.placement === "우승" ? "전국 제패" : `최고 성적 ${best.placement}`,
         body: total >= 9 ? "스카우트들이 주목하는 시즌이었습니다."
-          : total >= 5 ? "전국 무대에서 이름을 알렸습니다."
+          : fine ? "전국 무대에서 이름을 알렸습니다."
           : rec?.level === "COLLEGE" ? "아쉬움이 남는 대학 시즌이었습니다." : "아쉬움이 남는 고교 마지막 시즌이었습니다.",
-        tone: total >= 9 ? "epic" : total >= 5 ? "good" : "neutral",
+        tone: total >= 9 ? "epic" : fine ? "good" : "neutral",
       });
     }
     return steps;
@@ -245,14 +247,20 @@ function buildSteps(g: GameState, kind: BroadcastKind): Step[] {
   const teamName = g.contract ? teamById(g.contract.teamId).name : "";
   // `seasonLevel`은 반기가 끝난 뒤의 자리다 — 첫 달의 자리로 시작을 말한다
   const start = { level: months[0]?.level ?? g.seasonLevel, role: months[0]?.role ?? g.seasonRole ?? "" };
+  // 첫 달을 통째로 쉬면 "주전으로 시작합니다"가 아니다 — 바로 다음 카드가 결장이었다 (실제로 겪음)
+  const hurt = !!months[0] && !!absenceOf(g, months[0].label, months[0].line.g)?.full;
+  const back = g.seasons[g.seasons.length - 1]?.level === "ARMY";
   steps.push({
     kind: "card",
     icon: kind === "H1" ? "⚾" : "🔥",
     title: kind === "H1" ? `${g.year} 시즌 개막` : "후반기 시작",
     tone: "good",
     body: kind === "H1"
-      ? josa(`${teamName} · ${start.level === "KBO" ? "1군" : "2군"} ${start.role}(으)로 한 해를 시작합니다.`)
-      : "짧은 휴식을 마치고 순위 싸움에 들어갑니다.",
+      ? hurt ? `${teamName} · 재활로 한 해를 시작합니다.`
+        : josa(`${teamName} · ${start.level === "KBO" ? "1군" : "2군"} ${start.role}(으)로 한 해를 시작합니다.`)
+      : hurt ? "재활로 후반기를 맞습니다."
+        : back ? "18개월 복무를 마치고 팀에 합류했습니다."
+          : start.level === "KBO" ? "짧은 휴식을 마치고 순위 싸움에 들어갑니다." : "짧은 휴식을 마치고 퓨처스 후반기에 들어갑니다.",
   });
   const team = g.contract ? teamById(g.contract.teamId) : null;
   // 순위는 **그 달까지만** 본다 — 반기 계산은 이미 끝나 있어서 마지막 순위를 쓰면 앞질러 말한다
@@ -272,7 +280,7 @@ function buildSteps(g: GameState, kind: BroadcastKind): Step[] {
       line: m.line,
       cume,
       form,
-      note: formNote(m.line, form, g.seed + i, isRotationRole(m.role), m.level),
+      note: formNote(m.line, form, g.seed + i, isRotationRole(m.role), m.level, { potm: m.potm, prevGames: months[i - 1]?.line.g }),
       potm: m.potm,
       level: m.level,
       role: m.role,
@@ -504,7 +512,7 @@ const TAIL_H1 = [
   "라인업과 로테이션을 맞추는 중입니다.",
 ];
 const TAIL_H2 = [
-  "가을야구가 걸린 두 달입니다.",
+  "가을야구가 걸린 석 달입니다.",
   "여기서부터는 한 경기가 순위를 바꿉니다.",
   "남은 경기가 얼마 없습니다.",
   "확대 엔트리로 벤치가 두꺼워집니다.",
@@ -555,7 +563,7 @@ function loadingOf(g: GameState, kind: BroadcastKind): { title: string; subtitle
     for (const gm of intl.games) {
       const label = gm.stage === "GROUP" ? "조별리그"
         : gm.stage === "SUPER" ? "슈퍼라운드"
-          : gm.stage === "KNOCKOUT" ? "녹아웃" : "결승";
+          : gm.stage === "KNOCKOUT" ? "녹아웃" : "메달 결정전";
       if (seen.has(label)) continue;
       seen.add(label);
       rows.push({ when: "", what: label });
@@ -852,7 +860,7 @@ function MovePanel({ step, p, color }: { step: Extract<Step, { kind: "move" }> }
       <p className="mt-1.5 text-[12.5px] leading-relaxed opacity-85">
         {t === "UP" ? josa(`${step.move.role}(으)로 1군에 올라갑니다.`)
           : t === "DOWN" ? "2군에서 다시 준비합니다."
-            : shift === "UP" ? "한 달 활약을 인정받았습니다."
+            : shift === "UP" ? "더 무거운 자리를 맡습니다."
               : side ? "같은 무게의 다른 자리를 맡습니다."
                 : "자리를 지키지 못했습니다."}
       </p>
@@ -885,6 +893,7 @@ function MonthPanel({ step, p, color }: { step: Extract<Step, { kind: "month" }>
           <span className="text-[18px] leading-none">🏥</span>
           <div className="min-w-0 text-[12px] font-bold leading-snug">
             {away.full ? <>{away.cause} <span className="opacity-60">·</span> {away.back}</> : away.line}
+            {away.how && <div className="mt-0.5 text-[11.5px] font-semibold opacity-80">{away.how}</div>}
           </div>
         </div>
       )}

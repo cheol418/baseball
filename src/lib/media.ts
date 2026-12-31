@@ -64,6 +64,8 @@ export interface MediaContext {
   rookie: boolean;
   /** 아직 1군에서 한 시즌도 못 보냈다 — "첫 1군 시즌 어땠냐"고 물으면 안 된다 */
   prospect: boolean;
+  /** 잠깐이라도 1군에서 뛰어 봤다 — "아직 밟지 못했다"고 물으면 안 된다 */
+  tasted: boolean;
   veteran: boolean;
 }
 
@@ -76,10 +78,11 @@ export function mediaContext(s: GameState, rec: SeasonRecord): MediaContext {
     titles: rec.awards.filter((a) => MAJOR_TITLES.includes(a)).length,
     champion: !!rec.champion,
     // 여드레 빠진 144경기 주전에게 "많은 경기를 놓쳤다"고 물었다 (실제로 겪음)
-    injured: missedGames(rec.note) >= 25,
+    injured: Math.max(missedGames(rec.note), rec.hurt?.beforeGames ?? 0) >= 25,
     demoted: rec.level === "MINOR" || roleTier(rec.role) <= 1,
     rookie: kbo.length === 0 || (kbo.length === 1 && rec.level === "KBO"),
     prospect: kbo.length === 0,
+    tasted: s.seasons.some((r) => (r.byLevel?.KBO?.g ?? 0) > 0),
     veteran: rec.age >= 33,
   };
 }
@@ -127,7 +130,7 @@ export const INTERVIEWS: InterviewQ[] = [
     id: "slump", eyebrow: "부진 인터뷰", weight: 85,
     question: "기대에 못 미친 한 해였습니다. 무엇이 문제였습니까?",
     // 구단 목표를 채운 해에 "기대에 못 미쳤다"고 묻지 않는다
-    when: (c) => c.war < 1.2 && !c.injured && !c.rookie && !c.rec.goal?.met
+    when: (c) => c.war < 1.2 && !c.rec.allStar && !c.injured && !c.rookie && !c.rec.goal?.met
       && !(c.rec.half && c.rec.half.g === 0),
     options: [
       { id: "own", label: "\"전적으로 제 탓입니다\"", desc: "고개를 숙인다. 구단이 다시 기회를 준다.", trust: 8, teammate: 4, fame: -3 },
@@ -148,7 +151,7 @@ export const INTERVIEWS: InterviewQ[] = [
   {
     id: "demoted", eyebrow: "2군 인터뷰", weight: 82,
     question: "올해는 1군에서 자리를 잡지 못했습니다.",
-    when: (c) => c.demoted && !c.rookie && !c.injured,
+    when: (c) => c.demoted && (!c.rookie || (c.prospect && c.tasted)) && !c.injured,
     options: [
       { id: "fight", label: "\"내년엔 반드시 올라갑니다\"", desc: "이를 악문다.", trust: 5, teammate: 2, fame: 2, condition: -5 },
       { id: "learn", label: "\"2군에서 배울 게 많았습니다\"", desc: "낮은 자세로 말한다.", trust: 6, teammate: 5, fame: -3 },
@@ -157,7 +160,7 @@ export const INTERVIEWS: InterviewQ[] = [
   },
   {
     id: "rookie", eyebrow: "신인 인터뷰", weight: 70,
-    question: "첫 1군 시즌을 마쳤습니다. 어땠습니까?",
+    question: "1군에서 보낸 첫 시즌이었습니다. 어땠습니까?",
     when: (c) => c.rookie && !c.prospect,
     options: [
       { id: "respect", label: "\"선배들께 배우겠습니다\"", desc: "고개를 숙인다. 라커룸이 받아들인다.", trust: 4, teammate: 9, fame: 0 },
@@ -169,7 +172,7 @@ export const INTERVIEWS: InterviewQ[] = [
     // 선택지는 신인 인터뷰와 같다 — 물음만 그 사람 처지에 맞춘다
     id: "prospect", eyebrow: "유망주 인터뷰", weight: 70,
     question: "아직 1군 무대를 밟지 못했습니다. 올 한 해 어땠습니까?",
-    when: (c) => c.prospect,
+    when: (c) => c.prospect && !c.tasted,
     options: [
       { id: "respect", label: "\"선배들께 배우겠습니다\"", desc: "고개를 숙인다. 라커룸이 받아들인다.", trust: 4, teammate: 9, fame: 0 },
       { id: "goal", label: "\"내년엔 1군에서 뛰겠습니다\"", desc: "올라가겠다고 말한다.", trust: 3, teammate: -3, fame: 7 },

@@ -51,7 +51,7 @@ for (let i = 0; i < 80; i++) {
       const kbo = past.seasons.filter((r) => r.level === "KBO").length;
       const q = pickInterview(mediaContext(past, rec));
       asked[q.id] = (asked[q.id] ?? 0) + 1;
-      if (/첫 1군/.test(q.question) && !(rec.level === "KBO" && kbo === 1)) bad.set(`첫 1군 시즌이 아닌데 물음 [${rec.level} · 1군 ${kbo}시즌]`, 1);
+      if (/첫 1군|1군에서 보낸 첫/.test(q.question) && !(rec.level === "KBO" && kbo === 1)) bad.set(`첫 1군 시즌이 아닌데 물음 [${rec.level} · 1군 ${kbo}시즌]`, 1);
       if (/아직 1군/.test(q.question) && kbo > 0) bad.set("1군을 밟아봤는데 못 밟았다고 함", 1);
     }
     n[rec.level] = (n[rec.level] ?? 0) + 1;
@@ -70,7 +70,8 @@ for (let i = 0; i < 80; i++) {
     for (const t of rec.tournaments ?? []) dec("아마추어 대회", t.line, t.rounds.filter((r) => r.won).length, t.rounds.filter((r) => !r.won).length);
     for (const r of rec.ps?.rounds ?? []) { const m = r.score.match(/(\d+)승 (\d+)패/); if (m) dec("가을야구", r.line, +m[1], +m[2]); }
     if (rec.allStarGame) dec("올스타전", rec.allStarGame.line, rec.allStarGame.won ? 1 : 0, rec.allStarGame.won ? 0 : 1);
-    const hurt = !!rec.note?.includes("결장");
+    // 캠프에서 다쳐 쉰 해는 note에 이름이 없다 — 쉰 경기로 본다
+    const hurt = !!rec.note?.includes("결장") || (rec.hurt?.beforeGames ?? 0) > 0;
     if (!hurt && /부상/.test(seasonHeadline(rec))) bad.set("다치지 않은 해에 부상 총평", 1);
     const few = isHitterLine(l) ? l.pa < 200 : l.ip < 40;
     for (let k = 0; k < 4; k++) {

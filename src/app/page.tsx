@@ -32,7 +32,8 @@ export default function Home() {
   const suit = last ? team?.color ?? SCHOOL_COLOR : "#2a7199";
   // 늘 붙는 안내보다 그해에 벌어진 일을 앞세운다
   // 중계를 보다 나갔으면 비운다 — 기록은 중계보다 먼저 쌓여 아직 못 본 달을 앞질러 말한다
-  const news = last?.phase === "HALF_REVIEW" ? undefined
+  // 가을야구와 여름 국제대회도 결과가 먼저 쌓인다. 그 단계에서는 화면에 들어가서 본다
+  const news = last && ["HALF_REVIEW", "ALL_STAR", "SEASON_END"].includes(last.phase) ? undefined
     : last?.logs.slice(0, 12).find((l) => l.tone !== "neutral") ?? last?.logs[0];
 
   return (

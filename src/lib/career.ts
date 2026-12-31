@@ -23,6 +23,7 @@ import { advanceSquad, blockerOf, competeAdjust, makeSquad, type Mate } from "./
 import { makeManager, managerFit, managerStyle, managerView, leaveReason, noteRank, trustOnChange } from "./manager";
 import { isFinal, newStandings, playMonth, recordText, rowOf, tableOf } from "./standings";
 import { advanceLeague, newLeague, powerOf, projectedRanks, teamPhase } from "./league";
+import { howHurt, INJURY_NAMES, injuryRisk, type InjuryRisk, type InjuryStory } from "./injury";
 import { josa } from "./josa";
 import { applyInterview, INTERVIEWS, mediaContext, pickInterview } from "./media";
 import { advanceRivals, makeRivals, settleTitles } from "./rivals";
@@ -35,9 +36,9 @@ import { placementScore, simAmateurSeason } from "./amateur";
 import { collegeByName, collegeOffers, schoolOf } from "./school";
 import { chainByKey, pickChain } from "./events";
 import { startPitches } from "./pitches";
-import { judgeSeasonGoal, makeSeasonGoal, milestoneCheer, newMilestones, rollFeats } from "./records";
+import { judgeSeasonGoal, makeSeasonGoal, milestoneCheer, newMilestones, rollFeats, seasonsAtLevel } from "./records";
 import {
-  MILITARY_DEADLINE, MILITARY_OPTIONS, TOURNAMENTS, canVolunteer, clutchGameIndex,
+  MILITARY_DEADLINE, MILITARY_OPTIONS, TOURNAMENTS, canRetrySangmu, canVolunteer, clutchGameIndex,
   intlNote, isCalledUp, isServing, sangmuOdds, SANGMU_MAX_TRIES, simTournament, tournamentOf,
 } from "./national";
 import type {
@@ -207,23 +208,18 @@ export function newGame(player: Player, wishTeamId: string, seed: number, school
  * 시즌 경기 수는 레벨마다 다르다(고교 24 · 대학 38 · 2군 110 · 1군 144).
  */
 function rollInjury(
-  p: Player, rng: RNG, level: LevelTag = "KBO",
-  /** 올해의 각오·특수능력에서 오는 부상 위험 배수 */
-  riskMul = 1,
+  p: Player, rng: RNG,
+  /** 한 시즌에 다칠 확률 — 화면에 적는 값과 같은 식이다 (`injury.ts`의 `injuryRisk`) */
+  chance: number,
   /** 결장 기간 배수 — "회복력"이 짧게 만든다 */
   missMul = 1,
 ): { availability: number; name: string | null } {
-  let chance = clamp(0.30 - n50(getAb(p.abilities, "durability" as never)) * 0.2, 0.04, 0.55);
-  if (p.trait === "glass") chance += 0.14;
-  if (p.trait === "ironman") chance -= 0.12;
-  chance = clamp((chance + (p.age >= 33 ? 0.08 : 0) + (p.age >= 36 ? 0.07 : 0)) * riskMul, 0.02, 0.72);
   if (!rng.chance(chance)) return { availability: 1, name: null };
 
   const severity = rng.weighted(["경미", "중간", "심각"], [55, 32, 13]);
   const miss = clamp((severity === "경미" ? rng.float(0.05, 0.18)
     : severity === "중간" ? rng.float(0.2, 0.45) : rng.float(0.5, 0.85)) * missMul, 0.03, 0.9);
-  const names = ["햄스트링 부상", "옆구리 통증", "손목 염좌", "어깨 염증", "무릎 통증", "피로 골절", "발목 인대 손상", "허리 디스크"];
-  const inj = rng.pick(names);
+  const inj = rng.pick(INJURY_NAMES);
   if (severity === "심각") {
     setAb(p.abilities, "durability" as never, clamp(getAb(p.abilities, "durability" as never) - rng.int(2, 6), 10, ABILITY_MAX));
   }
@@ -237,6 +233,23 @@ function rollInjury(
  * "약 19경기"라 했고, 참고 뛰는 각오가 덮은 해에는 144경기를 다 뛰고도
  * "11경기를 결장"이라 했다. (둘 다 실제로 겪음)
  */
+/** 부상 이름과 위험에서 이야기를 짓는다. 학생도 프로도 여기를 지난다 */
+function injuryStory(p: Player, year: number, named: string | null, risk: InjuryRisk): InjuryStory {
+  const name = named?.split("(")[0] ?? null;
+  return {
+    name, grade: named?.match(/\((.+)\)/)?.[1] ?? null,
+    how: name ? howHurt(name, p, year) : null, when: null,
+    risks: name ? risk.factors.filter((f) => f.pts > 0).slice(0, 3).map((f) => f.label) : [],
+    chance: Math.round(risk.chance * 100), before: null, beforeGames: 0,
+  };
+}
+
+/** 개막부터 비운 몸이 언제 돌아오는가 — "5월" */
+function backMonth(avail: number[]): string {
+  const i = avail.findIndex((v) => v > OUT_ALL_MONTH);
+  return i < 0 ? "시즌 안에는 어렵습니다" : i === 0 ? `${SEASON_MONTHS[0].label} 중` : SEASON_MONTHS[i].label;
+}
+
 function injuryNote(name: string, avail: number, level: LevelTag, stacked: boolean): string {
   const missed = Math.round(LEVEL_GAMES[level] * (1 - avail));
   if (missed < 1) return `${name} — 참고 뛰어 한 경기도 거르지 않았습니다.`;
@@ -362,9 +375,12 @@ export const EVENTS: EventDef[] = [
     },
   },
   {
-    id: "slump", icon: "🌧️", title: "긴 슬럼프", tone: "bad", weight: 13,
+    id: "slump", icon: "🌧️", title: "컨디션 난조", tone: "bad", weight: 13,
+    // 잘한 해에는 부진이 아니라 지친 몸 이야기다 — MVP를 받은 해에 "부진이 이어졌습니다"가 떴다 (실제로 겪음)
     when: () => true,
-    body: () => "원인을 알 수 없는 부진이 이어졌습니다. 컨디션이 크게 떨어졌습니다.",
+    body: (s) => (s.seasons[s.seasons.length - 1]?.line.war ?? 0) >= 2
+      ? "긴 시즌을 치르며 몸이 무거워졌습니다. 컨디션이 크게 떨어졌습니다."
+      : "원인을 알 수 없는 부진이 이어졌습니다. 컨디션이 크게 떨어졌습니다.",
     apply: (s, rng) => { s.player.condition = clamp(s.player.condition - rng.int(12, 25), 20, 100); },
   },
   {
@@ -792,32 +808,48 @@ const STYLE_NOTE: Record<DealStyle, string> = {
   SHORT: "단기 고액 — 짧게 끊고 연봉을 높인다",
 };
 
+/**
+ * 옵션 조건 — 계약서에 적는 글과 시즌 뒤의 판정이 **같은 줄에서** 나온다.
+ * 글은 열다섯 가지인데 판정은 늘 "400타석 + WAR 2.0"이라, 26세이브를 하고도 미달이 됐다 (실제로 겪음).
+ */
+const isTitle = (a: string) => a !== "골든글러브" && MAJOR_TITLES.includes(a);
+const HIT_TERMS: [string, (l: HitterLine, awards: string[]) => boolean][] = [
+  ["시즌 400타석 + WAR 2.0 달성 시 연 지급", (l) => l.pa >= 400 && l.war >= 2],
+  ["시즌 120경기 출장 시 연 지급", (l) => l.g >= 120],
+  ["OPS .820 이상 달성 시 연 지급", (l) => l.pa >= 200 && l.ops >= 0.82],
+  ["규정타석 + 골든글러브 수상 시 지급", (l, a) => l.pa >= 400 && a.includes("골든글러브")],
+  ["시즌 20홈런 달성 시 연 지급", (l) => l.hr >= 20],
+  ["시즌 130안타 달성 시 연 지급", (l) => l.h >= 130],
+];
+const PIT_TERMS: [string, (l: PitcherLine, awards: string[]) => boolean][] = [
+  ["시즌 120이닝 + WAR 1.5 달성 시 연 지급", (l) => l.ip >= 120 && l.war >= 1.5],
+  ["시즌 150이닝 달성 시 연 지급", (l) => l.ip >= 150],
+  ["평균자책점 3.50 이하 달성 시 연 지급", (l) => l.ip >= 30 && l.era <= 3.5],
+  ["시즌 10승 달성 시 연 지급", (l) => l.w >= 10],
+  ["규정이닝 + 타이틀 수상 시 지급", (l, a) => l.ip >= 144 && a.some(isTitle)],
+  ["시즌 50경기 등판 시 연 지급", (l) => l.g >= 50],
+  ["시즌 40경기 + WAR 1.0 달성 시 연 지급", (l) => l.g >= 40 && l.war >= 1],
+  ["시즌 25세이브(또는 20홀드) 달성 시 연 지급", (l) => l.sv >= 25 || l.hld >= 20],
+  ["시즌 20홀드 달성 시 연 지급", (l) => l.hld >= 20],
+  ["50경기 + 세이브·홀드 타이틀 수상 시 지급", (l, a) => l.g >= 50 && a.some((x) => x === "세이브왕" || x === "홀드왕")],
+];
+
+/** 계약서에 적힌 조건을 채웠는가. 조건을 적어 두지 않은 예전 계약은 첫 줄로 본다 */
+export function incentiveMet(term: string | undefined, line: StatLine, awards: string[]): boolean {
+  if (isHitterLine(line)) return (HIT_TERMS.find(([t]) => t === term) ?? HIT_TERMS[0])[1](line, awards);
+  const known = PIT_TERMS.find(([t]) => t === term);
+  return known ? known[1](line, awards) : (line.ip >= 120 || line.g >= 40) && line.war >= 1.5;
+}
+
 /** 옵션 조건도 구단마다 다르게 건다 */
 function incentiveTerms(p: Player, rng: RNG): string {
   // 보직이 채울 수 있는 조건만 건다 — 마무리에게 "150이닝"이 붙었다 (실제로 겪음)
-  const kind = p.kind;
-  const slugger = kind === "HITTER" && getAb(p.abilities, "power" as never) >= 84;
-  const hit = [
-    "시즌 400타석 + WAR 2.0 달성 시 연 지급",
-    "시즌 120경기 출장 시 연 지급",
-    "OPS .820 이상 달성 시 연 지급",
-    "규정타석 + 골든글러브 수상 시 지급",
-    slugger ? "시즌 20홈런 달성 시 연 지급" : "시즌 130안타 달성 시 연 지급",
-  ];
-  const pit = p.position === "SP" ? [
-    "시즌 120이닝 + WAR 1.5 달성 시 연 지급",
-    "시즌 150이닝 달성 시 연 지급",
-    "평균자책점 3.50 이하 달성 시 연 지급",
-    "시즌 10승 달성 시 연 지급",
-    "규정이닝 + 타이틀 수상 시 지급",
-  ] : [
-    "시즌 50경기 등판 시 연 지급",
-    "시즌 40경기 + WAR 1.0 달성 시 연 지급",
-    "평균자책점 3.50 이하 달성 시 연 지급",
-    p.position === "CP" ? "시즌 25세이브(또는 20홀드) 달성 시 연 지급" : "시즌 20홀드 달성 시 연 지급",
-    "50경기 + 세이브·홀드 타이틀 수상 시 지급",
-  ];
-  return rng.pick(kind === "HITTER" ? hit : pit);
+  if (p.kind === "HITTER") {
+    const slugger = getAb(p.abilities, "power" as never) >= 84;
+    return rng.pick([...HIT_TERMS.slice(0, 4), HIT_TERMS[slugger ? 4 : 5]])[0];
+  }
+  if (p.position === "SP") return rng.pick(PIT_TERMS.slice(0, 5))[0];
+  return rng.pick([PIT_TERMS[5], PIT_TERMS[6], PIT_TERMS[2], PIT_TERMS[p.position === "CP" ? 7 : 8], PIT_TERMS[9]])[0];
 }
 
 function buildOffer(s: GameState, t: Team, base: number, ageP: number, rng: RNG, homeTeam: boolean): Offer {
@@ -1218,6 +1250,7 @@ function refreshSquad(s: GameState, rng: RNG, teamId: string, years = 1) {
     return;
   }
   const before = blockerOf(s.squad, me);
+  const known = new Set(s.squad.map((m) => m.id));
   // 복무로 비운 해만큼 동료도 같이 늙는다
   const left: Mate[] = [];
   for (let y = 0; y < years; y++) {
@@ -1259,7 +1292,7 @@ function refreshSquad(s: GameState, rng: RNG, teamId: string, years = 1) {
       });
     } else if (overall(after.player) > myOvr) {
       notify(s, {
-        icon: "🧱", eyebrow: "Clubhouse", title: "새 경쟁자", tone: "bad",
+        icon: "🧱", eyebrow: "Clubhouse", title: known.has(after.id) ? "동료가 치고 올라왔다" : "새 경쟁자", tone: "bad",
         body: `${after.name}(${after.player.age}세 · OVR ${overall(after.player)})이(가) ${POSITION_LABEL[s.player.position] ?? s.player.position} 자리를 보고 있습니다. 지금 나보다 앞섭니다.`,
         change: [{ label: "경쟁자", from: before?.name ?? "없음", to: after.name }, { label: "기량 차", from: `내 ${myOvr}`, to: `상대 ${overall(after.player)}` }],
       });
@@ -1286,7 +1319,7 @@ function competeOf(s: GameState, teamPower: number): number {
   return base + captain + managerFit(s.manager, s);
 }
 
-function openSeason(s: GameState, rng: RNG, campInjury = 0, availCap = 1) {
+function openSeason(s: GameState, rng: RNG, campInjury = 0, availCap = 1, campName = "") {
   const team = s.contract ? teamById(s.contract.teamId) : null;
   // 리그 → 감독 → 스쿼드 순으로 정리한다 — 뒤의 둘이 전력을 보기 때문
   const years = Math.max(1, refreshLeague(s, rng));
@@ -1314,7 +1347,8 @@ function openSeason(s: GameState, rng: RNG, campInjury = 0, availCap = 1) {
     s.teammate = clamp(s.teammate + 2, 0, 100);
   }
   const PK = mergeEffects(s.perks);
-  const inj = rollInjury(s.player, rng, s.seasonLevel ?? "MINOR", resolveEffect(s).injury * (PK.injuryMul ?? 1), PK.missMul ?? 1);
+  const risk = injuryRisk(s.player, s.seasonResolve, s.perks);
+  const inj = rollInjury(s.player, rng, risk.chance, PK.missMul ?? 1);
   const carried = s.nextSeasonAvailability;
   s.seasonAvailability = clamp(
     inj.availability * (1 - campInjury) * carried * availCap, 0.05, 1,
@@ -1341,6 +1375,17 @@ function openSeason(s: GameState, rng: RNG, campInjury = 0, availCap = 1) {
   // 전역하는 해에는 뛸 수 있던 후반기에서 빠진 만큼만 센다
   const played = late ? 1 - fresh * H2_MONTHS.reduce((a, m) => a + m.share, 0) : real;
   s.seasonNote = inj.name ? injuryNote(inj.name, played, s.seasonLevel ?? "MINOR", stacked) : null;
+  const G = LEVEL_GAMES[s.seasonLevel ?? "MINOR"];
+  const hit = cal.why.findIndex((w, i) => w === "fresh" && cal.avail[i] < 0.9);
+  // 새 부상과 한 덩어리가 됐으면 몫을 가를 수 없다 — 전부 캠프 탓이라고 하지 않는다
+  const beforeGames = late || (inj.name && !old) ? 0 : Math.round(G * old);
+  s.injury = !inj.name && !(campInjury > 0) && carried >= 1 ? null : {
+    ...injuryStory(s.player, s.year, inj.name, risk),
+    when: !inj.name ? null : sidelined && !late ? "개막 전" : hit >= 0 ? SEASON_MONTHS[hit].label : null,
+    before: campInjury > 0 ? `스프링캠프에서 «${campName}» 훈련을 하다 다쳤습니다.`
+      : carried < 1 ? "지난해 다친 몸을 완전히 회복하려고 개막을 늦췄습니다." : null,
+    beforeGames,
+  };
 
   // 크게 다치면 1군 엔트리를 비워야 한다 — 실제로도 재활은 2군에서 한다
   if (sidelined) {
@@ -1358,9 +1403,23 @@ function openSeason(s: GameState, rng: RNG, campInjury = 0, availCap = 1) {
     notify(s, {
       icon: "🏥", eyebrow: "Injury", title: "부상자 명단 등재", tone: "bad",
       // 아직 개막 전이다 — 지나간 일처럼 적으면 뒤에 나오는 출장 기록과 부딪힌다
-      body: `${reason.replace("결장했습니다", "결장할 전망입니다")} 1군 엔트리에서 말소되고 2군에서 재활에 들어갑니다.`
+      body: `${s.injury?.how ? `${s.injury.how} ` : ""}${reason.replace("결장했습니다", "결장할 전망입니다")} 1군 엔트리에서 말소되고 2군에서 재활에 들어갑니다.`
         + " 몸이 올라오면 다시 콜업될 수 있습니다.",
-      change: [{ label: "소속", from: "1군", to: "2군 재활" }],
+      change: [
+        { label: "소속", from: "1군", to: "2군 재활" },
+        { label: "복귀", from: "—", to: backMonth(cal.avail) },
+        ...(s.injury?.risks.length ? [{ label: "위험 요인", from: "—", to: s.injury.risks.join(" · ") }] : []),
+      ],
+    });
+  } else if (campInjury > 0 && beforeGames >= 1) {
+    // 기록 탭에만 적으니 4월에 왜 못 나오는지 몰랐다 — 다친 자리에서 말한다
+    notify(s, {
+      icon: "🏥", eyebrow: "Injury", title: "스프링캠프 부상", tone: "bad",
+      body: `«${campName}» 훈련을 하다 다쳤습니다. 개막은 재활로 맞습니다.`,
+      change: [
+        { label: "결장", from: "—", to: `약 ${beforeGames}경기` },
+        { label: "복귀", from: "—", to: backMonth(cal.avail) },
+      ],
     });
   }
   s.kboShare = 0;
@@ -1481,7 +1540,9 @@ function shouldForceRetire(s: GameState): string | null {
   const recent = s.seasons.slice(-2);
   const minorOnly = recent.length === 2 && recent.every((r) => r.level === "MINOR");
   if (p.age >= 29 && minorOnly && !underContract) {
-    return "두 시즌 연속 1군의 부름을 받지 못하고 방출 통보를 받았습니다.";
+    return recent.some((r) => (r.byLevel?.KBO?.g ?? 0) > 0)
+      ? "두 시즌 연속 1군에 자리 잡지 못하고 방출 통보를 받았습니다."
+      : "두 시즌 연속 1군의 부름을 받지 못하고 방출 통보를 받았습니다.";
   }
 
   /**
@@ -1500,7 +1561,10 @@ function shouldForceRetire(s: GameState): string | null {
   if (releaseBar && ovr < releaseBar && !crowned) {
     // 계약이 남았는데 내보낸다면, 구단이 남은 돈을 떠안았다는 뜻이다
     if (underContract) return "구단이 남은 계약을 떠안고 방출을 결정했습니다.";
-    return p.age >= 36 ? "재계약 대상에서 제외되었습니다." : "기량 저하가 뚜렷해져 구단에서 방출되었습니다.";
+    if (p.age >= 36) return "재계약 대상에서 제외되었습니다.";
+    // WAR 3을 올린 해에 "기량 저하가 뚜렷해져"라고 하지 않는다
+    return last?.level === "KBO" && last.line.war >= 2
+      ? "구단이 세대교체를 이유로 재계약하지 않기로 했습니다." : "기량 저하가 뚜렷해져 구단에서 방출되었습니다.";
   }
 
   const lastTwo = s.seasons.slice(-2).filter((r) => r.level === "KBO");
@@ -1527,7 +1591,9 @@ function retirementAdvice(s: GameState): string | null {
   const bench = roleTier(last.role) <= 3;
 
   if (p.age >= 39) return `${p.age}세. 구단이 조심스럽게 은퇴 시기를 묻습니다.`;
-  if (p.age >= 37 && (bench || fallen)) return "출장 기회가 눈에 띄게 줄었습니다. 구단이 은퇴를 권합니다.";
+  if (p.age >= 37 && (bench || fallen)) return last.line.g < (kbo[kbo.length - 2]?.line.g ?? 0) * 0.8
+    ? "출장 기회가 눈에 띄게 줄었습니다. 구단이 은퇴를 권합니다."
+    : "예전 같은 성적이 나오지 않습니다. 구단이 은퇴를 권합니다.";
   if (p.age >= 35 && bench && fallen) return "성적과 입지가 함께 내려앉았습니다. 구단이 물러날 때를 이야기합니다.";
   if (p.age >= 36 && ovr < 72) return "기량 저하가 뚜렷합니다. 구단이 은퇴를 권유합니다.";
   return null;
@@ -1587,7 +1653,7 @@ export function computeHof(s: GameState) {
     // 화면에 적는 값은 1군 기록만 센다 — 2군을 오간 해를 통째로 더하면 성적표(40.4)와 어긋난다(43.6)
     war: Math.round(seasonsAtLevel(s.seasons, "KBO").reduce((a, b) => a + b.line.war, 0) * 10) / 10,
     awards, mvp, rings,
-    seasons: kbo.length, medals, feats, earned,
+    seasons: seasonsAtLevel(s.seasons, "KBO").length, medals, feats, earned,
   };
 }
 
@@ -1815,6 +1881,7 @@ function playHalf(
         { ...s.pendingClutch!, monthIndex: mi, monthLabel: m.label }, s, rng, level, role, when,
         mergeLines([isFinalHalf ? s.halfLine : null, ...out.map((x) => x.line), line]),
         turnOf(out[mi - 1] ?? (isFinalHalf ? s.monthLines?.[s.monthLines.length - 1] : undefined), level, avail?.[offset + mi - 1] ?? 1),
+        line,
       );
       s.pendingClutch = null;
     }
@@ -1822,7 +1889,7 @@ function playHalf(
     const gamesHere = (line as { g: number }).g ?? 0;
     if (gamesHere > 0) {
       const tally = { ...(s.seasonRoleGames ?? {}) };
-      tally[role] = (tally[role] ?? 0) + gamesHere;
+      tally[`${level}|${role}`] = (tally[`${level}|${role}`] ?? 0) + gamesHere;
       s.seasonRoleGames = tally;
     }
     // 1군·2군을 오간 시즌은 나중에 따로 보여줘야 하므로 그때그때 갈라 담는다
@@ -1887,10 +1954,10 @@ function playHalf(
         : move.type === "DOWN"
           ? `${downWhy} 1군 엔트리에서 말소되었습니다.`
           : shift === "UP"
-            ? `${m.label} 활약을 인정받아 ${move.role}(으)로 올라섰습니다.`
+            ? `${form === "peak" || form === "hot" ? `${m.label} 활약을 인정받아` : `${m.label}을 마치고`} ${move.role}(으)로 올라섰습니다.`
             : shift === "SIDE"
               ? `${m.label}을 마치고 ${move.role}(으)로 자리를 옮겼습니다.`
-              : `${m.label} 부진으로 ${move.role}(으)로 밀렸습니다.`;
+              : `${downWhy} ${move.role}(으)로 밀렸습니다.`;
 
       log(s, {
         icon: move.type === "UP" ? "⬆️" : move.type === "DOWN" ? "⬇️"
@@ -1910,7 +1977,8 @@ function playHalf(
 /** 아마추어 시즌은 한 번에 치른다 */
 function runAmateurSeason(s: GameState, rng: RNG, level: LevelTag) {
   const p = s.player;
-  const inj = rollInjury(p, rng, level);
+  const risk = injuryRisk(p);
+  const inj = rollInjury(p, rng, risk.chance);
   const role = defaultRole(p);
 
   // 아마추어 야구는 전국대회가 전부다
@@ -1942,6 +2010,7 @@ function runAmateurSeason(s: GameState, rng: RNG, level: LevelTag) {
     teamName: level === "HS" ? "고교 야구부" : `${s.college || "대학"} 야구부`,
     position: p.position, role, salary: 0, line, awards,
     note: injNote,
+    hurt: inj.name ? injuryStory(p, s.year, inj.name, risk) : undefined,
     tournaments,
     clutchSituation: amClutch,
   });
@@ -1988,10 +2057,13 @@ function deservedFame(s: GameState): { target: number; floor: number } {
  * 반대도 마찬가지다("필승조인데 세이브 35"). (실제로 겪음)
  * 경기 수로 저울질해 가장 오래 있었던 자리를 적는다.
  */
-function seasonRoleOf(s: GameState): string | null {
-  const tally = Object.entries(s.seasonRoleGames ?? {});
+function seasonRoleOf(s: GameState, level: LevelTag): string | null {
+  const all = Object.entries(s.seasonRoleGames ?? {});
+  // 그해 소속으로 적는 쪽에서만 고른다 — 1군에선 추격조, 2군에선 선발이던 해가 "1군 선발"이 됐다 (실제로 겪음)
+  const here = all.filter(([k]) => k.startsWith(`${level}|`));
+  const tally = here.length ? here : all;
   if (!tally.length) return null;
-  return tally.sort((a, b) => b[1] - a[1])[0][0];
+  return tally.sort((a, b) => b[1] - a[1])[0][0].replace(/^.*\|/, "");
 }
 
 /** 추정을 바꿀 만큼 뛰었는가 — 20타석 반짝 활약으로 천장이 열리면 안 된다 */
@@ -2059,7 +2131,8 @@ function judgeAbilities(s: GameState): Cheer[] {
       continue;
     }
     const got = a.gain(ctx);
-    if (!got) continue;
+    // 얻는 조건은 역대 누적이라, 잃을 몸인 채로 이듬해 다시 얻기를 되풀이했다 (실제로 겪음)
+    if (!got || a.lose?.(ctx)) continue;
     have.add(a.id);
     (s.perkYears ??= {})[a.id] = s.year;
     // 가지가 여럿인 조건은 **딴 가지**를 적는다 — 조건 목록을 그대로 쓰면
@@ -2094,20 +2167,23 @@ function closeSeason(s: GameState, rng: RNG) {
   const isRookie = level === "KBO" && s.serviceYears === 0;
   // 그 해의 리그 기준선은 한 번만 뽑아 나와 동기가 **같은 선**을 놓고 다툰다
   const lead = leagueLeaders(rng);
-  const awards = judgeAwards(p, regular, level, isRookie, rng, lead);
-  if (s.allStar) awards.unshift("올스타");
+  // 1군 상은 1군 기록으로만 — 1군 6홀드 + 2군 21홀드로 홀드왕이 됐다 (실제로 겪음)
+  const kboLine = level === "KBO" ? s.seasonByLevel?.KBO ?? regular : regular;
+  const awards = judgeAwards(p, kboLine, level, isRookie, rng, lead);
+  const allStar = s.allStar && !s.futuresStar;
+  if (allStar) awards.unshift("올스타");
 
   // 동기들도 한 해를 치른다 — 부문 1위는 리그에 한 명뿐이다
   if (s.rivals?.length) {
     s.rivals = advanceRivals(s.rivals, rng, s.year, lead);
     if (level === "KBO") {
-      const settled = settleTitles(awards, regular, s.rivals, TITLE_STAT);
+      const settled = settleTitles(awards, kboLine, s.rivals, TITLE_STAT);
       awards.length = 0;
       awards.push(...settled.mine);
       for (const { title, to } of settled.lost) {
         log(s, {
           icon: "😤", title: `${title}을(를) 놓쳤다`, tone: "bad",
-          body: `${teamById(to.teamId)?.short ?? ""} ${to.name}에게 밀렸습니다. 같은 해에 지명받은 동기입니다.`,
+          body: `${teamById(to.teamId)?.short ?? ""} ${to.name}에게 밀렸습니다. 같은 해에 입단한 동기입니다.`,
         });
       }
     }
@@ -2115,7 +2191,7 @@ function closeSeason(s: GameState, rng: RNG) {
     for (const r of justRetired) {
       log(s, {
         icon: "🎽", title: `동기 ${r.name} 은퇴`, tone: "neutral",
-        body: `${r.epitaph ? `${r.epitaph.replace(/\.$/, "")}. ` : ""}같은 해에 지명받아 함께 뛰던 선수입니다.`,
+        body: `${r.epitaph ? `${r.epitaph.replace(/\.$/, "")}. ` : ""}같은 해에 입단해 함께 뛰던 선수입니다.`,
       });
     }
     // 동기가 받은 상은 리그 소식으로 전한다 — 내 상만 보이면 리그가 비어 보인다
@@ -2133,7 +2209,7 @@ function closeSeason(s: GameState, rng: RNG) {
   const rec: SeasonRecord = {
     year: s.year, age: p.age, level,
     teamId: team?.id ?? "-", teamName: team?.name ?? "-",
-    position: p.position, role: seasonRoleOf(s) ?? s.seasonRole ?? defaultRole(p),
+    position: p.position, role: seasonRoleOf(s, level) ?? s.seasonRole ?? defaultRole(p),
     salary: s.contract?.salary ?? 0,
     line: regular,
     awards: [...new Set(awards)],
@@ -2155,10 +2231,11 @@ function closeSeason(s: GameState, rng: RNG) {
         ? `1군에서 ${s.seasonByLevel.KBO.g}경기, 2군에서 ${s.seasonByLevel.MINOR.g}경기에 나섰습니다.`
         : "",
     ].filter(Boolean).join(" ") || undefined,
+    hurt: s.injury ?? undefined,
     half: s.halfLine ?? undefined,
     ps: s.postseason ?? undefined,
-    allStar: s.allStar,
-    allStarGame: s.allStarGame ?? undefined,
+    allStar,
+    allStarGame: (allStar && s.allStarGame) || undefined,
     potm: s.potmMonths?.length ? s.potmMonths : undefined,
   };
   /**
@@ -2180,9 +2257,6 @@ function closeSeason(s: GameState, rng: RNG) {
       });
     }
   }
-  // 특수능력은 그해 기록이 들어간 뒤에 다시 판정한다
-  const gained = judgeAbilities(s);
-
   // 그해의 대기록
   rec.feats = rollFeats(regular, level, rng);
   // 구단 목표
@@ -2203,6 +2277,8 @@ function closeSeason(s: GameState, rng: RNG) {
 
   s.seasons.push(rec);
   s.lastSeasonIndex = s.seasons.length - 1;
+  // 특수능력은 그해 기록이 들어간 뒤에 판정한다 — 앞에서 하니 작년 타이틀을 올해 축하했다 (실제로 겪음)
+  const gained = judgeAbilities(s);
 
   // 통산 이정표 (기록을 넣은 뒤 계산한다)
   rec.milestones = newMilestones(s.seasons, p.kind);
@@ -2287,17 +2363,16 @@ function closeSeason(s: GameState, rng: RNG) {
   // FA 계약 옵션 달성 판정
   const inc = s.contract?.incentivePerYear ?? 0;
   if (inc > 0 && level === "KBO") {
-    const hit = isHitterLine(regular);
-    const met = hit
-      ? regular.pa >= 400 && regular.war >= 2.0
-      : ((regular as PitcherLine).ip >= 120 || regular.g >= 40) && regular.war >= 1.5;
+    const term = s.contract?.incentiveTerm;
+    const met = incentiveMet(term, kboLine, rec.awards);
+    const what = term?.replace(/ (달성 )?시 (연 )?지급$/, "") ?? (isHitterLine(regular) ? "400타석 + WAR 2.0" : "120이닝(또는 40경기) + WAR 1.5");
     log(s, {
       icon: met ? "💵" : "📄",
       title: met ? "계약 옵션 달성" : "계약 옵션 미달",
       tone: met ? "good" : "neutral",
       body: met
-        ? `조건을 채워 옵션 ${formatMoney(inc)}을 수령했습니다.`
-        : `옵션 조건(${hit ? "400타석 + WAR 2.0" : "120이닝 + WAR 1.5"})을 채우지 못했습니다.`,
+        ? `조건(${what})을 채워 옵션 ${formatMoney(inc)}을 수령했습니다.`
+        : `옵션 조건(${what})을 채우지 못했습니다.`,
     });
   }
 
@@ -2371,7 +2446,9 @@ function routeToOffseason(s: GameState, rng: RNG) {
   if (faEligible) {
     s.pendingOffers = makeFaOffers(s, rng);
     s.phase = "FA";
-    log(s, { icon: "💰", title: "FA 자격 취득", tone: "epic", body: "자유계약선수 자격을 얻었습니다." });
+    log(s, s.faUsed > 0
+      ? { icon: "💰", title: "FA 자격 재취득", tone: "epic", body: "계약을 마치고 다시 자유계약선수가 되었습니다." }
+      : { icon: "💰", title: "FA 자격 취득", tone: "epic", body: "자유계약선수 자격을 얻었습니다." });
     return;
   }
   const rec = s.seasons[s.lastSeasonIndex ?? s.seasons.length - 1];
@@ -2400,9 +2477,10 @@ function startNextYear(s: GameState, rng: RNG) {
   s.seasonLine = null;
   s.postseason = null;
   s.teamRank = null;
-  s.allStar = false;
+  s.allStar = false; s.futuresStar = false;
   s.allStarGame = null;
   s.seasonNote = null;
+  s.injury = null;
   s.kboShare = 0;
   s.calledUpThisSeason = false;
   s.seasonByLevel = undefined;
@@ -2553,7 +2631,7 @@ export function advance(prev: GameState, action: Action): GameState {
       const opt: TrainingOption | undefined = s.pendingTraining?.find((o) => o.id === action.optionId);
       const styleBefore = styleOf(s.player);
       const abBefore = { ...s.player.abilities };
-      let campInjury = 0;
+      let campInjury = 0, campName = "";
       // 캠프 훈련 "전" 값을 기록한다 — 지난 시즌 종료 시점과 같다
       s.ovrAtSeasonStart = overall(s.player);
       // 지옥 훈련 — 커리어 두 번뿐인 도박. 되면 크게 늘고 안 되면 한 해를 버린다.
@@ -2572,6 +2650,7 @@ export function advance(prev: GameState, action: Action): GameState {
       if (opt) {
         // 부상 위험 자체는 낮다 — 지옥의 위험은 부상이 아니라 "헛수고"다
         const risk = opt.risk * (hell ? 2.2 : 1);
+        campName = opt.name;
         if (rng.chance(clamp(risk * injuryRiskMultiplier(s.player), 0, 0.75))) {
           s.player.condition = clamp(s.player.condition - 25, 20, 100);
           setAb(s.player.abilities, "durability" as never, clamp(getAb(s.player.abilities, "durability" as never) - rng.int(2, 5), 10, ABILITY_MAX));
@@ -2579,7 +2658,7 @@ export function advance(prev: GameState, action: Action): GameState {
           campInjury = rng.float(0.15, 0.45);
           log(s, {
             icon: "⚠️", title: "캠프 중 부상", tone: "bad",
-            body: `${opt.name} 도중 몸에 이상이 생겼습니다. 시즌의 약 ${Math.round(campInjury * 100)}%를 재활로 보냅니다.`,
+            body: `«${opt.name}» 훈련을 하다 다쳤습니다. 개막을 재활로 맞습니다.`,
           });
         }
         // 라커룸 분위기는 몸 상태로 나타난다 — 동료 관계가 좋으면 시즌을 가볍게 시작한다
@@ -2769,7 +2848,7 @@ export function advance(prev: GameState, action: Action): GameState {
         return s;
       }
 
-      openSeason(s, rng, campInjury);
+      openSeason(s, rng, campInjury, 1, campName);
       // 대표팀 발탁은 시즌 개막 전에 통보된다 (대회는 시즌 중에 치른다)
       const tourney = tournamentOf(s.year);
       // 그 달을 통째로 쉴 선수는 부르지 않는다 (WBC는 개막 앞이라 4월을 본다)
@@ -2852,13 +2931,15 @@ export function advance(prev: GameState, action: Action): GameState {
               const to = rng.pick(contenders);
               const proYears = s.seasons.filter((r) => r.level === "KBO" || r.level === "MINOR").length;
               const { role } = assignRole(s.player, to, s.serviceYears, 55, rng, proYears, 0, powerOf(s, to.id));
+              // 전력이 좋아도 올해 순위가 처졌으면 "우승 도전"이 아니다
+              const race = (s.standings ? rowOf(s.standings, to.id)?.rank ?? 9 : 1) <= PS_CUT;
               s.pendingTrade = {
                 teamId: to.id, role,
-                note: josa(`${to.name}이(가) 우승에 도전하기 위해 ${s.player.name} 선수를 원합니다.`),
+                note: josa(`${to.name}이(가) ${race ? "우승에 도전하기 위해" : "순위를 끌어올리려고"} ${s.player.name} 선수를 원합니다.`),
               };
               log(s, {
                 icon: "📞", title: "트레이드 제안", tone: "neutral",
-                body: `${home.name} → ${to.name}. 후반기를 우승 도전팀에서 보낼 수 있습니다.`,
+                body: `${home.name} → ${to.name}. ${race ? "후반기를 순위 싸움 하는 팀에서 보낼 수 있습니다." : "후반기를 새 팀에서 보낼 수 있습니다."}`,
               });
             }
           }
@@ -2867,6 +2948,7 @@ export function advance(prev: GameState, action: Action): GameState {
         s.allStar = judgeAllStar(
           // 지금 뛰는 곳의 기록만 본다 — 6월에 올라온 불펜이 2군 성적으로 뽑혔다 (실제로 겪음)
           s.seasonByLevel?.[s.seasonLevel === "KBO" ? "KBO" : "MINOR"] ?? s.halfLine!, s.seasonLevel ?? "MINOR", s.player.fame, rng, s.seasonRole);
+        s.futuresStar = s.allStar && s.seasonLevel !== "KBO";
         s.allStarGame = null;
         if (s.allStar && s.contract) {
           // 2군에서 뽑히면 퓨처스 올스타다 — 무대가 작은 만큼 인지도도 덜 오른다
@@ -2902,7 +2984,8 @@ export function advance(prev: GameState, action: Action): GameState {
       }
 
       // 부상은 시즌을 다 치른 뒤에 적는다 — 7월에 적었더니 9월에 다칠 것을 미리 말했다 (실제로 겪음)
-      if (s.seasonNote) log(s, { icon: "🏥", title: "부상", tone: "bad", body: s.seasonNote });
+      if (s.seasonNote) log(s, { icon: "🏥", title: "부상", tone: "bad",
+        body: `${s.injury?.how ? `${s.injury.when ? `${s.injury.when}, ` : ""}${s.injury.how} ` : ""}${s.seasonNote}` });
       runTournament(s, rng, "LATE");
       const team = s.contract ? teamById(s.contract.teamId) : null;
       if (s.seasonLevel === "KBO" && team && s.seasonLine) {
@@ -3164,18 +3247,22 @@ export function advance(prev: GameState, action: Action): GameState {
         s.player.age += 1;
         s.year += 1;
         s.monthLines = null; s.halfLine = null; s.seasonLine = null;
-        s.postseason = null; s.teamRank = null; s.allStar = false; s.allStarGame = null; s.seasonNote = null;
+        s.postseason = null; s.teamRank = null; s.allStar = false; s.futuresStar = false; s.allStarGame = null; s.seasonNote = null; s.injury = null;
+        // 입대 전 해의 것이 전역한 해에 따라왔다 — 부대에 있던 7월에 "이달의 선수"가 붙었다 (실제로 겪음)
+        s.seasonRoleGames = null; s.potmMonths = null; s.pendingTransfers = null; s.transferRequested = false;
+        s.kboShare = 0; s.seasonByLevel = undefined; s.calledUpThisSeason = false; s.sangmuApplied = false;
         s.pendingTraining = null;
         s.phase = "MILITARY_SEASON";
       } else {
         log(s, {
           icon: "📪", title: "상무 불합격", tone: "bad",
-          body: "경쟁에서 밀려 선발되지 못했습니다. 내년에 다시 지원할 수 있습니다.",
+          body: "경쟁에서 밀려 선발되지 못했습니다."
+            + (canRetrySangmu(s) ? " 내년에 다시 지원할 수 있습니다." : " 더 이상 지원할 기회가 없습니다."),
         });
         notify(s, {
           icon: "📪", eyebrow: "Sangmu", title: "상무 불합격", tone: "bad",
           body: `선발 경쟁에서 밀렸습니다 (선발 확률 ${Math.round(odds * 100)}%). `
-            + (canVolunteer(s)
+            + (canRetrySangmu(s)
               ? `기회가 한 번 더 남았습니다. 놓치면 ${MILITARY_DEADLINE}세에 현역으로 갑니다.`
               : `더 이상 상무에 지원할 수 없습니다. ${MILITARY_DEADLINE}세가 되면 현역으로 갑니다.`),
         });
@@ -3276,6 +3363,16 @@ export function advance(prev: GameState, action: Action): GameState {
           note: s.military === "SANGMU" ? undefined : "야구를 떠나 있는 동안 기량이 떨어졌습니다.",
         });
         s.lastSeasonIndex = s.seasons.length - 1;
+        // 부대에 있어도 동기들은 한 해를 치른다 — 안 돌리니 전역 뒤로 줄곧 나보다 한 살 어렸다 (실제로 겪음).
+        // 주사위를 따로 써서 내 커리어의 흐름은 건드리지 않는다
+        if (s.rivals?.length) {
+          const own = new RNG((s.seed ^ (s.year * 7919)) >>> 0);
+          s.rivals = advanceRivals(s.rivals, own, s.year, leagueLeaders(own));
+          settleTitles([], line, s.rivals, TITLE_STAT);
+          for (const r of s.rivals.filter((x) => x.retiredYear === s.year)) {
+            log(s, { icon: "🎽", title: `동기 ${r.name} 은퇴`, tone: "neutral", body: `${r.epitaph ?? ""} 부대에서 소식을 들었습니다.`.trim() });
+          }
+        }
         s.player.age += 1;
         s.year += 1;
         bump();
@@ -3286,8 +3383,9 @@ export function advance(prev: GameState, action: Action): GameState {
       const wasSangmu = s.military === "SANGMU";
       s.military = "DONE";
       s.monthLines = null; s.seasonLine = null;
-      s.postseason = null; s.teamRank = null; s.allStar = false; s.allStarGame = null;
+      s.postseason = null; s.teamRank = null; s.allStar = false; s.futuresStar = false; s.allStarGame = null;
       s.pendingTraining = null;
+      s.ovrAtSeasonStart = overall(p);
       // 전반기는 부대에 있었으므로 기록이 없다
       s.halfLine = emptyLine(p.kind);
       // 스프링캠프를 건너뛰고 곧바로 시즌에 합류한다 (후반기만 뛸 수 있다)
@@ -3306,7 +3404,8 @@ export function advance(prev: GameState, action: Action): GameState {
       notify(s, {
         icon: "🎽", eyebrow: "Discharge", title: "전역 · 후반기 합류", tone: "epic",
         body: wasSangmu
-          ? "상무에서 실전 감각을 유지한 채 돌아왔습니다. 올스타 브레이크에 맞춰 1군에 합류합니다."
+          ? "상무에서 실전 감각을 유지한 채 돌아왔습니다. 올스타 브레이크에 맞춰 "
+            + (s.seasonLevel === "KBO" ? "1군에 합류합니다." : "2군에 합류해 콜업을 준비합니다.")
           : "18개월을 야구와 떨어져 지냈습니다. 몸을 끌어올리며 후반기부터 뛰게 됩니다.",
         change: [
           { label: "소속", from: wasSangmu ? "상무 야구단" : "현역 복무", to: `${s.seasonLevel === "KBO" ? "1군" : "2군"} ${s.seasonRole}` },
@@ -3327,6 +3426,8 @@ export function advance(prev: GameState, action: Action): GameState {
         const cap = MAX_SALARY;
         const next = clamp(success ? opt.onSuccess : opt.onFail, MIN_SALARY, cap);
         s.contract.salary = next;
+        // 다년 계약은 끝났다 — 남겨 두면 끝난 계약의 옵션이 해마다 정산된다 (실제로 겪음)
+        if (s.contract.remaining <= 0) s.contract = { ...s.contract, years: 1, incentivePerYear: 0, incentiveTerm: undefined };
         s.trust = clamp(s.trust + (success ? opt.trustOnSuccess : opt.trustOnFail), 0, 100);
         const diff = next - nego.previous;
         const change = `${formatMoney(nego.previous)} → ${formatMoney(next)} (${diff >= 0 ? "+" : "−"}${formatMoney(Math.abs(diff))})`;
@@ -3347,7 +3448,8 @@ export function advance(prev: GameState, action: Action): GameState {
             : `${opt.label} 결렬`;
         const icon = opt.id === "accept" ? (cut ? "📉" : "✍️") : success ? (cut ? "🩹" : "📈") : "📉";
         const body = !success
-          ? `요구가 받아들여지지 않아 제시액(${formatMoney(nego.offer)})보다 낮은 금액에 사인했습니다.`
+          ? next < nego.offer ? `요구가 받아들여지지 않아 제시액(${formatMoney(nego.offer)})보다 낮은 금액에 사인했습니다.`
+            : `요구가 받아들여지지 않았습니다. 금액은 ${next === nego.offer ? "구단이 처음 제시한 그대로" : formatMoney(next)}입니다.`
           : opt.id === "accept"
             ? cut
               ? "구단이 내민 삭감안을 그대로 받아들였습니다."
@@ -3356,6 +3458,7 @@ export function advance(prev: GameState, action: Action): GameState {
               ? `구단이 ${formatMoney(nego.offer)}까지 깎으려 했지만 ${formatMoney(next)}으로 막았습니다.`
               : cut
                 ? "요구는 통했지만 삭감 자체를 되돌리지는 못했습니다."
+                : diff === 0 ? "요구가 통해 올해 연봉을 지켰습니다."
                 : "성적을 근거로 한 요구가 받아들여졌습니다.";
 
         log(s, {
@@ -3386,19 +3489,20 @@ export function advance(prev: GameState, action: Action): GameState {
       const target = s.pendingTransfers?.find((t) => t.teamId === action.teamId);
       if (target && s.contract) {
         s.transferRequested = true;
-        const before = s.trust;
+        const before = s.trust, roleBefore = s.contract.role;
         if (rng.chance(target.odds)) {
           const from = teamById(s.contract.teamId);
           s.contract.teamId = target.teamId;
           leaveTeam(s);   // 새 팀에는 아는 얼굴도, 나를 아는 감독도 없다
           s.seasonGoal = null;   // 옛 구단이 건 목표로 새 구단이 평가하지 않는다
           s.contract.role = target.role;
+          s.seasonRole = target.role;
           s.trust = clamp(55 + rng.int(-5, 10), 0, 100);
           s.teammate = clamp(45 + rng.int(-5, 10), 0, 100);
           const to = teamById(target.teamId);
           log(s, {
             icon: "🔁", title: "이적 성사", tone: "good",
-            body: `${from.name} → ${to.name}. 새 팀에서 ${target.role}(으)로 시작합니다.`,
+            body: `${from.name} → ${to.name}. 새 팀은 ${target.level === "MINOR" ? "2군 " : ""}${target.role} 자리를 생각하고 있습니다. 개막 보직은 캠프에서 정해집니다.`,
           });
           notify(s, {
             icon: "🔁", eyebrow: "Transfer", title: "이적 성사", tone: "epic",
@@ -3406,7 +3510,7 @@ export function advance(prev: GameState, action: Action): GameState {
             body: `${to.name}이(가) 영입을 받아들였습니다. 새 유니폼을 입고 다음 시즌을 시작합니다.`,
             change: [
               { label: "소속", from: from.name, to: to.name },
-              { label: "예상 보직", from: s.contract.role === target.role ? "—" : s.contract.role, to: target.role },
+              { label: "예상 보직", from: roleBefore === target.role ? "—" : roleBefore, to: target.role },
             ],
           });
         } else {
@@ -3448,7 +3552,9 @@ export function advance(prev: GameState, action: Action): GameState {
           remaining: offer.years, role: offer.role,
           signingBonus: offer.signingBonus,
           incentivePerYear: Math.round(offer.incentive / Math.max(1, offer.years)),
+          incentiveTerm: offer.incentive > 0 ? offer.incentiveNote : undefined,
         };
+        s.seasonRole = offer.role;
         s.faUsed += 1;
         s.player.fame = clamp(s.player.fame + 5, 0, 100);
         if (moved) { s.trust = 55; s.teammate = clamp(s.teammate - 10, 0, 100); leaveTeam(s); }
@@ -3621,28 +3727,14 @@ export function advance(prev: GameState, action: Action): GameState {
   return s;
 }
 
-export { canVolunteer, isServing, sangmuOdds, SANGMU_MAX_TRIES, MILITARY_OPTIONS, MILITARY_DEADLINE, tournamentOf };
+export { canRetrySangmu, canVolunteer, isServing, sangmuOdds, SANGMU_MAX_TRIES, MILITARY_OPTIONS, MILITARY_DEADLINE, tournamentOf };
 export { legacyContext, secondLifeOptions, HOF_CUT, HOF_WAIT } from "./legacy";
 
 /* ------------------------------------------------------------------ */
 /* 통산 기록                                                            */
 /* ------------------------------------------------------------------ */
 
-/**
- * 레벨별 시즌 기록.
- *
- * 한 시즌에 1군·2군을 오갔다면 그 시즌은 **양쪽에 나뉘어 들어간다.**
- * 안 그러면 8월에 콜업돼 한 달을 1군에서 뛴 기록이 통째로 2군 기록이 되어버린다.
- */
-export function seasonsAtLevel(seasons: SeasonRecord[], level: LevelTag): SeasonRecord[] {
-  const out: SeasonRecord[] = [];
-  for (const s of seasons) {
-    const split = s.byLevel?.[level as "KBO" | "MINOR"];
-    if (split) out.push({ ...s, level, line: split });
-    else if (s.level === level) out.push(s);
-  }
-  return out;
-}
+export { seasonsAtLevel };
 
 export function careerTotals(seasons: SeasonRecord[], kind: "HITTER" | "PITCHER", level?: LevelTag) {
   const rows = level ? seasonsAtLevel(seasons, level) : seasons;

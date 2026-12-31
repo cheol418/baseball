@@ -252,7 +252,7 @@ export const ABILITIES: AbilityDef[] = [
   },
   {
     id: "quick_heal", name: "회복력", icon: "🔥",
-    desc: "부상 결장 기간이 25% 짧다", how: "심각한 부상에서 돌아와 WAR 3 이상",
+    desc: "부상 결장 기간이 25% 짧다", how: "심각한 부상을 겪고도 WAR 3 이상 시즌",
     effect: { missMul: 0.75 },
     gain: (c) => c.kbo.some((r) => (r.note ?? "").includes("심각")) && c.kbo.some((r) => r.line.war >= 3),
   },
@@ -281,7 +281,7 @@ export const ABILITIES: AbilityDef[] = [
   },
   {
     id: "fading", name: "노쇠 가속", icon: "💧", blue: true,
-    desc: "서른셋부터 낙폭이 20% 크다", how: "33세 이후 3년 연속 하락 · 최고의 25% 미만",
+    desc: "서른셋부터 낙폭이 20% 크다", how: "33세 이후 두 해 연속 하락 · 재작년의 25% 미만",
     effect: { declineMul: 1.2 },
     gain: (c) => {
       for (let i = 2; i < c.kbo.length; i++) {

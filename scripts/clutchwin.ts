@@ -28,11 +28,11 @@ for (let i = 0; i < 120; i++) {
   autoPlay(newGame(p, "DAG", i * 17), { duel: i % 2 ? anyDuel(i) : undefined,
     onStep: (g: GameState) => {
       const push = (stage: string, won: boolean | undefined, key: string,
-        c?: { walkoff?: boolean }, r?: { outcome: { title: string; body: string } }) => {
+        c?: { walkoff?: boolean; eyebrow?: string }, r?: { outcome: { title: string; body: string } }) => {
         if (!r || !c || seen.has(key)) return;
         seen.add(key);
         rows.push({
-          stage, won, walkoff: c.walkoff ?? false,
+          stage, won, walkoff: c.walkoff || /동점 9회말/.test(c.eyebrow ?? ""),
           title: r.outcome.title, text: `${r.outcome.title} ${r.outcome.body}`,
         });
       };

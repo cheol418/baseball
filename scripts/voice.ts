@@ -47,7 +47,7 @@ for (let i = 0; i < 84; i++) {
     college: i % 3 === 0,
     onStep: (g) => {
       (g.monthLines ?? []).forEach((m, k) => {
-        const t = formNote(m.line, judgeMonthForm(m.line, m.level), g.seed + k, /선발|에이스/.test(m.role), m.level);
+        const t = formNote(m.line, judgeMonthForm(m.line, m.level), g.seed + k, /선발|에이스/.test(m.role), m.level, { potm: m.potm });
         seen.note++;
         if (!t) fail("빈 한 줄평", m.level);
         if (wrong.test(t) && !(pit && /타자들이 방망이를/.test(t))) fail(`${kind} 한 줄평`, t);

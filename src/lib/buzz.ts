@@ -223,7 +223,7 @@ function headlineOf(f: Facts, c: BuzzCtx): string {
     if (f.avg >= 0.38) return `${who}, ${m} 타율 ${fmtAvg(f.avg)}의 맹타`;
     if (f.sb >= 8) return `${who}, ${m}에만 ${f.sb}도루… 발이 살아 있다`;
     if (f.ops >= 0.95) return `${who} ${m} OPS ${fmtAvg(f.ops)}, 중심을 잡았다`;
-    if (f.form === "slump") return `${who}, ${m} 타율 ${fmtAvg(f.avg)}… 길어지는 침묵`;
+    if (f.form === "slump") return `${who}, ${m} 타율 ${fmtAvg(f.avg)}… 식어버린 방망이`;
     if (f.form === "cold") return `${who}의 ${m}, 방망이가 무거웠다`;
     // 조건 하나에 제목 하나를 걸면 다섯 달 내리 같은 기사가 된다 — 그달에 맞는 것 가운데 고른다
     const fit = [
@@ -313,7 +313,7 @@ const HIT_SAY: Say[] = [
   { id: "h_cold1", text: "방망이가 좀 식었네", when: (f) => f.form === "cold" },
   { id: "h_cold2", text: "타이밍이 계속 늦는다", when: (f) => f.form === "cold" || f.form === "slump" },
   { id: "h_slump1", text: "이 정도면 좀 쉬게 해주는 게 낫지 않나", when: (f) => f.form === "slump" },
-  { id: "h_slump2", text: "잘할 때가 있었으니 또 올라오겠지", when: (f) => f.form === "slump" },
+  { id: "h_slump2", text: "바닥 찍었으니 이제 올라오겠지", when: (f) => f.form === "slump" },
   { id: "h_k1", text: "헛스윙이 너무 많아졌다", when: (f) => f.kRate >= 0.28 },
   { id: "h_hr0", text: "큰 타구가 좀처럼 안 나오는 달이네", when: (f) => f.played && f.hr === 0 && f.b2 + f.b3 <= 2 },
 
@@ -328,7 +328,7 @@ const HIT_SAY: Say[] = [
   { id: "h_few1", text: "몇 타석으로는 뭐라 말을 못 하겠다", when: (f) => !f.played && f.games > 0 },
   { id: "h_few2", text: "나올 때마다 반갑긴 한데 너무 가끔이다", when: (f) => !f.played && f.games > 0 },
   { id: "h_few3", text: "벤치에 있는 모습이 더 익숙한 달이었네", when: (f) => !f.played && f.games > 0 },
-  { id: "h_few4", text: "다음 달엔 더 자주 보자", when: (f) => !f.played && f.games > 0 },
+  { id: "h_few4", text: "좀 더 자주 보고 싶다", when: (f) => !f.played && f.games > 0 },
   { id: "h_few5", text: "타석이 쌓여야 감도 오지", when: (f) => !f.played && f.games > 0 },
 
   // --- 인지도 ---
@@ -397,7 +397,7 @@ const PIT_SAY: Say[] = [
   { id: "p_norm11", text: "삼진 하나 필요할 때 잡아주면 더 바랄 게 없다", when: (f) => f.form === "normal" && f.k9 < 7 },
 
   // --- 못한 달 ---
-  { id: "p_cold3", text: "다음 달에는 다른 모습 보여주겠지", when: (f) => f.form === "cold" || f.form === "slump" },
+  { id: "p_cold3", text: "곧 다른 모습 보여주겠지", when: (f) => f.form === "cold" || f.form === "slump" },
   { id: "p_cold4", text: "점수 주는 게 너무 쉬워 보인다", when: (f) => f.form === "cold" || f.form === "slump" },
   { id: "p_cold1", text: "공이 가운데로 몰린다", when: (f) => f.form === "cold" },
   { id: "p_cold2", text: "구속은 나오는데 맞아 나가네", when: (f) => f.form === "cold" && f.velocity >= 75 },
@@ -417,7 +417,7 @@ const PIT_SAY: Say[] = [
   { id: "p_few1", text: "몇 이닝으로는 뭐라 말을 못 하겠다", when: (f) => !f.played && f.games > 0 },
   { id: "p_few2", text: "나올 때마다 반갑긴 한데 너무 가끔이다", when: (f) => !f.played && f.games > 0 },
   { id: "p_few3", text: "불펜에서 몸만 풀다 끝난 달 같다", when: (f) => !f.starter && !f.played && f.games > 0 },
-  { id: "p_few4", text: "다음 달엔 더 자주 보자", when: (f) => !f.played && f.games > 0 },
+  { id: "p_few4", text: "좀 더 자주 보고 싶다", when: (f) => !f.played && f.games > 0 },
   { id: "p_few5", text: "던져야 감도 올라오지", when: (f) => !f.played && f.games > 0 },
 
   // --- 인지도 ---
@@ -438,7 +438,7 @@ const PIT_SAY: Say[] = [
   { id: "hint_pdur", hint: true, text: "공은 좋은데 몸이 오래 버텨줄지가 걱정이다",
     when: (f) => f.durability <= 58 },
   { id: "hint_oldctrl", hint: true, text: "구속은 떨어졌는데 제구로 버틴다 이게 연차지",
-    when: (f) => f.age >= 34 && f.control >= 80 && f.era <= 4.0 },
+    when: (f) => f.age >= 34 && f.velocity <= 70 && f.control >= 80 && f.era <= 4.0 },
 
   // --- 어그로 ---
   { id: "ag_p1", aggro: true, text: "상대 타선이 약했던 거지", when: (f) => f.form === "hot" || f.form === "peak" },
@@ -464,7 +464,7 @@ const MINOR_SAY: Say[] = [
   { id: "m_few1", text: "몇 경기 갖고는 판단이 안 된다", when: (f) => !f.played && f.games > 0 },
   { id: "m_few2", text: "2군이면 더 자주 나와야 할 텐데", when: (f) => !f.played && f.games > 0 },
   { id: "m_few3", text: "조금씩이라도 나오는 게 어디냐", when: (f) => !f.played && f.games > 0 },
-  { id: "m_few4", text: "다음 달엔 출전 명단에 자주 보이길", when: (f) => !f.played && f.games > 0 },
+  { id: "m_few4", text: "출전 명단에 더 자주 보이길", when: (f) => !f.played && f.games > 0 },
   { id: "m_few5", text: "실전 감각부터 찾자", when: (f) => !f.played && f.games > 0 },
   { id: "m_young", text: "어린 선수니까 이런 시간도 필요하다", when: (f) => f.age <= 22 },
   { id: "m_old", text: "이 나이에 2군은 마음이 급할 수밖에 없다", when: (f) => f.age >= 30 },
@@ -503,19 +503,19 @@ const TEAM_SAY: Record<string, Say[]> = {
     { id: "t_seo2", text: "이 넓은 구장에서 이 성적이면 환산해서 봐야 한다", when: (f) => f.hitter && (f.form === "hot" || f.form === "peak") },
   ],
   JAM: [
-    { id: "t_jam1", text: "우리는 원래 이런 선수 키워내는 팀이었다", when: (f) => f.age <= 24 && (f.form === "hot" || f.form === "peak") },
+    { id: "t_jam1", text: "우리 팀에서 크는 거 보는 맛이 있다", when: (f) => f.age <= 24 && (f.form === "hot" || f.form === "peak") },
     { id: "t_jam2", text: "발바닥 도장 제대로 찍었네", when: (f) => f.age <= 23 && f.form === "peak" },
   ],
   KHO: [
     { id: "t_kho1", text: "이건 영웅담에 한 줄 들어가야 된다", when: (f) => f.form === "peak" },
-    { id: "t_kho2", text: "제발 FA 때까지만 있어줘라", when: (f) => f.fame >= 65 && f.form === "hot" },
+    { id: "t_kho2", text: "제발 우리 팀에 오래 있어줘라", when: (f) => f.fame >= 65 && f.form === "hot" },
   ],
   INC: [
     { id: "t_inc1", text: "우리 구장은 치는 맛이 있지", when: (f) => f.hitter && f.hr >= 4 },
     { id: "t_inc2", text: "투수는 우리 구장에서 고생이 많다", when: (f) => !f.hitter && f.era >= 4.5 },
   ],
   SUW: [
-    { id: "t_suw1", text: "돈 쓴 보람이 있다", when: (f) => f.fame >= 60 && (f.form === "hot" || f.form === "peak") },
+    { id: "t_suw1", text: "표값이 하나도 안 아깝다", when: (f) => f.fame >= 60 && (f.form === "hot" || f.form === "peak") },
     { id: "t_suw2", text: "데이터로 보면 더 좋아질 선수다", when: (f) => f.form === "normal" || f.form === "hot" },
   ],
   DAJ: [

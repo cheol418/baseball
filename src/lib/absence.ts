@@ -18,6 +18,8 @@ export interface Absence {
   line: string;
   /** 언제 돌아오는가 — 통째로 빈 달에만 */
   back: string | null;
+  /** 어쩌다 — 빠지기 시작한 달에만 적는다. 달마다 되풀이하지 않는다 */
+  how: string | null;
 }
 
 const MONTHS = [...H1_MONTHS, ...H2_MONTHS].map((m) => m.label as string);
@@ -34,21 +36,39 @@ function causeOf(g: GameState, i: number): string {
   return g.monthWhy ? "지난 시즌 부상" : "덜 나은 몸";
 }
 
+function howOf(g: GameState, i: number): string | null {
+  const why = g.monthWhy, j = g.injury;
+  if (!why?.[i]) return null;
+  if (why[i] === "fresh") return j && (j.when === MONTHS[i] || (j.when === "개막 전" && i === 0)) ? j.how : null;
+  if (why.indexOf("before") !== i) return null;
+  return j?.before ?? (g.seasons[g.seasons.length - 1]?.level === "ARMY" ? "군 복무를 마치고 실전 감각을 되찾는 중입니다." : null);
+}
+
 export function absenceOf(g: GameState, monthLabel: string, games: number): Absence | null {
   const avail = g.monthAvail;
   const i = MONTHS.indexOf(monthLabel);
   if (!avail || i < 0 || (avail[i] ?? 1) >= 0.9) return null;
-  const cause = causeOf(g, i);
-  // 달력이 거의 0이어도 한 경기 나선 달이 있다 — 뛴 달에 "못 뛰었다"고 하지 않는다
-  if (avail[i] > OUT_ALL_MONTH || games > 0) return { full: false, cause, line: `${cause} 때문에 일부 경기만 뛰었습니다.`, back: null };
+  const cause = causeOf(g, i), how = howOf(g, i);
+  /**
+   * 통째로 빈 달인가. 치른 달은 **실제 경기 수**로 본다 — 달력이 0.11이어도 0경기면 못 뛴 달이고,
+   * 달력이 거의 0이어도 한 경기 나섰으면 뛴 달이다. 0경기인데 "일부 경기만 뛰었습니다"가 떴다 (실제로 겪음).
+   */
+  const empty = (k: number): boolean => {
+    if (k === i) return games === 0;
+    if ((avail[k] ?? 1) >= 0.9) return false;
+    const seen = g.monthLines?.find((m) => m.label === MONTHS[k]);
+    // 아직 안 온 달은 조금 넉넉히 비워 둔다 — "7월 복귀 예정"인데 7월도 0경기였다
+    return seen ? seen.line.g === 0 : avail[k] <= (k > i ? 0.25 : OUT_ALL_MONTH);
+  };
+  if (!empty(i)) return { full: false, cause, line: `${cause} 때문에 일부 경기만 뛰었습니다.`, back: null, how };
 
   let from = i, to = i;
-  while (from > 0 && avail[from - 1] <= OUT_ALL_MONTH && causeOf(g, from - 1) === cause) from--;
-  while (to < MONTHS.length - 1 && avail[to + 1] <= OUT_ALL_MONTH) to++;
+  while (from > 0 && empty(from - 1) && causeOf(g, from - 1) === cause) from--;
+  while (to < MONTHS.length - 1 && empty(to + 1)) to++;
   const nth = i - from + 1;
   return {
-    full: true, cause,
+    full: true, cause, how,
     line: nth === 1 ? `${cause} 때문에 한 경기도 나서지 못했습니다.` : `${cause} 재활이 ${nth}개월째 이어집니다.`,
-    back: to === MONTHS.length - 1 ? "정규시즌 안에는 복귀가 어렵습니다" : `${MONTHS[to + 1]} 복귀 예정`,
+    back: to === MONTHS.length - 1 ? "정규시즌은 이대로 마칩니다" : `${MONTHS[to + 1]} 복귀 예정`,
   };
 }

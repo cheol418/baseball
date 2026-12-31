@@ -2,7 +2,7 @@ import { RNG } from "./rng";
 import { styleOf } from "./player";
 import { isFranchiseRole, isRotationRole, roleTier } from "./roles";
 import { fmtIP, isHitterLine } from "./sim";
-import type { Cheer, GameState, Kind, SeasonGoal, SeasonRecord, StatLine, PitcherLine, HitterLine } from "./types";
+import type { Cheer, GameState, Kind, LevelTag, SeasonGoal, SeasonRecord, StatLine, PitcherLine, HitterLine } from "./types";
 
 /* ------------------------------------------------------------------ */
 /* 구단 시즌 목표                                                       */
@@ -69,8 +69,10 @@ export function makeSeasonGoal(s: GameState, rng: RNG): SeasonGoal | null {
     );
     // 지명타자는 글러브를 끼지 않는다 — 아래에서 제 몫의 목표를 따로 받는다
     else if (p.position !== "DH") pool.push(
-      { id: "war3d", label: "WAR 3.0 (수비형)", desc: "방망이보다 글러브로 3승을 만든다.", reward: 11, penalty: -6 },
-      { id: "avg275", label: "타율 .262", desc: "수비형이라도 규정타석(400타석)에서 타율 .262.", reward: 10, penalty: -6 },
+      style === "defense"
+        ? { id: "war3d", label: "WAR 3.0 (수비형)", desc: "방망이보다 글러브로 3승을 만든다.", reward: 11, penalty: -6 }
+        : { id: "war3d", label: "WAR 3.0", desc: "공격과 수비를 합쳐 팀에 3승을 보탠다.", reward: 11, penalty: -6 },
+      { id: "avg275", label: "타율 .262", desc: `${style === "defense" ? "수비형이라도 " : ""}규정타석(400타석)에서 타율 .262.`, reward: 10, penalty: -6 },
     );
     // 센터라인은 수비 부담이 커 타격 요구가 한 단계 낮다
     if (["C", "SS", "2B", "CF"].includes(p.position)) pool.push(
@@ -236,7 +238,8 @@ export function rollFeats(line: StatLine, level: string, rng: RNG): string[] {
     if (line.pa < 300) return out;
     // 사이클링히트 — 장타력과 주력이 함께 있어야 나온다
     const cycleP = (line.b3 * 0.006) + (line.b2 * 0.0008) + (line.hr * 0.0004);
-    if (rng.chance(Math.min(0.12, cycleP * 1.3))) out.push("사이클링 히트");
+    // 3루타 없이 사이클링 히트는 없다. 뺀 만큼은 3루타를 친 해에 얹는다
+    if (rng.chance(Math.min(0.12, cycleP * 2.6)) && line.b3 > 0) out.push("사이클링 히트");
     // 한 경기 4홈런
     if (line.hr >= 25 && rng.chance(Math.min(0.05, (line.hr - 24) * 0.004))) out.push("한 경기 4홈런");
     // 연속 경기 안타
@@ -275,6 +278,22 @@ const PIT_MARKS: [string, number[]][] = [
   ["이닝", [1000, 1500, 2000, 2500, 3000]],
 ];
 
+/**
+ * 레벨별 시즌 기록.
+ *
+ * 한 시즌에 1군·2군을 오갔다면 그 시즌은 **양쪽에 나뉘어 들어간다.**
+ * 안 그러면 8월에 콜업돼 한 달을 1군에서 뛴 기록이 통째로 2군 기록이 되어버린다.
+ */
+export function seasonsAtLevel(seasons: SeasonRecord[], level: LevelTag): SeasonRecord[] {
+  const out: SeasonRecord[] = [];
+  for (const s of seasons) {
+    const split = s.byLevel?.[level as "KBO" | "MINOR"];
+    if (split) out.push({ ...s, level, line: split });
+    else if (s.level === level) out.push(s);
+  }
+  return out;
+}
+
 const totalOf = (rows: SeasonRecord[], kind: Kind) => {
   const t: Record<string, number> = {};
   for (const r of rows) {
@@ -303,11 +322,9 @@ export function milestoneCheer(m: string): Cheer {
 
 /** 이번 시즌에 새로 넘어선 통산 이정표 */
 export function newMilestones(seasons: SeasonRecord[], kind: Kind): string[] {
-  const kbo = seasons.filter((r) => r.level === "KBO");
-  // 올해가 1군이 아니면 새로 넘은 것도 없다 — 작년 이정표를 또 발표했다 (실제로 겪음)
-  if (kbo.length < 1 || seasons[seasons.length - 1].level !== "KBO") return [];
-  const before = totalOf(kbo.slice(0, -1), kind);
-  const after = totalOf(kbo, kind);
+  // 통산표와 같은 셈이다 — 2군 기록까지 더해, 표에는 422개인데 "통산 500탈삼진"이 떴다 (실제로 겪음)
+  const before = totalOf(seasonsAtLevel(seasons.slice(0, -1), "KBO"), kind);
+  const after = totalOf(seasonsAtLevel(seasons, "KBO"), kind);
   const marks = kind === "HITTER" ? HIT_MARKS : PIT_MARKS;
   const out: string[] = [];
   for (const [label, steps] of marks) {
@@ -339,7 +356,7 @@ export interface AllTimeRank { label: string; value: number; rank: number }
 
 /** 통산 기록이 역대 몇 위인지 (10위 밖은 제외) */
 export function allTimeRanks(seasons: SeasonRecord[], kind: Kind): AllTimeRank[] {
-  const kbo = seasons.filter((r) => r.level === "KBO");
+  const kbo = seasonsAtLevel(seasons, "KBO");
   if (!kbo.length) return [];
   const t = totalOf(kbo, kind);
   const out: AllTimeRank[] = [];
@@ -361,7 +378,7 @@ export function nickname(s: GameState): string | null {
   const kbo = s.seasons.filter((r) => r.level === "KBO");
   if (kbo.length < 3) return null;
   const kind = s.player.kind;
-  const t = totalOf(kbo, kind);
+  const t = totalOf(seasonsAtLevel(s.seasons, "KBO"), kind);
   const mvp = kbo.reduce((a, r) => a + r.awards.filter((x) => x.includes("MVP")).length, 0);
   const rings = kbo.filter((r) => r.champion).length;
   const gold = s.intlResults.some((r) => r.medal === "금");

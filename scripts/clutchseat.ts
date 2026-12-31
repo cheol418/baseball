@@ -77,11 +77,11 @@ for (let i = 0; i < 120; i++) {
         const from = ORIGIN.get(m.clutchSituation.eyebrow);
         // 장면 고르는 쪽의 판단을 그대로 되묻지 않는다 — 앞 달을 여기서 따로 본다
         const prev = year[year.findIndex((x) => x.label === m.label) - 1] ?? null;
-        const ctx = { ...sceneContext(g), hasKbo: prev?.level === "KBO" && m.level === "MINOR", injured: !!prev && prev.g === 0 };
+        const ctx = { ...sceneContext(g, undefined, undefined, m.label, m.line), hasKbo: prev?.level === "KBO" && m.level === "MINOR", injured: !!prev && prev.g === 0 };
         if (from) {
           rows.push({
-            level: m.level, role: m.role, eyebrow: m.clutchSituation.eyebrow, from, month: m.label,
-            ...ctx,
+            level: m.level, role: m.role, eyebrow: m.clutchSituation.eyebrow, from,
+            ...ctx, month: m.label,
           });
         }
       }

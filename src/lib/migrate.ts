@@ -58,6 +58,7 @@ export function migrateSave(raw: unknown): GameState | null {
   // 달별 가동률 — 없으면 전 달 만근으로 본다
   def("monthAvail", null);
   def("monthWhy", null);
+  def("injury", null);
   def("rehab", false);
   def("seasonUsage", 0);
   // 특수능력 — 구버전 세이브는 빈 채로 시작하고 조건을 만족하면 그때 붙는다
@@ -91,6 +92,7 @@ export function migrateSave(raw: unknown): GameState | null {
   def("seasonRole", null);
   def("seasonAvailability", 1);
   def("allStar", false);
+  def("futuresStar", false);
   def("allStarGame", null);
   def("seasonGoal", null);
   def("pendingTrade", null);

@@ -45,7 +45,7 @@ for (let i = 0; i < N; i++) {
     const bad =
       (kindOf === "SIDE" && (says.includes("밀렸") || says.includes("인정받아")))
       || (kindOf === "DOWN" && !says.includes("밀렸"))
-      || (kindOf === "UP" && !says.includes("인정받아"));
+      || (kindOf === "UP" && !says.includes("올라섰"));
     if (bad) { wrong++; if (wrong <= 5) console.log(`  어긋남: [${l.title}] ${says}`); }
   }
 }

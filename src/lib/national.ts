@@ -238,15 +238,41 @@ export function simTournament(
   const pushGroup = (winRate: number) => {
     for (const st of groupish) bracket.push({ stage: st, won: rng.chance(winRate) });
   };
+  /**
+   * 조별 성적과 진출 여부를 맞춘다 — 전승인데 떨어지고 전패인데 결승에 갔다 (실제로 겪음).
+   * 마지막 경기부터 뒤집는다. 난수는 더 쓰지 않는다.
+   */
+  const fitGroup = (kind: StageKind, min: number, max: number) => {
+    const list = bracket.filter((x) => x.stage.kind === kind);
+    let w = list.filter((x) => x.won).length;
+    for (const x of [...list].reverse()) {
+      if (w < min && !x.won) { x.won = true; w++; }
+      else if (w > max && x.won) { x.won = false; w--; }
+    }
+  };
+  const groups = full.filter((x) => x.kind === "GROUP").length, supers = groupish.length - groups;
+  /** 올림픽 — 녹아웃을 이기면 바로 준결승이고, 졌을 때만 패자부활전을 치른다 */
+  const pushKnockout = (final: boolean) => {
+    const second = !bracket.every((x) => x.won);
+    for (const st of knockout) {
+      if (st.name === "패자부활전" && !second) continue;
+      const lose = st === knockout[knockout.length - 1] ? !final : second && st.name === "녹아웃 스테이지";
+      bracket.push({ stage: st, won: !lose });
+    }
+  };
 
   if (rank <= 2) {
     pushGroup(0.72);
-    for (const st of knockout) bracket.push({ stage: st, won: true });
+    fitGroup("GROUP", Math.ceil(groups / 2), groups);
+    fitGroup("SUPER", Math.ceil(supers / 2), supers);
+    pushKnockout(true);
     bracket.push({ stage: finalStage, won: rank === 1 });
   } else if (rank <= 4) {
     pushGroup(0.66);
+    fitGroup("GROUP", Math.ceil(groups / 2), groups);
+    fitGroup("SUPER", 0, supers - 1);
     // 준결승(마지막 녹아웃)에서 진다
-    knockout.forEach((st, i) => bracket.push({ stage: st, won: i < knockout.length - 1 }));
+    pushKnockout(false);
     if (HAS_BRONZE_GAME[t.id]) {
       bracket.push({ stage: { name: "3·4위전", kind: "FINAL" }, won: rank === 3 });
     }
@@ -255,6 +281,7 @@ export function simTournament(
     for (const st of full.filter((x) => x.kind === "GROUP")) {
       bracket.push({ stage: st, won: rng.chance(0.38) });
     }
+    fitGroup("GROUP", 0, Math.floor(groups / 2));
   }
 
   const pool = rng.shuffle(RIVALS[t.id]);
@@ -361,6 +388,11 @@ export function canVolunteer(s: GameState): boolean {
   return s.military === "PENDING"
     && s.player.age >= 22 && s.player.age < MILITARY_DEADLINE
     && (s.sangmuTries ?? 0) < SANGMU_MAX_TRIES;
+}
+
+/** 올해 떨어져도 내년에 또 지원할 수 있는가 — 스물일곱이면 내년은 입영 통지다 */
+export function canRetrySangmu(s: GameState): boolean {
+  return s.military === "PENDING" && s.player.age + 1 < MILITARY_DEADLINE && (s.sangmuTries ?? 0) < SANGMU_MAX_TRIES;
 }
 
 /**

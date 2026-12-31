@@ -141,22 +141,26 @@ export interface SceneContext {
   injured: boolean;
   /** 올해 지금까지의 승·세이브·홈런 — "20승 도전"은 그만큼 이긴 해에만 */
   w: number; sv: number; hr: number;
-  /** 통산 세이브 (올해 제외) */
-  careerSv: number;
+  /** 올해 지금까지의 경기 수 */
+  g: number;
+  /** 무슨 달인가 · 그 달의 기록 — "방금 담장을 넘겼습니다"는 홈런을 친 달에만 */
+  month: string;
+  now: { g: number; h: number; hr: number; hbp: number };
 }
 
 /** 바로 앞 달과 견준 지금의 처지 */
 export interface Turn { justDown: boolean; justBack: boolean }
 
-export function sceneContext(s: GameState, soFar?: StatLine, turn: Turn = { justDown: false, justBack: false }): SceneContext {
-  const now = (soFar ?? {}) as Partial<HitterLine & PitcherLine>;
+export function sceneContext(s: GameState, soFar?: StatLine, turn: Turn = { justDown: false, justBack: false }, month = "", mine?: StatLine): SceneContext {
+  const now = (soFar ?? {}) as Partial<HitterLine & PitcherLine>, cur = (mine ?? {}) as Partial<HitterLine>;
   const pro = s.seasons.filter((r) => r.level === "KBO" || r.level === "MINOR");
   return {
     hasKbo: turn.justDown,
     hasFormerTeam: !!s.contract && pro.some((r) => r.teamId !== s.contract!.teamId),
     injured: turn.justBack,
     w: now.w ?? 0, sv: now.sv ?? 0, hr: now.hr ?? 0,
-    careerSv: s.seasons.reduce((a, r) => a + (r.level === "KBO" ? ((r.line as PitcherLine).sv ?? 0) : 0), 0),
+    g: now.g ?? 0, month,
+    now: { g: cur.g ?? 0, h: cur.h ?? 0, hr: cur.hr ?? 0, hbp: cur.hbp ?? 0 },
   };
 }
 
@@ -169,13 +173,13 @@ const HIT_SCENES: Scene[] = [
   { eyebrow: "7회 1사 만루", title: "병살만은 안 된다", body: "한 점만 나면 흐름이 넘어옵니다. 내야는 전진 수비입니다." },
   { eyebrow: "더블헤더 2차전 9회", title: "긴 하루의 끝", body: "다리가 무겁습니다. 그래도 타석은 돌아왔습니다." },
   { eyebrow: "4타수 무안타 · 9회", title: "오늘을 지우는 한 번", body: "오늘 네 번 모두 침묵했습니다. 마지막 기회입니다." },
-  { eyebrow: "20경기 연속 안타 도전", title: "기록이 걸린 타석", body: "오늘 안타가 없습니다. 이번이 마지막 타석입니다." },
+  { eyebrow: "20경기 연속 안타 도전", title: "기록이 걸린 타석", body: "오늘 안타가 없습니다. 이번이 마지막 타석입니다.", requires: (c) => c.g >= 20 && c.now.g > 0 && c.now.h >= c.now.g * 0.95 },
   { eyebrow: "홈런 1개 차 · 시즌 최종전", title: "타이틀이 걸렸다", body: "홈런왕 경쟁자와 한 개 차이. 오늘이 마지막 경기입니다.", when: "FINALE", requires: (c) => c.hr >= 25 },
   { eyebrow: "친정팀 상대 첫 타석", title: "떠나온 자리에서", body: "한때 입던 유니폼을 상대로 섭니다. 3루 관중석이 조용합니다.", requires: (c) => c.hasFormerTeam },
   { eyebrow: "우천 중단 뒤 재개 · 8회", title: "두 시간을 기다린 타석", body: "몸이 식었습니다. 그래도 상황은 그대로 남아 있습니다." },
-  { eyebrow: "빈볼 직후 타석", title: "맞고 나서 다시 선다", body: "앞 타석에서 등에 공을 맞았습니다. 더그아웃이 날이 서 있습니다." },
+  { eyebrow: "빈볼 직후 타석", title: "맞고 나서 다시 선다", body: "앞 타석에서 등에 공을 맞았습니다. 더그아웃이 날이 서 있습니다.", requires: (c) => c.now.hbp > 0 },
   { eyebrow: "은사 은퇴 경기 · 9회", title: "보내드리는 한 타석", body: "오늘로 유니폼을 벗는 노장이 더그아웃에서 보고 있습니다." },
-  { eyebrow: "1위 팀과 3연전 마지막", title: "승차를 줄일 기회", body: "여기서 이기면 1경기 차, 지면 3경기 차입니다." },
+  { eyebrow: "1승 1패 뒤 3연전 마지막", title: "위닝시리즈가 걸렸다", body: "앞선 두 경기를 나눠 가졌습니다. 오늘 이긴 쪽이 웃고 돌아갑니다." },
   { eyebrow: "9회말 1사 1·2루", title: "한 점만 따라가면 동점", body: "한 점 차 9회말. 여기서 지면 오늘은 끝입니다.", walkoff: true },
   { eyebrow: "연장 12회말 2사", title: "더 이상 던질 투수가 없다", body: "양 팀 불펜이 모두 비었습니다. 이 이닝이 마지막입니다.", walkoff: true },
   { eyebrow: "3연전 싹쓸이 앞둔 9회말", title: "쓸어담을 기회", body: "두 경기를 먼저 가져왔습니다. 오늘까지면 완벽한 주말입니다.", walkoff: true },
@@ -186,12 +190,12 @@ const HIT_SCENES: Scene[] = [
   { eyebrow: "무더위 속 낮경기", title: "땀이 눈에 들어온다", body: "체감 35도. 다리가 무겁습니다.", when: "SUMMER" },
   { eyebrow: "타순이 3번으로 바뀐 날", title: "새로 받은 자리", body: "감독이 타순을 바꿨습니다. 왜 그랬는지 보여줘야 합니다." },
   { eyebrow: "2사 후 연속 출루 뒤", title: "이어받은 자리", body: "두 명이 연달아 나갔습니다. 여기서 끊기면 아쉽습니다." },
-  { eyebrow: "시즌 100번째 경기", title: "긴 여름의 한가운데", body: "몸도 마음도 반쯤 지쳤습니다. 순위 싸움은 지금부터입니다.", when: "SUMMER" },
+  { eyebrow: "시즌 100번째 경기", title: "긴 여름의 한가운데", body: "몸도 마음도 반쯤 지쳤습니다. 순위 싸움은 지금부터입니다.", when: "SUMMER", requires: (c) => c.month === "8월" },
   { eyebrow: "올해 마지막 홈경기", title: "홈 팬 앞의 인사", body: "우리 구장에서 치르는 마지막 경기입니다. 스탠드가 가득 찼습니다.", when: "FINALE" },
   { eyebrow: "5회 2사 주자 없음", title: "혼자 만들어야 한다", body: "누구도 도와줄 수 없는 상황입니다." },
   { eyebrow: "감독 퇴장 직후", title: "어수선한 더그아웃", body: "판정에 항의하던 감독이 나갔습니다. 분위기가 날카롭습니다." },
   { eyebrow: "상대 투수 교체 직후", title: "바뀐 상대", body: "불펜이 급하게 올라왔습니다. 아직 몸이 덜 풀렸습니다." },
-  { eyebrow: "홈런 친 다음 이닝", title: "한 번 더", body: "방금 담장을 넘겼습니다. 상대 벤치가 움직이기 시작합니다." },
+  { eyebrow: "홈런 친 다음 이닝", title: "한 번 더", body: "방금 담장을 넘겼습니다. 상대 벤치가 움직이기 시작합니다.", requires: (c) => c.now.hr > 0 },
   { eyebrow: "만원 관중 주말 경기", title: "가득 찬 스탠드", body: "3루 쪽까지 빈자리가 없습니다." },
 ];
 
@@ -226,7 +230,7 @@ const MINOR_SCENES: Scene[] = [
   { eyebrow: "재활 경기 마지막 날", title: "몸은 다 만들었다", body: "오늘을 무사히 넘겨야 1군 이야기를 꺼낼 수 있습니다.", requires: (c) => c.injured },
   { eyebrow: "관중 200명 앞에서", title: "아무도 보지 않아도", body: "빈 스탠드입니다. 그래도 기록은 남습니다." },
   { eyebrow: "강등 첫 경기", title: "내려온 자리에서", body: "어제까지 1군이었습니다. 다시 올라가려면 여기서 시작해야 합니다.", requires: (c) => c.hasKbo },
-  { eyebrow: "퓨처스 올스타 출전", title: "2군의 간판", body: "이 무대에서 잘하면 1군 코칭스태프의 눈에 듭니다.", when: "SUMMER" },
+  { eyebrow: "퓨처스 올스타 출전", title: "2군의 간판", body: "이 무대에서 잘하면 1군 코칭스태프의 눈에 듭니다.", when: "SUMMER", requires: (c) => c.month === "7월" },
   { eyebrow: "퓨처스 9회말 동점", title: "끝내면 집에 간다", body: "긴 원정의 마지막 경기입니다.", walkoff: true },
   { eyebrow: "1군에서 내려온 선수와 같은 타순", title: "나란히 선 자리", body: "어제까지 1군에 있던 선수가 앞에 섭니다." },
   { eyebrow: "퓨처스 시즌 마지막 경기", title: "올해 마지막 기회", body: "이 경기가 끝나면 마무리캠프 명단이 나옵니다.", when: "FINALE" },
@@ -252,7 +256,7 @@ const COLLEGE_SCENES: Scene[] = [
   { eyebrow: "대학 전국대회 준결승", title: "다시 증명할 차례", body: "고교 때 받지 못한 평가를 뒤집을 기회입니다." },
   { eyebrow: "프로 스카우트 앞에서", title: "보고 있는 눈이 많다", body: "이 경기 하나로 지명 순위가 달라집니다." },
   { eyebrow: "4학년 마지막 대회", title: "이번이 아니면 없다", body: "여기서 못 보여주면 지명을 못 받을 수도 있습니다." },
-  { eyebrow: "고교 동기와 맞대결", title: "먼저 프로로 간 친구", body: "같이 뛰던 동기는 이미 1군에 있습니다. 오늘 상대는 그 학교입니다." },
+  { eyebrow: "고교 동기의 소식을 들은 날", title: "먼저 프로로 간 친구", body: "같이 뛰던 동기는 먼저 프로에 갔습니다. 여기서 따라잡아야 합니다." },
   { eyebrow: "전국대회 개막전", title: "긴 시즌의 첫 경기", body: "지난해 우승팀과 맞붙습니다." },
   { eyebrow: "준결승 9회말 2사", title: "마지막 공격", body: "지면 4강에서 끝납니다.", walkoff: true },
   { eyebrow: "지명 앞둔 마지막 대회", title: "이름을 남겨야 한다", body: "이 대회 성적이 보고서의 마지막 줄이 됩니다." },
@@ -273,10 +277,10 @@ const PIT_SCENES_RP: Scene[] = [
   { eyebrow: "7회 1사 1·2루 승계", title: "남이 만든 불", body: "앞 투수가 주자를 두고 내려갔습니다." },
   { eyebrow: "동점 8회 등판", title: "내주면 끝이다", body: "여기서 무너지면 그대로 역전당합니다." },
   { eyebrow: "이틀 쉬고 9회", title: "팔이 가볍다", body: "오랜만에 충분히 쉬었습니다." },
-  { eyebrow: "2점 차 9회 2사 1·2루", title: "마지막 한 명", body: "동점 주자가 2루에 있습니다. 하나만 더 잡으면 끝납니다." },
+  { eyebrow: "2점 차 9회 2사 1·2루", title: "마지막 한 명", body: "동점 주자까지 나가 있습니다. 하나만 더 잡으면 끝납니다." },
   { eyebrow: "선발 조기 강판 직후", title: "길게 먹어야 한다", body: "2회에 불이 났습니다. 오래 버텨줘야 합니다." },
   { eyebrow: "라이벌전 8회 등판", title: "야유 속에서", body: "원정 관중이 일어나 소리를 지릅니다." },
-  { eyebrow: "처음 받은 세이브 기회", title: "처음 맡는 9회", body: "마무리 자리를 오늘 처음 받았습니다. 벤치가 지켜봅니다.", requires: (c) => c.careerSv + c.sv <= 1 },
+  { eyebrow: "마무리가 쉬는 날", title: "오늘은 내가 뒷문", body: "마무리가 연투로 쉽니다. 벤치가 9회를 맡겼습니다." },
   { eyebrow: "1사 만루 구원 등판", title: "아웃 카운트는 둘", body: "실점 없이 막으면 오늘의 주인공이 됩니다." },
   { eyebrow: "더블헤더 2차전 8회", title: "긴 하루의 끝", body: "오늘만 두 번째 경기입니다. 몸이 무겁습니다." },
   { eyebrow: "우천 중단 뒤 재개 · 9회", title: "두 시간을 기다렸다", body: "몸이 식었습니다. 다시 풀 시간은 없습니다." },
@@ -361,7 +365,7 @@ const HIT_SAY: Record<string, Partial<Record<Mood, Framing[]>>> = {
       { label: "방망이를 돌린다", desc: "생각을 줄이고 팔로만 간다. 맞으면 상황이 통째로 바뀐다." },
     ],
     기본: [
-      { label: "초구부터 노린다", desc: "가장 좋은 공 하나를 노려 크게 휘두른다. 성공하면 경기를 끝내지만, 빗나가면 허무하게 끝난다." },
+      { label: "초구부터 노린다", desc: "가장 좋은 공 하나를 노려 크게 휘두른다. 맞으면 크지만, 빗나가면 허무하게 끝난다." },
       { label: "풀스윙한다", desc: "타이밍만 맞으면 넘어간다. 맞히는 건 그다음 문제다." },
       { label: "실투를 노린다", desc: "한가운데로 몰리는 공은 반드시 하나 온다. 그것만 노린다." },
       { label: "세게 간다", desc: "힘껏 돌린다. 맞으면 크고, 빗나가면 그걸로 끝이다." },
@@ -461,7 +465,7 @@ const PIT_SAY: Record<string, Partial<Record<Mood, Framing[]>>> = {
     ],
     무대: [
       { label: "여기서 보여준다", desc: "이런 자리에서 기억되는 건 공 하나다. 가장 좋은 걸 던진다." },
-      { label: "가진 걸 다 쓴다", desc: "아껴 둘 다음 이닝이 없다. 지금 제일 좋은 공을 던진다." },
+      { label: "가진 걸 다 쓴다", desc: "아낄 때가 아니다. 지금 제일 좋은 공을 던진다." },
       { label: "피하지 않는다", desc: "이런 무대에서 도망간 투수는 그걸로 기억된다." },
     ],
     위기: [
@@ -509,7 +513,7 @@ const PIT_SAY: Record<string, Partial<Record<Mood, Framing[]>>> = {
     무대: [
       { label: "수비를 믿는다", desc: "혼자 잡으려 하지 않는다. 뒤에 아홉이 있다." },
       { label: "굴려서 잡는다", desc: "삼진은 멋있지만 공이 많이 든다. 땅볼 하나면 똑같다." },
-      { label: "공 개수를 아낀다", desc: "길게 가야 하는 날이다. 초구부터 맞혀 잡는다." },
+      { label: "공 개수를 아낀다", desc: "삼진 욕심을 버린다. 초구부터 맞혀 잡는다." },
     ],
     위기: [
       { label: "병살을 유도한다", desc: "낮게 떨어뜨려 땅볼을 만든다. 한 번에 두 개를 잡을 수도, 한 점을 내줄 수도 있다." },
@@ -596,6 +600,7 @@ function basesOf(sc: { eyebrow: string; title: string; body: string }): Bases {
 }
 const sayFits = (f: Framing, b: Bases): boolean => {
   const t = `${f.label} ${f.desc}`;
+  if (!b.twoOut && /마지막 아웃|경기가 끝난다/.test(t)) return false;
   if (b.overtime && /연장은 없다/.test(t)) return false;
   if (b.empty && /주자|병살|밀어내기|한 점을 내줄|한 점만|결승점/.test(t)) return false;
   if (!b.first && /병살/.test(t)) return false;
@@ -855,7 +860,7 @@ const COLLEGE_SCENES_P: Scene[] = [
   { eyebrow: "대학 전국대회 준결승", title: "다시 증명할 차례", body: "고교 때 받지 못한 평가를 뒤집을 기회입니다." },
   { eyebrow: "프로 스카우트 앞에서", title: "스피드건이 켜져 있다", body: "이 한 구의 구속으로 지명 순위가 달라집니다." },
   { eyebrow: "4학년 마지막 대회", title: "이번이 아니면 없다", body: "여기서 못 보여주면 지명을 못 받을 수도 있습니다." },
-  { eyebrow: "고교 동기와 맞대결", title: "먼저 프로로 간 친구", body: "같이 뛰던 동기는 이미 1군에 있습니다. 오늘 상대는 그 학교입니다." },
+  { eyebrow: "고교 동기의 소식을 들은 날", title: "먼저 프로로 간 친구", body: "같이 뛰던 동기는 먼저 프로에 갔습니다. 여기서 따라잡아야 합니다." },
   { eyebrow: "전국대회 개막 선발", title: "긴 시즌의 첫 마운드", body: "지난해 우승팀과 맞붙습니다." },
   { eyebrow: "지명 앞둔 마지막 등판", title: "이름을 남겨야 한다", body: "이 대회 성적이 보고서의 마지막 줄이 됩니다." },
   { eyebrow: "대학 리그 라이벌전 선발", title: "매년 지는 상대", body: "3년 동안 한 번도 이겨보지 못했습니다." },
@@ -870,7 +875,7 @@ const MINOR_SCENES_P: Scene[] = [
   { eyebrow: "재활 등판 마지막 날", title: "팔은 다 만들었다", body: "오늘을 무사히 넘겨야 1군 이야기를 꺼낼 수 있습니다.", requires: (c) => c.injured },
   { eyebrow: "관중 200명 앞에서", title: "아무도 보지 않아도", body: "빈 스탠드입니다. 그래도 기록은 남습니다." },
   { eyebrow: "강등 첫 등판", title: "내려온 자리에서", body: "어제까지 1군이었습니다. 다시 올라가려면 여기서 시작해야 합니다.", requires: (c) => c.hasKbo },
-  { eyebrow: "퓨처스 올스타 등판", title: "2군의 별들", body: "이 무대에서 잘하면 1군 코칭스태프의 눈에 듭니다.", when: "SUMMER" },
+  { eyebrow: "퓨처스 올스타 등판", title: "2군의 별들", body: "이 무대에서 잘하면 1군 코칭스태프의 눈에 듭니다.", when: "SUMMER", requires: (c) => c.month === "7월" },
   { eyebrow: "퓨처스 연장 10회 마운드", title: "끊어야 집에 간다", body: "긴 원정의 마지막 경기입니다.", relief: true },
   { eyebrow: "1군에서 내려온 투수와 같은 불펜", title: "나란히 앉은 자리", body: "어제까지 1군에 있던 투수가 옆에 앉아 있습니다.", relief: true },
   { eyebrow: "퓨처스 시즌 마지막 등판", title: "올해 마지막 기회", body: "이 경기가 끝나면 마무리캠프 명단이 나옵니다.", when: "FINALE" },
@@ -939,7 +944,7 @@ function withPerks(s: GameState, opts: ClutchOption[], tags: readonly ClutchTag[
  */
 function sceneTags(sc: Scene): ClutchTag[] {
   if (sc.tags) return [...sc.tags, ...(sc.walkoff ? (["끝내기"] as ClutchTag[]) : [])];
-  const t = `${sc.eyebrow} ${sc.title} ${sc.body}`;
+  const t = `${sc.eyebrow} ${sc.title} ${sc.body}`.replace("세이브가 아닌", "");
   const out: ClutchTag[] = [];
   if (t.includes("만루")) out.push("만루");
   if (sc.walkoff) out.push("끝내기");
@@ -1090,7 +1095,7 @@ function pickScene(
       : isRotationRole(role) ? PIT_SCENES_SP : PIT_SCENES_RP;
   // 마무리는 9회 언저리에만 나온다 — 7회 승계나 2회 조기 강판 뒤는 남의 일이다
   const pool = role !== "마무리" ? whole.filter((sc) => !sc.relief || !isRotationRole(role))
-    : whole.filter((sc) => !/7회|조기 강판|처음 맡는/.test(`${sc.eyebrow}${sc.title}`));
+    : whole.filter((sc) => !/7회|조기 강판|마무리가 쉬는/.test(`${sc.eyebrow}${sc.title}`));
   const fit = pool.filter((sc) => sceneFits(sc, ctx, when));
   return rng.pick(fit.length ? fit : pool.filter((sc) => !sc.when && !sc.requires));
 }
@@ -1110,9 +1115,11 @@ export function fitClutchScene(
   /** 올해 이 달까지의 기록 */
   soFar?: StatLine,
   turn?: Turn,
+  /** 그 달의 기록 */
+  thisMonth?: StatLine,
 ): Clutch {
   const hitter = s.player.kind === "HITTER";
-  const scene = pickScene(hitter, level, role, rng, sceneContext(s, soFar, turn), when);
+  const scene = pickScene(hitter, level, role, rng, sceneContext(s, soFar, turn, c.monthLabel, thisMonth), when);
   /**
    * 장면을 갈아 끼우면 **버튼과 태그도 같이 갈아 끼운다.**
    * 글만 바꿨더니 만루가 아닌 장면에 "밀어내기" 버튼이 붙고, 특수능력 보정도
@@ -1189,7 +1196,8 @@ export function rollClutch(
 function duelOutcome(end: DuelEnd, c: Clutch, hitter: boolean, deg: number): ClutchOutcome {
   const b = basesOf(c);
   const of = (pool: Record<string, ClutchOutcome[]>, axis: string, id: string, swap: Partial<ClutchOutcome> = {}) => {
-    const o = { ...fitOutcome(pool[axis].find((x) => x.id === id)!, c), ...swap };
+    const fit = { ...fitOutcome(pool[axis].find((x) => x.id === id)!, c), ...swap };
+    const o = { ...fit, ...tiedOutcome(fit, c) };
     return hitter ? { ...o, title: toward(o.title, deg), body: toward(o.body, deg) } : o;
   };
   // 1루가 비어 있으면 병살이 안 된다
@@ -1276,7 +1284,7 @@ export function resolveClutch(c: Clutch, optionId: string, s: GameState, rng: RN
  * 주자 수만큼 들어온다 — 화면에 주자 둘이 서 있는데 홈런이 2타점이면 안 된다.
  * 타점은 WAR에 안 들어가고, 자책은 홈런을 맞은 때만 주자를 따른다.
  */
-function statOf(o: ClutchOutcome, b: Bases): ClutchOutcome["stat"] {
+function statOf(o: ClutchOutcome, b: Bases, lastChance = false): ClutchOutcome["stat"] {
   switch (o.id) {
     case "walkoff": case "hr": case "read_hit": return { ...o.stat, rbi: b.n + 1 };
     case "clutch2": case "read_2b": return b.empty ? { ...o.stat, rbi: 0, r: 1 } : { ...o.stat, rbi: b.n };
@@ -1287,7 +1295,9 @@ function statOf(o: ClutchOutcome, b: Bases): ClutchOutcome["stat"] {
     case "ground_bb": case "tempo_bb": return b.loaded ? { ...o.stat, er: 1 } : o.stat;
     // 주자가 없으면 "그 뒤로도 맞아 석 점"이다
     case "hr_allow": return b.empty ? o.stat : { ...o.stat, er: b.n + 1 };
-    case "tempo_read": return b.n === 1 ? { ...o.stat, er: 1 } : o.stat;
+    case "tempo_read": return b.n === 1 || lastChance ? { ...o.stat, er: 1 } : o.stat;
+    // 한 점이면 경기가 끝나는 자리다 — 잘 막은 결과로 점수를 줄 수는 없다
+    case "ground_out": return lastChance ? { ...o.stat, er: 0 } : o.stat;
     default: return o.stat;
   }
 }
@@ -1391,7 +1401,9 @@ function sceneOutcome(
  * 넉 점 앞선 자리에서 맞은 석 점은 역전이 아니다 (둘 다 실제로 겪음).
  */
 function gapOutcome(o: ClutchOutcome, c: Clutch): Partial<Pick<ClutchOutcome, "title" | "body">> | null {
-  const said = `${c.eyebrow} ${c.title} ${c.body}`.match(/(\d+|한|두) ?점 차/)?.[1];
+  const text = `${c.eyebrow} ${c.title} ${c.body}`;
+  // "동점 주자가 2루에"는 한 점 차라는 말이다
+  const said = text.match(/(\d+|한|두) ?점 차/)?.[1] ?? (/동점 주자가 \d루/.test(text) ? "한" : undefined);
   if (!said || c.teamWon === false) return null;
   const gap = said === "한" ? 1 : said === "두" ? 2 : +said, rbi = o.stat.rbi ?? 0, er = o.stat.er ?? 0;
   if (o.id === "single" && rbi && rbi <= gap) return rbi === gap
@@ -1404,6 +1416,25 @@ function gapOutcome(o: ClutchOutcome, c: Clutch): Partial<Pick<ClutchOutcome, "t
   return null;
 }
 
+/** 한 점만 주면 그대로 끝나는 마운드 — 상대의 9회말 */
+const suddenDeath = (c: Clutch) => /동점 9회말/.test(c.eyebrow) && !c.walkoff;
+
+/**
+ * **동점에서** 준 점수는 역전이 아니라 앞서가는 점수고, 상대의 9회말이면 거기서 경기가 끝난다.
+ * 동점 8회에 "역전 피홈런", 9회말 무사 2루에서 점수를 주고 "더 큰 불은 막았습니다"가 떴다 (실제로 겪음).
+ */
+function tiedOutcome(o: ClutchOutcome, c: Clutch): Partial<Pick<ClutchOutcome, "title" | "body">> | null {
+  if (c.teamWon !== undefined || !/동점(?! 주자)|0의 행진|연장/.test(`${c.eyebrow} ${c.title}`)) return null;
+  if (suddenDeath(c)) {
+    if (o.id === "ground_out") return { title: "주자를 묶은 땅볼", body: "내야가 주자를 눈으로 묶고 아웃을 잡았습니다. 아직 끝나지 않았습니다." };
+    if (!o.stat.er) return null;
+    return o.stat.hrAllowed ? { title: "끝내기 피홈런", body: "가운데로 몰린 공이 그대로 넘어갔습니다. 경기가 거기서 끝났습니다." }
+      : o.stat.h ? { title: "끝내기 안타 허용", body: "타구가 야수 사이로 빠졌고 주자가 홈을 밟았습니다. 경기가 거기서 끝났습니다." }
+        : { title: "볼넷이 끝내기가 됐다", body: "끝내 존에 넣지 못했습니다. 이 볼넷이 끝내기 점수로 이어졌습니다." };
+  }
+  return o.id === "hr_allow" ? { title: "균형을 깬 피홈런", body: "가운데로 몰린 공이 그대로 넘어갔습니다. 팽팽하던 경기가 기울었습니다." } : null;
+}
+
 /**
  * 결과 문구를 그 자리에 맞춘다.
  *
@@ -1412,7 +1443,7 @@ function gapOutcome(o: ClutchOutcome, c: Clutch): Partial<Pick<ClutchOutcome, "t
  * 승패를 맞출 때 기록(stat)은 건드리지 않는다. 주자에 따른 점수는 `statOf`가 맞춘다.
  */
 function fitOutcome(raw: ClutchOutcome, c: Clutch): ClutchOutcome {
-  const b = basesOf(c), o = { ...raw, stat: statOf(raw, b) }, seen = gapOutcome(o, c) ?? sceneOutcome(o, b, c);
+  const b = basesOf(c), o = { ...raw, stat: statOf(raw, b, suddenDeath(c)) }, seen = tiedOutcome(o, c) ?? gapOutcome(o, c) ?? sceneOutcome(o, b, c);
   if (seen) return { ...o, ...seen };
   const alt = c.teamWon === false ? o.inLoss
     : c.teamWon === true ? o.inWin
