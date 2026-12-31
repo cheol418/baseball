@@ -106,6 +106,17 @@ async function main() {
   await pc.sync(box);
   ok("둘 다 남는다", pc.year("e") === 2065 && pc.list.some((g) => g.id.startsWith("e-t") && g.year === 2070));
 
+  console.log("■ 다른 기기에서 계정을 지웠을 때");
+  box = new Box(); pc = new Device(); phone = new Device();
+  pc.make("a"); pc.make("b"); await pc.sync(box); await phone.sync(box);
+  // 회원이 없어지면 줄이 통째로 사라지고, 로그인이 풀리기 전까지 쓰기는 서버가 막는다
+  box.rows.clear(); box.book = null; box.write = async () => { throw new Error("foreign key"); };
+  phone.play("a", 2031);
+  await phone.sync(box).catch(() => {});
+  ok("남은 기기의 선수는 그대로다", phone.list.length === 2 && phone.year("a") === 2031);
+  box = new Box(); phone.l = { user: "새 회원", base: {}, gone: [] };
+  ok("다시 가입하면 전부 새로 올라간다", (await phone.sync(box)).up === 2 && phone.list.length === 2);
+
   console.log("■ 끊기고 막혔을 때");
   let lost = 0, dup = 0;
   for (let cut = 1; cut <= 25; cut++) {
