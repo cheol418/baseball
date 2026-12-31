@@ -1,11 +1,11 @@
 import { getAb, overall } from "./player";
-import { clamp, n50, RNG } from "./rng";
+import { clamp, RNG } from "./rng";
 import { isRotationRole } from "./roles";
 import { thirds } from "./sim";
 import { TEAMS } from "./teams";
 import type { AmateurTournament, GameState, HitterLine, PitcherLine, StatLine } from "./types";
 import { clutchBonus, type ClutchTag } from "./ability";
-import type { DuelEnd } from "./duel";
+import { foeOf, type DuelEnd } from "./duel";
 
 /**
  * 승부처.
@@ -620,12 +620,40 @@ function say(
   return list.length ? pickFraming(list, key, salt) : fallback;
 }
 
-function hitterOptions(s: GameState, key: string, tags: readonly ClutchTag[], bases: Bases): ClutchOption[] {
-  const cond = s.player.condition / 100;
-  const pw = n50(ab(s, "power"));
-  const ct = n50(ab(s, "contact"));
-  const ey = n50(ab(s, "eye"));
-  const mt = n50(ab(s, "mental"));
+/**
+ * 확률의 식 — **축마다 한 줄.** 능력치와 몫을 고칠 때는 여기만 고친다.
+ *
+ *   기본 + Σ (능력치 − 상대의 수준) ÷ 55 × 몫 + (컨디션 − 0.7) × 몸
+ *
+ * 상대의 수준은 직접 승부와 같은 `foeOf`를 쓴다. 1군 평균(70.5)으로만 재던 때는
+ * 고교생이 고교 투수를 만나도 1군 투수를 만난 셈이라, 약한 상대 앞의 승부처가
+ * 1군보다 어려웠다 — 넷의 평균이 고교 23% ↔ 1군 39% (실제로 겪음).
+ */
+interface Axis { base: number; by: readonly (readonly [string, number])[]; cond: number; lo: number; hi: number }
+const AXES: Record<string, Axis> = {
+  swing: { base: 0.20, by: [["power", 0.30], ["mental", 0.10]], cond: 0.15, lo: 0.08, hi: 0.55 },
+  contact: { base: 0.36, by: [["contact", 0.30]], cond: 0.12, lo: 0.18, hi: 0.72 },
+  patient: { base: 0.46, by: [["eye", 0.30]], cond: 0, lo: 0.28, hi: 0.78 },
+  /*
+   * 네 번째 축 — **읽기.**
+   * 셋이 파워·컨택·선구라 멘탈이 쓰이는 자리가 없었다. 성공률은 크게 치는 쪽과
+   * 맞히는 쪽 사이에 두고, 터질 때는 크게 터지게 둔다(`read` 풀).
+   */
+  read: { base: 0.28, by: [["mental", 0.22], ["eye", 0.16]], cond: 0.10, lo: 0.12, hi: 0.64 },
+  power: { base: 0.24, by: [["velocity", 0.30], ["mental", 0.10]], cond: 0.15, lo: 0.10, hi: 0.60 },
+  corner: { base: 0.38, by: [["control", 0.30]], cond: 0.12, lo: 0.18, hi: 0.74 },
+  ground: { base: 0.42, by: [["movement", 0.28]], cond: 0, lo: 0.24, hi: 0.76 },
+  /* 네 번째 축 — **완급.** 변화구와 멘탈로 던지는 자리가 없었다 */
+  tempo: { base: 0.30, by: [["breaking", 0.22], ["mental", 0.16]], cond: 0.10, lo: 0.14, hi: 0.66 },
+};
+
+function oddsOf(s: GameState, id: string, foe: number): number {
+  const a = AXES[id];
+  const mine = a.by.reduce((sum, [k, w]) => sum + ((ab(s, k) - foe) / 55) * w, 0);
+  return clamp(a.base + mine + (s.player.condition / 100 - 0.7) * a.cond, a.lo, a.hi);
+}
+
+function hitterOptions(s: GameState, key: string, tags: readonly ClutchTag[], bases: Bases, foe: number): ClutchOption[] {
   const mood = moodOf(tags);
   const f = (axis: string, salt: number, fb: Framing) => say(bases, HIT_SAY, axis, mood, key, salt, fb);
 
@@ -635,37 +663,14 @@ function hitterOptions(s: GameState, key: string, tags: readonly ClutchTag[], ba
   const d = f("read", 4, { label: "노림수를 건다", desc: "구종 하나를 정해 두고 그것만 기다린다." });
 
   return [
-    {
-      id: "swing", label: a.label, desc: a.desc, leans: a.leans ?? "파워 · 멘탈",
-      odds: clamp(0.20 + pw * 0.30 + mt * 0.10 + (cond - 0.7) * 0.15, 0.08, 0.55),
-    },
-    {
-      id: "contact", label: b.label, desc: b.desc, leans: b.leans ?? "컨택",
-      odds: clamp(0.36 + ct * 0.30 + (cond - 0.7) * 0.12, 0.18, 0.72),
-    },
-    {
-      id: "patient", label: c.label, desc: c.desc, leans: c.leans ?? "선구", safe: true,
-      odds: clamp(0.46 + ey * 0.30, 0.28, 0.78),
-    },
-    /*
-     * 네 번째 축 — **읽기.**
-     * 셋이 파워·컨택·선구라 멘탈이 쓰이는 자리가 없었다. 성공률은 크게 치는 쪽과
-     * 맞히는 쪽 사이에 두고, 터질 때는 크게 터지게 둔다(`read` 풀).
-     */
-    {
-      id: "read", label: d.label, desc: d.desc, leans: d.leans ?? "멘탈 · 선구",
-      odds: clamp(0.28 + mt * 0.22 + ey * 0.16 + (cond - 0.7) * 0.10, 0.12, 0.64),
-    },
+    { id: "swing", label: a.label, desc: a.desc, leans: a.leans ?? "파워 · 멘탈", odds: oddsOf(s, "swing", foe) },
+    { id: "contact", label: b.label, desc: b.desc, leans: b.leans ?? "컨택", odds: oddsOf(s, "contact", foe) },
+    { id: "patient", label: c.label, desc: c.desc, leans: c.leans ?? "선구", safe: true, odds: oddsOf(s, "patient", foe) },
+    { id: "read", label: d.label, desc: d.desc, leans: d.leans ?? "멘탈 · 선구", odds: oddsOf(s, "read", foe) },
   ];
 }
 
-function pitcherOptions(s: GameState, key: string, tags: readonly ClutchTag[], bases: Bases): ClutchOption[] {
-  const cond = s.player.condition / 100;
-  const ve = n50(ab(s, "velocity"));
-  const co = n50(ab(s, "control"));
-  const mv = n50(ab(s, "movement"));
-  const br = n50(ab(s, "breaking"));
-  const mt = n50(ab(s, "mental"));
+function pitcherOptions(s: GameState, key: string, tags: readonly ClutchTag[], bases: Bases, foe: number): ClutchOption[] {
   const mood = moodOf(tags);
   const f = (axis: string, salt: number, fb: Framing) => say(bases, PIT_SAY, axis, mood, key, salt, fb);
 
@@ -675,23 +680,10 @@ function pitcherOptions(s: GameState, key: string, tags: readonly ClutchTag[], b
   const d = f("tempo", 4, { label: "완급으로 속인다", desc: "빠른 공과 느린 공의 간격을 벌린다." });
 
   return [
-    {
-      id: "power", label: a.label, desc: a.desc, leans: a.leans ?? "구속 · 멘탈",
-      odds: clamp(0.24 + ve * 0.30 + mt * 0.10 + (cond - 0.7) * 0.15, 0.10, 0.60),
-    },
-    {
-      id: "corner", label: b.label, desc: b.desc, leans: b.leans ?? "제구",
-      odds: clamp(0.38 + co * 0.30 + (cond - 0.7) * 0.12, 0.18, 0.74),
-    },
-    {
-      id: "ground", label: c.label, desc: c.desc, leans: c.leans ?? "무브먼트", safe: true,
-      odds: clamp(0.42 + mv * 0.28, 0.24, 0.76),
-    },
-    /* 네 번째 축 — **완급.** 변화구와 멘탈로 던지는 자리가 없었다 */
-    {
-      id: "tempo", label: d.label, desc: d.desc, leans: d.leans ?? "변화구 · 멘탈",
-      odds: clamp(0.30 + br * 0.22 + mt * 0.16 + (cond - 0.7) * 0.10, 0.14, 0.66),
-    },
+    { id: "power", label: a.label, desc: a.desc, leans: a.leans ?? "구속 · 멘탈", odds: oddsOf(s, "power", foe) },
+    { id: "corner", label: b.label, desc: b.desc, leans: b.leans ?? "제구", odds: oddsOf(s, "corner", foe) },
+    { id: "ground", label: c.label, desc: c.desc, leans: c.leans ?? "무브먼트", safe: true, odds: oddsOf(s, "ground", foe) },
+    { id: "tempo", label: d.label, desc: d.desc, leans: d.leans ?? "변화구 · 멘탈", odds: oddsOf(s, "tempo", foe) },
   ];
 }
 
@@ -1063,7 +1055,7 @@ export function rollStageClutch(
     options: (() => {
       const tg: ClutchTag[] = ["무대" as ClutchTag, ...sceneTags(scene).filter((t) => t !== "끝내기")];
       const key = `${scene.eyebrow}${scene.title}`;
-      return withPerks(s, hitter ? hitterOptions(s, key, tg, basesOf(scene)) : pitcherOptions(s, key, tg, basesOf(scene)), tg);
+      return withPerks(s, (hitter ? hitterOptions : pitcherOptions)(s, key, tg, basesOf(scene), stage === "HS" || stage === "COLLEGE" ? foeOf("AM", stage) : foeOf(stage)), tg);
     })(),
   };
 }
@@ -1141,7 +1133,7 @@ export function fitClutchScene(
     eyebrow: scene.eyebrow, title: scene.title, body: scene.body,
     walkoff: scene.walkoff ?? false,
     tags,
-    options: withPerks(s, hitter ? hitterOptions(s, key, tags, basesOf(scene)) : pitcherOptions(s, key, tags, basesOf(scene)), tags),
+    options: withPerks(s, (hitter ? hitterOptions : pitcherOptions)(s, key, tags, basesOf(scene), foeOf(undefined, level)), tags),
   };
 }
 
@@ -1182,7 +1174,7 @@ export function rollClutch(
     options: (() => {
       const tg = sceneTags(scene);
       const key = `${scene.eyebrow}${scene.title}`;
-      return withPerks(s, hitter ? hitterOptions(s, key, tg, basesOf(scene)) : pitcherOptions(s, key, tg, basesOf(scene)), tg);
+      return withPerks(s, (hitter ? hitterOptions : pitcherOptions)(s, key, tg, basesOf(scene), foeOf(undefined, s.seasonLevel)), tg);
     })(),
   };
 }
@@ -1248,6 +1240,19 @@ function toward(t: string, deg: number): string {
     .replace("유격수 정면", `${far > 28 ? (left ? "3루수" : "1루수") : left ? "유격수" : "2루수"} 정면`);
 }
 
+/** 같은 성공이라도 능력이 높을수록 더 극적인 쪽이 나온다 */
+const bigOdds = (s: GameState) => 0.30 + clamp((overall(s.player) - 74) / 30, 0, 1) * 0.35;
+
+/** 이 선택에서 기대할 수 있는 값 — 인지도와 신뢰. 성공 확률만 보면 터졌을 때의 크기를 놓친다 */
+export function worthOf(s: GameState, o: ClutchOption): number {
+  const pool = (s.player.kind === "HITTER" ? HIT_POOL : PIT_POOL)[o.id] ?? [], big = bigOdds(s);
+  const side = (good: boolean) => {
+    const list = pool.filter((x) => x.good === good).map((x) => x.fame + x.trust);
+    return list.length ? list[0] * big + list[list.length - 1] * (1 - big) : 0;
+  };
+  return o.odds * side(true) + (1 - o.odds) * side(false);
+}
+
 /** 고른 대로 승부한다. `hand`가 있으면 주사위 대신 직접 치른 결말을 쓴다 (`deg`는 그 타구의 방향) */
 export function resolveClutch(c: Clutch, optionId: string, s: GameState, rng: RNG, hand?: DuelEnd, deg = 0): ClutchResult {
   if (hand) {
@@ -1264,11 +1269,9 @@ export function resolveClutch(c: Clutch, optionId: string, s: GameState, rng: RN
   const bad = pool.filter((o) => !o.good);
   const success = rng.chance(opt.odds);
   const side = success ? good : bad;
-  // 같은 성공이라도 능력이 높을수록 더 극적인 쪽이 나온다
-  const edge = clamp((overall(s.player) - 74) / 30, 0, 1);
   const outcome = side.length === 1
     ? side[0]
-    : rng.chance(0.30 + edge * 0.35) ? side[0] : side[side.length - 1];
+    : rng.chance(bigOdds(s)) ? side[0] : side[side.length - 1];
   return {
     monthIndex: c.monthIndex, monthLabel: c.monthLabel,
     optionId: opt.id, optionLabel: opt.label,

@@ -436,6 +436,8 @@ export interface GameState {
   hofScore?: number;
   /** 올해의 각오 — 한 시즌 내내 성적·부상·성장·신뢰에 걸린다 */
   seasonResolve?: string | null;
+  /** 캠프에서 골라 둔 각오 — 훈련을 확정할 때 seasonResolve로 옮긴다 */
+  pendingResolve?: string | null;
   /** 지난 각오들 (무엇을 택해 온 선수인가) */
   resolveHistory?: string[];
   /** 드래프트 동기 — 같이 늙어가며 타이틀과 순위를 다툰다 */

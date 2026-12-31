@@ -55,7 +55,7 @@ export function FastRecap({ r, busy, onAgain, onClose }: {
           <p className="mt-0.5 text-[11.5px] leading-relaxed text-[var(--ink-2)]">{stop.body}</p>
         </div>
         <p className="mt-2 text-[10.5px] leading-relaxed text-[var(--ink-3)]">
-          각오·훈련·승부처·인터뷰·연봉은 무난한 쪽으로 대신 골랐습니다.
+          훈련·승부처·인터뷰·연봉은 대신 골랐습니다. 각오는 골라 둔 것을, 없으면 지난해 것을 씁니다.
         </p>
         {again ? (
           <div className="mt-4 grid grid-cols-2 gap-2">

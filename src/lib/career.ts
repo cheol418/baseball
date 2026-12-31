@@ -2838,6 +2838,7 @@ export function advance(prev: GameState, action: Action): GameState {
           body: `${nextResolve.desc} (${nextResolve.trade})`,
         });
       }
+      s.pendingResolve = null;
       s.pendingTraining = null;
 
       // 아마추어(대학) 훈련이면 프로 시즌 셋업 없이 진로로 돌아간다

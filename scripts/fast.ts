@@ -9,6 +9,7 @@ import { advance, newGame } from "../src/lib/career";
 import { fastAction, fastForward, type FastResult } from "../src/lib/fast";
 import { rollCandidate } from "../src/lib/player";
 import { josa } from "../src/lib/josa";
+import { RESOLVES } from "../src/lib/resolve";
 import { RNG } from "../src/lib/rng";
 import { MAJOR_TITLES, missedGames } from "../src/lib/sim";
 import type { GameState, Position } from "../src/lib/types";
@@ -94,6 +95,27 @@ for (let i = 0; i < N; i++) {
   });
 }
 
+/* 캠프에서 골라 둔 각오로 한 해를 치르는가 — 지난해 각오로 넘어갔다 (실제로 겪음) */
+let camps = 0;
+for (let i = 0; i < 6; i++) {
+  const [kind, position, styleId] = WHO[i];
+  autoPlay(newGame(rollCandidate({ name: "표본", number: 7, kind, position, bats: "R", throws: "R", styleId }, new RNG(7300 + i)), "SEO", i * 19), {
+    resolve: RESOLVES[i % RESOLVES.length].id,
+    onStep: (g) => {
+      if (g.phase !== "SPRING_CAMP" || !fastAction(g)) return;
+      for (const pick of [null, ...RESOLVES.map((r) => r.id)]) {
+        camps++;
+        const r = fastForward({ ...g, pendingResolve: pick }).state, want = pick ?? g.seasonResolve ?? "team";
+        const got = r.resolveHistory?.[g.resolveHistory?.length ?? 0];
+        if (got !== want) hit(`고른 각오와 다르다: ${want} → ${got}`);
+        if (r.pendingResolve) hit("골라 둔 각오가 이듬해까지 남았다");
+      }
+    },
+  });
+}
+if (!camps) hit("각오를 하나도 못 봤다");
+
+console.log(`■ 각오를 골라 두고 넘긴 봄 ${camps}번`);
 console.log(`■ 한 커리어에 누르는 수 — 직접 ${avg(slow).toFixed(0)}번 → 빠르게 ${avg(quick).toFixed(0)}번 (${Math.round((1 - avg(quick) / avg(slow)) * 100)}% 적다)`);
 console.log(`■ 통산 WAR — 직접 ${avg(warSlow).toFixed(1)} · 빠르게 ${avg(warQuick).toFixed(1)}`);
 console.log(`■ 빠른 진행 ${runs}번 (커리어당 ${(runs / N).toFixed(1)}) · 한 해를 통째로 넘긴 것 ${Math.round(whole / runs * 100)}% · 따라가 본 것 ${walked}번`);

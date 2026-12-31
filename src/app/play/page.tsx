@@ -41,7 +41,7 @@ import {
   scoutedPotential, traitById,
 } from "@/lib/player";
 import { isHitterLine, MAJOR_TITLES, subtractLine, titleOfStat } from "@/lib/sim";
-import { RESOLVES } from "@/lib/resolve";
+import { chosenResolve, RESOLVES } from "@/lib/resolve";
 import { myRankAmong } from "@/lib/rivals";
 import { monthsLeft, serviceOptions } from "@/lib/military";
 import { abilityById } from "@/lib/ability";
@@ -788,7 +788,8 @@ function HurtCard({ rec, onRisk }: { rec: SeasonRecord; onRisk?: () => void }) {
 
 function ActionCard({ g, busy, run, onRisk }: { g: GameState; busy: boolean; run: (a: Action) => void; onRisk: (resolveId?: string | null) => void }) {
   // 각오는 지난해 것을 그대로 이어가는 게 기본 — 매년 다시 고르게 하면 피로하다
-  const [resolve, setResolve] = useState<string>(g.seasonResolve ?? "team");
+  const resolve = chosenResolve(g);
+  const setResolve = (id: string) => { if (!busy) saveGame({ ...g, pendingResolve: id }); };
   // 지옥 훈련은 방향과 별개로 켜고 끄는 토글이다
   const [hell, setHell] = useState(false);
   // 스프링캠프는 두 장 — 각오를 정하고 나서 훈련을 고른다

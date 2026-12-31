@@ -1,7 +1,9 @@
 import { advance, canVolunteer, formatMoney, MILITARY_DEADLINE, type Action } from "./career";
+import { worthOf } from "./clutch";
 import { INTERVIEWS } from "./media";
 import { TOURNAMENTS } from "./national";
 import { keepsStyle } from "./player";
+import { chosenResolve, currentResolve } from "./resolve";
 import { MAJOR_TITLES, missedGames } from "./sim";
 import type { GameState, Notice, SeasonRecord, TrainingOption } from "./types";
 
@@ -17,8 +19,8 @@ import type { GameState, Notice, SeasonRecord, TrainingOption } from "./types";
  * 지나고, 같은 선택을 손으로 한 것과 결과가 글자까지 같다.
  *
  * 무엇을 대신 고르는가 — 전부 무난한 쪽이다. 욕심은 직접 부릴 때만 낸다.
- *  · 각오는 지난해 그대로 · 훈련은 내 유형 가운데 여지가 가장 큰 것(지옥 훈련은 안 쓴다)
- *  · 승부처는 확률이 가장 높은 것 · 인터뷰는 가장 덜 흔들리는 것 · 연봉은 제시액 수용
+ *  · 각오는 골라 둔 것, 없으면 지난해 그대로 · 훈련은 내 유형 가운데 여지가 가장 큰 것(지옥 훈련은 안 쓴다)
+ *  · 승부처는 기대값이 가장 큰 것 — 확률만 보면 거포도 늘 볼넷을 골랐다 · 인터뷰는 가장 덜 흔들리는 것 · 연봉은 제시액 수용
  */
 export interface FastNote { icon: string; text: string }
 
@@ -58,13 +60,13 @@ export function fastAction(s: GameState): Action | null {
   switch (s.phase) {
     case "SPRING_CAMP": {
       const o = campPick(s);
-      return o && { type: "TRAIN", optionId: o.id, resolveId: s.seasonResolve ?? "team" };
+      return o && { type: "TRAIN", optionId: o.id, resolveId: chosenResolve(s) };
     }
     case "FIRST_HALF": return slot === "PRE" || slot === "MID" ? null : { type: "PLAY_FIRST_HALF" };
     case "HALF_REVIEW": {
       const m = s.monthLines?.find((x) => x.clutchSituation && !x.clutch);
       if (!m?.clutchSituation) return { type: "FINISH_HALF" };
-      const best = m.clutchSituation.options.reduce((a, o) => (o.odds > a.odds ? o : a));
+      const best = m.clutchSituation.options.reduce((a, o) => (worthOf(s, o) > worthOf(s, a) ? o : a));
       return { type: "RESOLVE_CLUTCH", choice: best.id };
     }
     case "ALL_STAR":
@@ -156,6 +158,11 @@ export function fastForward(start: GameState): FastResult {
     const before = s, known = new Set((s.notices ?? []).map((n) => n.id));
     s = advance(s, a);
 
+    // 어떤 각오로 치른 해인지 적는다 — 말이 없어 고른 것과 다른 각오가 걸려도 몰랐다 (실제로 겪음)
+    if (a.type === "TRAIN") {
+      const r = currentResolve(s);
+      if (r) notes.push({ icon: r.icon, text: `각오 · ${r.name}` });
+    }
     if (a.type === "RESOLVE_CLUTCH") {
       clutch++;
       const done = s.monthLines?.filter((m) => m.clutch).pop()?.clutch;

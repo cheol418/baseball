@@ -80,4 +80,7 @@ export const NEUTRAL: Omit<ResolveDef, "id" | "name" | "icon" | "desc" | "trade"
   adj: 0, injury: 1, growth: 1, trust: 0, playing: 1, breakMul: 1, declineGuard: 1,
 };
 
+/** 이번 캠프에 걸 각오 — 골라 둔 것, 없으면 지난해 것 */
+export const chosenResolve = (s: GameState): string => s.pendingResolve ?? s.seasonResolve ?? "team";
+
 export const resolveEffect = (s: GameState) => currentResolve(s) ?? NEUTRAL;
