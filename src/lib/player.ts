@@ -837,7 +837,21 @@ export interface GrowResult {
   deltas: Partial<Record<string, number>>;
   gains: Partial<Record<string, number>>;
   aging: Partial<Record<string, number>>;
+  /** 지옥 훈련에 성공해 열린 잠재력 */
+  opened: Partial<Record<string, number>>;
 }
+
+/**
+ * 저절로 크는 몫이 한 해에 한 항목에서 가져갈 수 있는 최대.
+ *
+ * 훈련한 항목은 상한이 더 높은데 자연 성장이 그 상한까지 먼저 채웠다 — 지옥 훈련에
+ * 성공하고도 "훈련 효과 변화구 +4 · 자연 성장 변화구 +10"이 떴다 (실제로 겪음).
+ * 훈련하지 않은 항목과 같은 선에서 멈추고, 그 위는 훈련이 채운다.
+ */
+const NATURAL_CAP = 5;
+
+/** 지옥 훈련에 성공하면 지금 기량 위로 이만큼은 자랄 자리가 생긴다 */
+const HELL_ROOM = { main: 7, sub: 3 };
 
 export function grow(
   p: Player, rng: RNG, focus: TrainingOption | null, devRate = 1,
@@ -848,14 +862,16 @@ export function grow(
    *  · `breakMul` 한계 돌파 확률 — 성장률만 올려도 잠재력 천장에 막혀 소용이 없다.
    *    "몸을 만든다"의 보상이 실제로 돌아오려면 천장 자체가 열려야 한다.
    *  · `declineGuard` 노쇠 낙폭 배수 — "무리하지 않는다"가 사는 것은 결국 시간이다.
+   *  · `hellWon` 지옥 훈련에 성공한 겨울 — 그 방향의 천장이 열린다.
    */
-  extra: { breakMul?: number; declineGuard?: number } = {},
+  extra: { breakMul?: number; declineGuard?: number; hellWon?: boolean } = {},
 ): GrowResult {
   const keys = abilityKeys(p.kind);
   const effBonus = p.trait === "hardworker" ? 1.2 : 1;
   const deltas: Record<string, number> = {};
   const gains: Record<string, number> = {};
   const aging: Record<string, number> = {};
+  const opened: Record<string, number> = {};
 
   /**
    * 한계 돌파 — 잠재력은 스카우트의 추정일 뿐 진짜 천장이 아니다.
@@ -884,11 +900,21 @@ export function grow(
         setAb(p.potential, k, pot);
       }
     }
-    const headroom = clamp(Math.max(0, pot - cur) / 55, 0, 1.2); // 포텐셜에 가까울수록 둔화
     // 주력 능력은 그대로, 곁가지는 절반만 오른다
     const share = !focus ? 0
       : (focus.main ?? focus.targets).includes(k) ? 1
         : focus.targets.includes(k) ? 0.5 : 0;
+    // 지옥 훈련에 성공하면 그 방향의 천장부터 연다 — 스물다섯이 넘으면 성공해도
+    // 잠재력에 막혀 그냥 잘 풀린 겨울과 차이가 없었다 (실측 10.9 ↔ 8.9)
+    if (extra.hellWon && share > 0) {
+      const room = clamp(cur + (share === 1 ? HELL_ROOM.main : HELL_ROOM.sub), 15, ABILITY_MAX);
+      if (room > pot) {
+        opened[k] = room - pot;
+        pot = room;
+        setAb(p.potential, k, pot);
+      }
+    }
+    const headroom = clamp(Math.max(0, pot - cur) / 55, 0, 1.2); // 포텐셜에 가까울수록 둔화
     const focused = (focus?.gain ?? 0) * share * hellMul;
     /**
      * **훈련이 준 몫과 세월이 가져간 몫을 따로 센다.**
@@ -901,8 +927,11 @@ export function grow(
     if (af > 0) {
       // 성장기: 포텐셜에 가까울수록 둔화
       // 어릴수록·전성기일수록 훈련 효과가 크다 (30세를 넘기면 효율이 떨어진다)
-      const trainBoost = p.age <= 23 ? 1.28 : p.age <= 27 ? 1.14 : p.age <= 29 ? 1.0 : 0.82;
-      dNat = af * (1.0 + headroom * 1.8) * (0.72 + p.talent * 0.42) * devRate + rng.normal() * 1.3;
+      const trainBoost = p.age <= 23 ? 2.5 : p.age <= 27 ? 1.45 : p.age <= 29 ? 1.0 : 0.82;
+      // 저절로 크는 몫은 캠프를 고르는 겨울에만 덜어 훈련에 얹는다. 스무 살의 겨울은
+      // 무엇을 골라도 비슷했다 (훈련 9 ↔ 자연 23). 학교와 부대는 고를 캠프가 없어 그대로다
+      const own = !focus ? 1 : p.age <= 23 ? 0.65 : p.age <= 27 ? 0.85 : 1;
+      dNat = Math.min(NATURAL_CAP, af * (1.0 + headroom * 1.8) * (0.72 + p.talent * 0.42) * devRate * own + rng.normal() * 1.3);
       dTrain = focused * effBonus * trainBoost * (0.45 + headroom * 0.7) * devRate;
     } else {
       // 노쇠기: 하락 폭은 "가진 만큼" 비례한다.
@@ -917,8 +946,11 @@ export function grow(
     const d = dNat + dTrain;
     // 한 오프시즌에 능력치가 +20씩 뛰면 성장이 아니라 순간이동이다.
     // 실제로는 한 해에 한 항목이 크게 좋아져도 그 폭이 제한적이다.
-    // 지옥 훈련이 성공하면 평소 상한을 넘어설 수 있다
-    const capUp = share === 0 ? 5 : Math.round((share === 1 ? 8 : 6) * clamp(hellMul, 1, 1.7));
+    // 지옥 훈련이 성공하면 평소 상한을 넘어선다 — 같은 상한을 쓰니 스무 살에는
+    // 두 번뿐인 도박이 흔한 "훈련 대성공"과 같은 값이었다
+    const capUp = share === 0 ? NATURAL_CAP
+      : extra.hellWon ? (share === 1 ? 16 : 11)
+        : Math.round((share === 1 ? 10 : 7) * clamp(hellMul, 1, 1.2));
     const ceil = af > 0 ? pot : ABILITY_MAX;
     const land = (v: number) => clamp(Math.round(cur + clamp(v, -12, capUp)), 15, ceil);
     const next = land(d);
@@ -932,7 +964,7 @@ export function grow(
     if (next !== natNext) gains[k] = next - natNext;
     setAb(p.abilities, k, next);
   }
-  return { deltas, gains, aging };
+  return { deltas, gains, aging, opened };
 }
 
 /**

@@ -2673,8 +2673,8 @@ export function advance(prev: GameState, action: Action): GameState {
         // 지난 시즌의 각오가 이 겨울의 성장으로 돌아온다 (몸을 만든 해는 크게 자란다)
         const RG = resolveEffect(s);
         const ovrBefore = overall(s.player);
-        const { deltas, gains, aging } = grow(s.player, rng, opt, devRate * RG.growth, hellMul,
-          { breakMul: RG.breakMul, declineGuard: RG.declineGuard });
+        const { deltas, gains, aging, opened } = grow(s.player, rng, opt, devRate * RG.growth, hellMul,
+          { breakMul: RG.breakMul, declineGuard: RG.declineGuard, hellWon });
         const ovrAfter = overall(s.player);
         /**
          * 오른 것만 보여주면 화면이 거짓말을 한다.
@@ -2736,6 +2736,9 @@ export function advance(prev: GameState, action: Action): GameState {
           // 스무 살의 하락은 나이 탓이 아니라 그해가 안 풀린 것이다 — 말을 나눈다
           ...(aged.length
             ? [{ label: s.player.age >= 30 ? "나이 영향" : "내려감", from: "—", to: fmtMove(aged.slice(0, 4)), mood: "down" as const }]
+            : []),
+          ...(Object.keys(opened).length
+            ? [{ label: "잠재력", from: "—", to: fmtMove(pick(opened, (v) => v > 0)), mood: "up" as const }]
             : []),
           {
             label: "OVR", from: String(ovrBefore), to: String(ovrAfter),

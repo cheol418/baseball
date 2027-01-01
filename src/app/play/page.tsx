@@ -1767,7 +1767,7 @@ function HellToggle({ g, on, onChange }: {
         <p className="mt-1 text-[11px] leading-relaxed text-[var(--ink-3)]">
           {spent
             ? `${HELL_LIMIT}번을 모두 썼습니다.`
-            : <>성공 <b>{odds}%</b>. 실패하면 한 해를 버립니다.</>}
+            : <>성공 <b>{odds}%</b>. 크게 늘고 잠재력도 열립니다. 실패하면 한 해를 버립니다.</>}
         </p>
       </button>
     </div>

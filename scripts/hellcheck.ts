@@ -31,7 +31,7 @@ for (const age of [21, 24, 27, 30]) {
       };
     };
     const a = clone(base); const ga = sum(a); grow(a, new RNG(i * 3 + 1), opt, 1.0, 1); normal.push(ga());
-    const b = clone(base); const gb = sum(b); grow(b, new RNG(i * 3 + 1), opt, 1.0, 2.3); win.push(gb());
+    const b = clone(base); const gb = sum(b); grow(b, new RNG(i * 3 + 1), opt, 1.0, 2.3, { hellWon: true }); win.push(gb());
     const c = clone(base); const gc = sum(c); grow(c, new RNG(i * 3 + 1), opt, 1.0, 0.42); lose.push(gc());
   }
   const avg = (x: number[]) => x.reduce((a, b) => a + b, 0) / x.length;
