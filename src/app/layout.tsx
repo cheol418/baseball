@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Black_Han_Sans, Oswald } from "next/font/google";
 import { CloudRoot } from "@/components/cloud";
+import { KeepRoot } from "@/components/keepnotice";
 import { MovedRoot } from "@/components/moved";
 import { SaveGuard } from "@/components/savefull";
 import { SoundRoot } from "@/components/sound";
@@ -69,6 +70,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <SaveGuard />
         <CloudRoot />
         <MovedRoot />
+        <KeepRoot />
         <TossRoot />
         <Visits />
       </body>

@@ -69,7 +69,8 @@ export function goBack(): boolean {
   return !!top;
 }
 
-// ── 되묻기 — 웹은 브라우저 확인창 그대로. 웹뷰의 확인창은 앱마다 다르게 떠서(안 뜨기도 한다) 우리가 그린다
+// ── 되묻기 — 웹에서도 우리가 그린다. 앱 안의 브라우저는 확인창을 안 띄우고 "취소"로 답하기도 해서,
+// 선수 삭제와 은퇴 단추가 눌러도 아무 일이 없었다 (실제로 겪음)
 export interface Question { text: string; ok: string; answer: (yes: boolean) => void }
 let question: Question | null = null;
 const ears = new Set<() => void>();
@@ -78,7 +79,6 @@ export const questionNow = () => question;
 export const onQuestion = (f: () => void) => { ears.add(f); return () => { ears.delete(f); }; };
 
 export function ask(text: string, ok: string): Promise<boolean> {
-  if (!IN_TOSS) return Promise.resolve(window.confirm(text));
   question?.answer(false);
   return new Promise((res) => tell({ text, ok, answer: (yes) => { tell(null); res(yes); } }));
 }

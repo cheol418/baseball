@@ -51,7 +51,9 @@ const newestFirst = (a: GameState, b: GameState) => b.createdAt - a.createdAt;
 
 /** 저장소에 실제로 들어 있는 것 */
 function readStored(): GameState[] {
-  const raw = localStorage.getItem(KEY) ?? "{}";
+  let raw = "{}";
+  // 저장을 막아 둔 브라우저는 읽기만 해도 던진다. 받아 주지 않아 첫 화면부터 안 열렸다 (실제로 겪음)
+  try { raw = localStorage.getItem(KEY) ?? "{}"; } catch { /* 빈손으로 시작하고, 쓸 때 알린다 */ }
   if (raw !== cachedRaw) {
     cachedRaw = raw;
     try {
@@ -109,7 +111,7 @@ function flush() {
   unsavedRev++;
   // 처음 막혔을 때 한 번만 안내를 연다 — 누를 때마다 다시 열면 게임을 할 수가 없다
   const stuck = unsaved.size > 0;
-  if (stuck !== trouble.stuck) trouble = { stuck, ask: stuck };
+  if (stuck !== trouble.stuck) trouble = { stuck, ask: stuck, blocked: stuck && isBlocked() };
 }
 
 export function saveGame(s: GameState) {
@@ -121,11 +123,18 @@ export function saveGame(s: GameState) {
   recordCodex(s);
 }
 
-/** 저장이 막혔는가 · 안내를 띄울 차례인가 */
-export interface SaveTrouble { stuck: boolean; ask: boolean }
-const NO_TROUBLE: SaveTrouble = { stuck: false, ask: false };
+/** 가득 찬 것이 아니라 브라우저가 아예 못 쓰게 하는가 — 비어 있는데도 한 글자를 못 쓴다 */
+function isBlocked(): boolean {
+  if (readStored().length) return false;
+  try { localStorage.setItem("slb:probe", "1"); localStorage.removeItem("slb:probe"); return false; } catch { return true; }
+}
+
+/** 저장이 막혔는가 · 안내를 띄울 차례인가 · 자리를 비워도 소용없는가 */
+export interface SaveTrouble { stuck: boolean; ask: boolean; blocked: boolean }
+const NO_TROUBLE: SaveTrouble = { stuck: false, ask: false, blocked: false };
 let trouble: SaveTrouble = NO_TROUBLE;
 
+export const getTrouble = (): SaveTrouble => trouble;
 export function useSaveTrouble(): SaveTrouble {
   return useSyncExternalStore(subscribe, () => trouble, () => NO_TROUBLE);
 }

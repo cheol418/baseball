@@ -6,19 +6,23 @@ import { CLOUD } from "@/lib/host";
 import { useDerby } from "@/lib/derbyscore";
 import { exportAll, importAll, readCodex, useCodex, useGames } from "@/lib/storage";
 import { useBack } from "@/components/toss";
-import { IN_TOSS, tossSave } from "@/lib/toss";
+import { browser } from "@/lib/browser";
+import { type Saved, saveFile } from "@/lib/savefile";
+import { IN_TOSS } from "@/lib/toss";
 
 /** 가진 기록 전부(선수 · 도감 · 홈런 더비)를 파일로 내려받는다 — 저장이 막혔을 때의 안내도 이것을 쓴다 */
-export async function downloadBackup(): Promise<boolean> {
-  const blob = new Blob([JSON.stringify(exportAll(), null, 1)], { type: "application/json" });
-  if (IN_TOSS) return tossSave(blob, backupFilename());
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = backupFilename();
-  a.click();
-  URL.revokeObjectURL(url);
-  return true;
+export const downloadBackup = (): Promise<Saved> =>
+  saveFile(new Blob([JSON.stringify(exportAll(), null, 1)], { type: "application/json" }), backupFilename());
+
+/** 내보낸 뒤에 할 말. 남았는지 모르면 모른다고 적는다 — 믿고 선수를 지우면 되돌릴 수 없다 */
+export function backupSaid(r: Saved): { ok: boolean; text: string } | null {
+  switch (r) {
+    case "saved": return { ok: true, text: "파일로 내보냈습니다." };
+    case "started": return { ok: true, text: "내려받기를 시작했습니다. 선수를 지우기 전에 파일이 있는지 확인해 주세요." };
+    case "unsure": return { ok: false, text: `${browser().app ?? "이 앱"} 안에서는 파일이 남지 않을 수 있습니다. 파일이 안 보이면 ${CLOUD ? "로그인해서 보관해 주세요." : "선수를 지우지 마세요."}` };
+    case "failed": return { ok: false, text: `파일로 내보내지 못했습니다. ${IN_TOSS ? "토스 앱을 최신 버전으로 올린 뒤 " : ""}다시 시도해 주세요.` };
+    case "cancelled": return null;
+  }
 }
 
 /**
@@ -44,9 +48,9 @@ export function BackupPanel() {
   useBack(pending ? () => setPending(null) : null);
 
   const download = async () => {
-    const ok = await downloadBackup();
-    setDone(ok ? `${games.length ? `선수 ${games.length}명과 ` : ""}도감, 홈런 더비 기록을 파일로 내보냈습니다.` : null);
-    setError(ok ? null : "파일로 내보내지 못했습니다. 토스 앱을 최신 버전으로 올린 뒤 다시 시도해 주세요.");
+    const said = backupSaid(await downloadBackup());
+    setDone(said?.ok ? said.text : null);
+    setError(said && !said.ok ? said.text : null);
   };
 
   const onPick = async (file: File | undefined) => {

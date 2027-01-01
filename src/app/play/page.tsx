@@ -27,6 +27,7 @@ import { duelKey, openDuel } from "@/lib/duelkeep";
 import { lifeBreak, seasonBreak, startBreaks } from "@/lib/adbreak";
 import { shareCard } from "@/lib/card";
 import { KeepNudge } from "@/components/cloud";
+import { Waiting } from "@/components/waiting";
 import { ShareCardBox } from "@/components/share";
 import { fastForward, type FastResult } from "@/lib/fast";
 import { fanFeed, seasonHeadline } from "@/lib/flavor";
@@ -99,7 +100,7 @@ const CHAIN_LABEL: Record<string, string> = {
  */
 export default function PlayPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<Waiting />}>
       <PlayScreen />
     </Suspense>
   );
@@ -220,7 +221,7 @@ function PlayScreen() {
     saveGame({ ...g, notices: (g.notices ?? []).slice(1) });
   };
 
-  if (!hydrated) return <main className="p-8 text-center text-[13px] text-[var(--ink-3)]">불러오는 중…</main>;
+  if (!hydrated) return <Waiting />;
   if (!g) {
     return (
       <main>
@@ -463,7 +464,7 @@ function MiniStat({ label, value, alert, onHelp }: { label: string; value: strin
   const inner = (
     <>
       <div className="whitespace-nowrap text-[9.5px] font-black uppercase tracking-[0.08em]"><span className="opacity-70">{label}</span>{onHelp && <HelpMark />}</div>
-      <div className="scoreboard-num text-[13px] font-black">{value}</div>
+      <div className="scoreboard-num whitespace-nowrap text-[13px] font-black max-[340px]:text-[12px] max-[340px]:tracking-tight">{value}</div>
     </>
   );
   return onHelp
@@ -1453,6 +1454,7 @@ function ActionCard({ g, busy, run, onRisk }: { g: GameState; busy: boolean; run
           <Primary onClick={() => run({ type: "SKIP_STOVE" })} busy={busy}>
             {g.military === "PENDING" && p.age + 1 >= MILITARY_DEADLINE ? `${g.year + 1}년으로 →` : `${g.year + 1} 스프링캠프로 →`}
           </Primary>
+          <KeepNudge risky />
           <RetireLink run={run} busy={busy} />
           </>)}
         </Wrap>

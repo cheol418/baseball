@@ -14,7 +14,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { cardText, SITE, type ShareCard } from "@/lib/card";
-import { IN_TOSS, tossCopy, tossSave } from "@/lib/toss";
+import { browser } from "@/lib/browser";
+import { saveFile, shareFile, type Saved } from "@/lib/savefile";
+import { IN_TOSS, tossCopy } from "@/lib/toss";
 
 const W = 1080, H = 1350;
 
@@ -212,11 +214,13 @@ export function drawCard(cv: HTMLCanvasElement, c: ShareCard) {
  * **실패를 하나로 묶으면 엉뚱한 안내가 나간다** — 글을 복사하다 실패했는데
  * "이미지를 길게 눌러 저장해 보세요"가 떴다 (실제로 겪음).
  */
-type Done = "" | "copied" | "saved" | "copyFail" | "saveFail";
+type Done = "" | "copied" | "copyFail" | Saved;
 
 export function ShareCardBox({ card }: { card: ShareCard }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const [ready, setReady] = useState(false);
+  /** 그린 것을 진짜 그림으로 세운다 — `<canvas>`는 길게 눌러도 저장이 안 되는데 된다고 적었다 (실제로 겪음) */
+  const [pic, setPic] = useState("");
+  const ready = !!pic;
   const [done, setDone] = useState<Done>("");
 
   /*
@@ -226,7 +230,7 @@ export function ShareCardBox({ card }: { card: ShareCard }) {
    */
   useEffect(() => {
     let alive = true;
-    const paint = () => { if (alive && ref.current) { drawCard(ref.current, card); setReady(true); } };
+    const paint = () => { if (alive && ref.current) { drawCard(ref.current, card); setPic(ref.current.toDataURL("image/png")); } };
     const f = (document as Document & { fonts?: FontFaceSet }).fonts;
     if (f?.ready) f.ready.then(paint).catch(paint);
     else paint();
@@ -240,45 +244,21 @@ export function ShareCardBox({ card }: { card: ShareCard }) {
 
   const fileName = `${card.name}_은퇴성적표.png`;
 
-  /** 토스는 자기 길로만 파일을 남긴다 */
-  const keep = async (b: Blob) => {
-    if (IN_TOSS) return setDone(await tossSave(b, fileName) ? "saved" : "saveFail");
-    download(b);
-  };
-
   const share = async () => {
     const b = await blob();
-    if (!b) return setDone("saveFail");
-    const file = new File([b], fileName, { type: "image/png" });
-    const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-    // 공유 시트가 파일을 받는 기기에서만 — 아니면 조용히 저장으로 내려간다
-    if (nav.canShare?.({ files: [file] })) {
-      try {
-        // 그림만 보내면 받은 사람이 게임을 찾아올 길이 없다
-        await navigator.share({
-          files: [file], title: `${card.name} 은퇴 성적표`,
-          text: `${card.name} · 1군 ${card.seasons}시즌 · ${card.tier}${SITE && `\n${SITE}`}`,
-        });
-        return;
-      } catch {
-        return; // 사용자가 취소한 것도 여기로 온다 — 실패로 적지 않는다
-      }
-    }
-    download(b);
-  };
-
-  const download = (b: Blob) => {
-    const url = URL.createObjectURL(b);
-    const a = document.createElement("a");
-    a.href = url; a.download = fileName;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setDone("saved");
+    if (!b) return setDone("failed");
+    // 그림만 보내면 받은 사람이 게임을 찾아올 길이 없다
+    const r = await shareFile(b, fileName, {
+      title: `${card.name} 은퇴 성적표`,
+      text: `${card.name} · 1군 ${card.seasons}시즌 · ${card.tier}${SITE && `\n${SITE}`}`,
+    });
+    // 공유 시트가 파일을 못 받는 기기에서는 저장으로 내려간다. 보냈거나 그만두었으면 할 말이 없다
+    setDone(r === "failed" ? await saveFile(b, fileName) : "");
   };
 
   const save = async () => {
     const b = await blob();
-    if (b) await keep(b); else setDone("saveFail");
+    setDone(b ? await saveFile(b, fileName) : "failed");
   };
 
   /*
@@ -311,8 +291,9 @@ export function ShareCardBox({ card }: { card: ShareCard }) {
   return (
     <div className="mt-4">
       <div className="overflow-hidden rounded-2xl" style={{ boxShadow: "0 8px 28px rgba(0,0,0,.28)" }}>
-        <canvas ref={ref} className="block h-auto w-full"
-          style={{ aspectRatio: `${W} / ${H}`, opacity: ready ? 1 : 0, transition: "opacity .3s" }} />
+        <canvas ref={ref} className={ready ? "hidden" : "block h-auto w-full opacity-0"} style={{ aspectRatio: `${W} / ${H}` }} />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {ready && <img src={pic} width={W} height={H} alt={`${card.name} 은퇴 성적표`} className="block h-auto w-full" />}
       </div>
 
       {/* 토스 웹뷰는 파일을 공유 시트에 넘기지 못한다 — 눌러도 저장만 되는 단추를 두지 않는다 */}
@@ -346,9 +327,11 @@ export function ShareCardBox({ card }: { card: ShareCard }) {
 
       <p className="mt-1.5 text-center text-[10.5px] leading-relaxed text-[var(--ink-3)]">
         {done === "copied" ? "기록을 복사했습니다 — 어디든 붙여넣으세요."
-          : done === "saved" ? "이미지를 저장했습니다."
+          : done === "saved" ? (IN_TOSS ? "이미지를 저장했습니다." : "이미지를 내보냈습니다.")
+          : done === "started" ? "이미지 내려받기를 시작했습니다."
+          : done === "unsure" ? `${browser().app ?? "이 앱"} 안에서는 저장되지 않을 수 있습니다. 위 이미지를 길게 눌러 저장해 주세요.`
           : done === "copyFail" ? "복사하지 못했습니다. 아래 기록을 직접 긁어 복사해 주세요."
-          : done === "saveFail" ? (IN_TOSS ? "저장하지 못했습니다. 화면을 캡처해 주세요." : "저장하지 못했습니다. 이미지를 길게 눌러 저장해 보세요.")
+          : done === "failed" ? (IN_TOSS ? "저장하지 못했습니다. 화면을 캡처해 주세요." : "저장하지 못했습니다. 이미지를 길게 눌러 저장해 보세요.")
           : IN_TOSS ? "" : "이미지를 길게 눌러도 저장할 수 있습니다."}
       </p>
     </div>

@@ -15,6 +15,7 @@ import { HomeNav } from "@/components/homenav";
 import { LoginChip } from "@/components/cloud";
 import { SoundButton } from "@/components/sound";
 import { Logo } from "@/components/logo";
+import { Waiting } from "@/components/waiting";
 import { SCHOOL_COLOR } from "@/lib/art";
 import { CLOUD } from "@/lib/host";
 import { josa } from "@/lib/josa";
@@ -60,6 +61,7 @@ export default function Home() {
       <div className={`relative flex min-h-0 flex-1 flex-col px-5 pb-4 ${CLOUD ? "pt-9" : "pt-5"}`}>
         <Logo className="mx-auto w-full max-w-[350px] shrink-0" />
         <div className="flex-1" />
+        {!hydrated && <Waiting dark />}
 
         {last && (
           <>

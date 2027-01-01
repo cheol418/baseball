@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { downloadBackup } from "@/components/backup";
+import { backupSaid, downloadBackup } from "@/components/backup";
 import { useCloud } from "@/lib/cloud";
 import { CLOUD, MOVED_TO } from "@/lib/host";
 import { useGames } from "@/lib/storage";
@@ -17,7 +17,7 @@ function Moved() {
   const { games, hydrated } = useGames();
   const { who, at, error } = useCloud();
   const [closed, setClosed] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [said, setSaid] = useState<ReturnType<typeof backupSaid>>(null);
   if (usePathname() !== "/" || !hydrated || closed) return null;
 
   // 로그인만 되고 아직 못 올렸으면 보관된 것이 아니다
@@ -38,10 +38,11 @@ function Moved() {
         <div className="mt-4 flex flex-col gap-2">
           {!safe && CLOUD && <Link href="/more/" className="btn btn-primary w-full py-3 text-[13px]">로그인해서 보관하기</Link>}
           {!safe && (
-            <button type="button" onClick={async () => setSaved(await downloadBackup())} className={`btn w-full py-3 text-[13px] ${CLOUD ? "btn-ghost" : "btn-primary"}`}>
-              {saved ? "✓ 파일로 내보냈습니다" : "파일로 내보내기"}
+            <button type="button" onClick={async () => setSaid(backupSaid(await downloadBackup()))} className={`btn w-full py-3 text-[13px] ${CLOUD ? "btn-ghost" : "btn-primary"}`}>
+              파일로 내보내기
             </button>
           )}
+          {said && <p role="status" className={`text-[12px] font-bold ${said.ok ? "text-[var(--brand-2)]" : "text-[var(--danger)]"}`}>{said.text}</p>}
           <a href={MOVED_TO} className={`btn w-full py-3 text-[13px] ${safe ? "btn-primary" : "btn-ghost"}`}>새 주소로 가기</a>
           <button type="button" onClick={() => setClosed(true)} className="py-2 text-[12px] font-bold text-[var(--ink-3)]">여기서 조금 더 하기</button>
         </div>

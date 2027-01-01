@@ -109,6 +109,20 @@ localStorage 한도(5MB 안팎)로는 30개 남짓이 상한이고, 클라우드
 "시즌 진행 중…"에서 영영 멈췄다 (실제로 겪음). 세이브를 쓰는 길은 `storage.ts`의
 `tryWrite` 하나뿐이다. 못 쓴 선수는 메모리(`unsaved`)에 들고 게임을 잇고, 안내와 정리는
 `components/savefull.tsx`가 맡는다(중계 중에는 미룬다). `scripts/savefull.ts` 어긋남 0건.
+저장을 막아 둔 브라우저는 **읽기만 해도 던진다** — 첫 화면부터 안 열렸다 (실제로 겪음).
+`blocked`로 갈라 다른 말을 한다(`scripts/savefull.ts blocked` 0건).
+
+#### 앱 안의 브라우저 (스레드 · 카카오톡 …)
+
+링크로 오는 사람은 대개 여기서 연다. 이름은 `lib/browser.ts`가 알아낸다. 되는지 안 되는지는 해 보고 정한다.
+
+- **확인창이 안 뜬다.** 되묻기는 웹에서도 `ask()`로 우리가 그린다 — 선수 삭제와 은퇴가 눌러도 아무 일이 없었다 (실제로 겪음)
+- **내려받기가 말없이 사라진다.** 파일은 `lib/savefile.ts`의 `saveFile` 한 길로만 남기고, 웹에서는 "시작했습니다"까지만 말한다.
+  저장됐다는 말을 믿고 선수를 지우면 되돌릴 수 없다
+- **저장소가 그 앱 안에만 있고, 아이폰은 오래 안 열면 지울 수 있다.** 로그인하지 않았을 때만 알린다
+  (타이틀에서 한 번 `components/keepnotice.tsx` · 더보기 · 스토브리그). 까닭은 `riskText` 하나가 말한다
+- **스크립트가 안 오는 때를 비워 두지 않는다.** 기다리는 자리에는 `<Waiting />`(스크립트 없이 도는 다시 열기 링크),
+  멈춘 자리에는 `<Broken />`(`error.tsx` · `global-error.tsx`)을 둔다. 둘 다 없어서 빈 화면과 영어 화면이 떴다 (실제로 겪음)
 
 ### 5. UI 스케일 · 한 열 레이아웃
 
@@ -281,6 +295,8 @@ stacking context를 만들어, 그 안에서 그린 `fixed`는 sticky 탭 바보
 | `storage.ts` | localStorage + `useSyncExternalStore` |
 | `cloud.ts` | **로그인과 보관함** — Supabase를 부르는 단일 소스. 자동으로 올리고 받는다 (그리기는 `components/cloud.tsx`) |
 | `cloudsync.ts` | **기기 ↔ 보관함을 맞추는 규칙** — React도 네트워크도 모르는 순수 함수 |
+| `browser.ts` | **어떤 브라우저인가** — 앱 안의 브라우저 이름 · 아이폰인지 |
+| `savefile.ts` | **파일을 남기는 길** — 공유 시트 · 내려받기 · 토스. 아는 만큼만 말한다 |
 | `host.ts` | **어디에 올렸는가** — 호스팅 · 통계 · 이사 · 로그인을 켜는 환경 변수 |
 
 UI는 `src/app/page.tsx`(타이틀) · `players` `hall` `codex` `more`(바깥 화면) · `derby`(홈런 더비) · `create/page.tsx`(4단계 생성) · `play/[id]/page.tsx`(본편 4탭) ·
@@ -704,8 +720,8 @@ npm run build:toss        # 〃 — 진짜 광고 (출시)
   머리에는 `app-bar`, 아래에 붙은 단추에는 `foot`, 겹쳐 뜨는 창에는 `fit`, 더비 전광판에는 `top-board`를 단다 — 새로 만들면 여기도 단다
 - 토스용 스타일은 `html[data-toss]` 아래에만 적는다
 - **겹쳐 뜨는 창은 `useBack(닫는 함수)`를 부른다** — 안 부르면 안드로이드 뒤로가기에 창은 남고 뒤의 화면만 바뀐다. 마지막에 연 것부터 닫힌다
-- 되묻는 창은 `confirm`을 직접 쓰지 않고 `await ask(글, 단추)`를 쓴다
-- 파일 저장 · 복사는 `tossSave` · `tossCopy`를 지난다. 웹의 내려받기는 앱에서 안 된다. 실패하면 실패했다고 적는다
+- 되묻는 창은 `confirm`을 직접 쓰지 않고 `await ask(글, 단추)`를 쓴다 (웹도 같다)
+- 파일 저장은 `saveFile`, 복사는 `tossCopy`를 지난다. 웹의 내려받기는 앱에서 안 된다. 실패하면 실패했다고 적는다
 - 우리 사이트 주소는 토스 번들에 넣지 않는다(`SITE`). **`process.env.NEXT_PUBLIC_TOSS`를 그 자리에서 직접 읽어야** 번들에서 빠진다 — 들여온 `IN_TOSS`로 가르니 주소가 남았다 (실제로 겪음)
 
 ### 측정의 전제 — 같은 시드는 같은 커리어다

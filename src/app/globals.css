@@ -80,6 +80,10 @@
   .home-news > div { flex: 0 1 auto; max-width: 65%; }
   .home-news > p { flex: 1 1 0; min-width: 0; margin: 0; -webkit-line-clamp: 1; word-break: break-all; }
 }
+/* 불러오는 중 — 금방 뜨면 안 보이고, 오래 걸리면 다시 여는 길을 준다. 스크립트가 안 와도 돌아야 해서 CSS로 센다 */
+.waiting { animation: show-late .2s .7s both; }
+.waiting-late { animation: show-late .2s 7s both; }
+@keyframes show-late { from { opacity: 0; visibility: hidden; } to { opacity: 1; visibility: visible; } }
 .no-bar { scrollbar-width: none; }
 .no-bar::-webkit-scrollbar { display: none; }
 .menu-title { font-family: var(--font-logo), "Pretendard", sans-serif; letter-spacing: -.01em; }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { downloadBackup } from "@/components/backup";
+import { backupSaid, downloadBackup } from "@/components/backup";
 import { PHASE_LABEL } from "@/lib/phases";
 import { askCleanup, deleteGames, isUnsaved, useCodex, useGames, useSaveTrouble } from "@/lib/storage";
 import { ask } from "@/lib/toss";
@@ -81,10 +81,11 @@ function Sheet({ children }: { children: React.ReactNode }) {
 
 function Cleanup({ onSaved }: { onSaved: () => void }) {
   const { games } = useGames();
+  const { blocked } = useSaveTrouble();
   const codex = useCodex();
   const [picked, setPicked] = useState<string[]>([]);
   const [short, setShort] = useState(false);
-  const [lost, setLost] = useState(false);
+  const [said, setSaid] = useState<ReturnType<typeof backupSaid>>(null);
 
   // 은퇴한 선수 먼저, 그다음은 오래 손대지 않은 순서. 지금 저장을 기다리는 선수는 내놓지 않는다
   const rows = useMemo(() => {
@@ -111,13 +112,14 @@ function Cleanup({ onSaved }: { onSaved: () => void }) {
   return (
     <Sheet>
       <div className="eyebrow">Storage</div>
-      <h3 className="mt-0.5 text-[17px] font-black">저장 공간이 가득 찼습니다</h3>
+      <h3 className="mt-0.5 text-[17px] font-black">{blocked ? "이 브라우저는 저장을 막고 있습니다" : "저장 공간이 가득 찼습니다"}</h3>
       <p className="mt-2 text-[12.5px] leading-relaxed text-[var(--ink-2)]">
         게임은 계속할 수 있지만, <b className="text-[var(--danger)]">지금부터의 진행은 창을 닫으면 사라집니다.</b>{" "}
-        {rows.length > 0 ? "안 하는 선수를 지우면 바로 저장됩니다." : "지울 다른 선수가 없으니 파일로 내보내 두세요."}
+        {blocked ? "브라우저 설정에서 쿠키와 사이트 데이터 저장을 허용하거나, 다른 브라우저로 열어 주세요."
+          : rows.length > 0 ? "안 하는 선수를 지우면 바로 저장됩니다." : "지울 다른 선수가 없으니 파일로 내보내 두세요."}
       </p>
       {short && <p className="mt-2 text-[12px] font-bold text-[var(--danger)]">아직 자리가 모자랍니다. 조금 더 지워 주세요.</p>}
-      {lost && <p className="mt-2 text-[12px] font-bold text-[var(--danger)]">파일로 내보내지 못했습니다. 다시 시도해 주세요.</p>}
+      {said && <p role="status" className={`mt-2 text-[12px] font-bold ${said.ok ? "text-[var(--brand-2)]" : "text-[var(--danger)]"}`}>{said.text}</p>}
 
       {rows.length > 0 && (
         <ul className="mt-3 flex min-h-0 flex-col gap-1.5 overflow-y-auto">
@@ -149,7 +151,7 @@ function Cleanup({ onSaved }: { onSaved: () => void }) {
           </button>
         )}
         <div className="flex gap-2">
-          <button onClick={async () => setLost(!await downloadBackup())} className="btn btn-ghost flex-1 py-2.5 text-[12.5px]">⬇ 전부 내보내기</button>
+          <button onClick={async () => setSaid(backupSaid(await downloadBackup()))} className="btn btn-ghost flex-1 py-2.5 text-[12.5px]">⬇ 전부 내보내기</button>
           <button onClick={() => askCleanup(false)} className="btn btn-ghost flex-1 py-2.5 text-[12.5px]">저장 없이 계속</button>
         </div>
       </div>

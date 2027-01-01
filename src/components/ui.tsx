@@ -208,6 +208,8 @@ export function SeasonProgress({ phase, year, extra }: {
     <span
       key={key}
       className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-[3px] text-[10.5px] font-bold transition ${
+        // 360px 아래에서는 끝 칸이 잘렸다 (실제로 겪음)
+        state === "now" ? "" : "max-[374px]:px-[3px]"} ${
         state === "now" ? "bg-[var(--brand)] text-white"
           : state === "done" ? "text-[var(--ink-3)]"
             : "text-[var(--ink-3)] opacity-40"
@@ -236,7 +238,7 @@ export function SeasonProgress({ phase, year, extra }: {
 
   return (
     <div className="mb-3 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2">
-      <div key={group.key} className="swap flex items-center gap-1.5">
+      <div key={group.key} className="swap flex items-center gap-1.5 max-[374px]:gap-1">
         <span className="shrink-0 pr-0.5 text-[10px] font-black text-[var(--ink-3)]">{year}</span>
         {otherDone && folded}
         {stages}

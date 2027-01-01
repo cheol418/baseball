@@ -16,9 +16,9 @@ export function useBack(fn: (() => void) | null | undefined) {
   useEffect(() => (on ? pushBack(() => now.current?.()) : undefined), [on]);
 }
 
-/** 앱 뿌리에 한 번 */
+/** 앱 뿌리에 한 번. 되묻는 창은 웹에서도 쓴다 */
 export function TossRoot() {
-  return IN_TOSS ? <Root /> : null;
+  return <>{IN_TOSS && <Root />}<Asking /></>;
 }
 
 function Root() {
@@ -35,9 +35,18 @@ function Root() {
     };
   });
   useEffect(() => startToss(() => back.current()), []);
+  return null;
+}
 
+function Asking() {
   const q = useSyncExternalStore(onQuestion, questionNow, () => null);
   useBack(q ? () => q.answer(false) : null);
+  useEffect(() => {
+    if (!q) return;
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") q.answer(false); };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [q]);
   if (!q) return null;
   return (
     <div className="fit fixed inset-0 z-[90] flex items-center justify-center bg-black/55 px-5 backdrop-blur-[2px]" onClick={() => q.answer(false)}>
@@ -45,7 +54,7 @@ function Root() {
         className="pop w-full max-w-[360px] rounded-2xl bg-[var(--surface)] p-5 shadow-2xl">
         <p className="text-[15px] font-extrabold leading-relaxed">{q.text}</p>
         <div className="mt-4 flex gap-2">
-          <button type="button" onClick={() => q.answer(false)} className="btn btn-ghost flex-1 py-3 text-[14px]">취소</button>
+          <button type="button" autoFocus onClick={() => q.answer(false)} className="btn btn-ghost flex-1 py-3 text-[14px]">취소</button>
           <button type="button" onClick={() => q.answer(true)} className="btn btn-primary flex-1 py-3 text-[14px]">{q.ok}</button>
         </div>
       </div>

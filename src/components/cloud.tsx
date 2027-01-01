@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { isHolding } from "@/components/savefull";
 import { Section } from "@/components/ui";
 import { deleteAccount, login, type LoginId, logout, OPEN_LOGINS, setWatching, startCloud, syncNow, useCloud } from "@/lib/cloud";
+import { type Browser, browser } from "@/lib/browser";
 import { CLOUD } from "@/lib/host";
 import { ask } from "@/lib/toss";
 
@@ -60,6 +61,7 @@ export function AccountPanel() {
             <p className="text-[12.5px] leading-relaxed text-[var(--ink-2)]">
               로그인하면 선수를 보관해 두고 <b>다른 기기에서 이어서</b> 할 수 있습니다. 로그인하지 않아도 게임은 그대로 할 수 있습니다.
             </p>
+            {riskText(browser()) && <p className="text-[12px] font-bold leading-relaxed text-[var(--danger)]">{riskText(browser())}</p>}
             <p className="text-[11.5px] leading-relaxed text-[var(--ink-3)]">
               {last ? <>지난번에는 <b>{last}</b>로 로그인했습니다. </> : "지금 이 기기에 있는 선수도 함께 보관합니다. "}{OPEN_LOGINS.length > 1 && "카카오와 네이버는 보관함이 따로이니 늘 같은 곳으로 로그인해 주세요."}
             </p>
@@ -102,10 +104,19 @@ export function LoginChip({ className = "" }: { className?: string }) {
   );
 }
 
-/** 은퇴 성적표 아래 — 다 키운 선수를 잃고 싶지 않은 때가 로그인을 권할 때다 */
-export function KeepNudge() {
+/** 로그인하지 않으면 기록을 잃을 수 있는 까닭. 그럴 일이 없는 브라우저면 빈 글 */
+export const riskText = ({ app, ios }: Browser) => [
+  app && `${app} 안에서 키운 선수는 여기에만 저장되어, 다른 브라우저로 열면 보이지 않습니다.`,
+  ios && "아이폰과 아이패드는 이 게임을 오래 열지 않으면 저장한 기록을 지울 수 있습니다.",
+].filter(Boolean).join(" ");
+
+/** 은퇴 성적표 아래와 스토브리그 — 다 키운 선수를 잃고 싶지 않은 때가 로그인을 권할 때다 */
+export function KeepNudge({ risky }: {
+  /** 기록을 잃을 수 있는 브라우저에서만 — 해마다 지나는 자리라 누구에게나 띄우면 잔소리가 된다 */
+  risky?: boolean;
+}) {
   const { who } = useCloud();
-  if (!CLOUD || who !== null) return null;
+  if (!CLOUD || who !== null || (risky && !riskText(browser()))) return null;
   return (
     <Link href="/more/" className="card mt-3 block px-4 py-3 text-center text-[12.5px] font-bold text-[var(--ink-2)]">
       이 선수를 잃어버리지 않게 <span className="text-[var(--brand-2)] underline underline-offset-2">로그인해서 보관하기</span>
