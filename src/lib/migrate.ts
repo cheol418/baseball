@@ -126,6 +126,7 @@ export function migrateSave(raw: unknown): GameState | null {
   if (typeof g.military !== "string") g.military = "PENDING";
   if (typeof g.militaryLeft !== "number") g.militaryLeft = 0;
   if (!Array.isArray(g.intlResults)) g.intlResults = [];
+  def("nationalQuit", null);
 
   // 대기 중인 선택지
   def("pendingNegotiation", null);

@@ -40,7 +40,7 @@ import { startPitches } from "./pitches";
 import { judgeSeasonGoal, makeSeasonGoal, milestoneCheer, newMilestones, rollFeats, seasonsAtLevel } from "./records";
 import {
   MILITARY_DEADLINE, MILITARY_OPTIONS, TOURNAMENTS, canRetrySangmu, canVolunteer, clutchGameIndex,
-  intlNote, isCalledUp, isServing, sangmuOdds, SANGMU_MAX_TRIES, simTournament, tournamentOf,
+  canQuitNational, intlNote, isCalledUp, isServing, sangmuOdds, SANGMU_MAX_TRIES, simTournament, tournamentOf,
 } from "./national";
 import type {
   AmateurTournament, Cheer, GameState, HitterLine, LevelTag, LogEntry, AbsenceWhy, MonthLine, Negotiation,
@@ -180,6 +180,7 @@ export function newGame(player: Player, wishTeamId: string, seed: number, school
     military: "PENDING",
     militaryLeft: 0,
     intlResults: [],
+    nationalQuit: null,
 
     pendingNegotiation: null,
     pendingTransfers: null,
@@ -2513,7 +2514,7 @@ export type Action =
   | { type: "PLAY_POSTSEASON" }
   | { type: "FINISH_SEASON" }
   | { type: "ANSWER_INTERVIEW"; optionId: string }
-  | { type: "JOIN_NATIONAL"; join: boolean }
+  | { type: "JOIN_NATIONAL"; join: boolean; /** 이번부터 대표팀에 나가지 않는다 */ quit?: boolean }
   | { type: "ENLIST"; option: "SANGMU" | "ACTIVE" }
   | { type: "SERVE"; optionId?: string }
   | { type: "NEGOTIATE"; optionId: string }
@@ -3216,6 +3217,17 @@ export function advance(prev: GameState, action: Action): GameState {
               : t.slot === "MID" ? "올스타 브레이크 무렵에 대회가 열립니다."
                 : t.slot === "LATE" ? "후반기 중에 대회가 열립니다."
                   : "시즌을 모두 마친 뒤 대회가 열립니다."}`,
+        });
+      } else if (t && action.quit && canQuitNational(s)) {
+        // 거절할 때마다 깎이는 인지도는 깎지 않는다. 대신 앞으로 얻을 기회를 내려놓는다
+        s.intlJoined = false;
+        s.pendingTournament = null;
+        s.nationalQuit = s.year;
+        const times = s.intlResults.length;
+        log(s, {
+          icon: "🇰🇷", title: "대표팀 은퇴", tone: "neutral",
+          body: times ? `태극마크를 ${times}번 달고 국가대표 생활을 마쳤습니다. 이제 소속팀에 전념합니다.`
+            : "앞으로 대표팀에 나가지 않기로 했습니다. 소속팀에 전념합니다.",
         });
       } else if (t) {
         s.intlJoined = false;

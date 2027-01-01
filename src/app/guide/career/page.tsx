@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Block, Guide, Rows } from "@/components/guide";
 import { HOF_CUT, HOF_DROP, HOF_MAX_BALLOTS, HOF_WAIT } from "@/lib/legacy";
 import { ACTIVE_OPTIONS, SANGMU_OPTIONS } from "@/lib/military";
-import { MILITARY_DEADLINE, SANGMU_MAX_TRIES, tournamentOf } from "@/lib/national";
+import { MILITARY_DEADLINE, SANGMU_MAX_TRIES, tournamentOf, VETERAN_AGE } from "@/lib/national";
 
 export const metadata: Metadata = {
   title: "국가대표 · 병역 · 은퇴 — 게임 가이드 | 야구는 9회말 2아웃부터",
@@ -16,7 +16,7 @@ export default function Page() {
   return (
     <Guide slug="career" lead="커리어의 길이는 실력만으로 정해지지 않습니다. 병역을 언제 푸는지, 몸을 어떻게 아끼는지에 따라 몇 해가 달라집니다.">
       <Block title="국제대회">
-        <p>해마다 대회가 하나씩 열리고, 네 해가 지나면 다시 돌아옵니다. 성적이 좋고 인지도가 높을수록 대표팀에 뽑히기 쉽습니다. 직전 시즌을 2군에서 마쳤다면 뽑히지 않습니다.</p>
+        <p>해마다 대회가 하나씩 열리고, 네 해가 지나면 다시 돌아옵니다. 성적이 좋고 인지도가 높을수록 대표팀에 뽑히기 쉽습니다. 직전 시즌을 2군에서 마쳤다면 뽑히지 않습니다. {VETERAN_AGE}세부터는 해마다 덜 뽑히지만, 지난 시즌에 타이틀을 땄다면 나이를 따지지 않습니다. 서른이 넘고 병역을 마쳤다면 대표팀에서 은퇴할 수도 있습니다.</p>
         <Rows items={CYCLE.map((y) => {
           const t = tournamentOf(y)!;
           return { name: t.name, desc: t.exemption ?? "병역 혜택은 없습니다.", note: `${t.month} · ${y}, ${y + 4}년…` };

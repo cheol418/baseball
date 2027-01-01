@@ -35,7 +35,7 @@ import { farewellScene, honorLine, whyOf } from "@/lib/farewell";
 import { HOF_CUT, HOF_WAIT, legacyContext, secondLifeOptions } from "@/lib/legacy";
 import { evenNote } from "@/lib/postseason";
 import { allTimeRanks, nickname } from "@/lib/records";
-import { isAgeEligible, TOURNAMENTS } from "@/lib/national";
+import { canQuitNational, isAgeEligible, TOURNAMENTS } from "@/lib/national";
 import {
   abilityKeys, armSlotById, DEV_RATE_LABEL, gradeOf, keepsStyle, styleOf,
   HELL_LIMIT, hellOdds,
@@ -1165,7 +1165,12 @@ function ActionCard({ g, busy, run, onRisk }: { g: GameState; busy: boolean; run
               태극마크를 단다 {t.icon}
             </Primary>
             <button onClick={() => run({ type: "JOIN_NATIONAL", join: false })} disabled={busy}
-              className="btn btn-ghost w-full py-3 text-[13px]">고사하고 소속팀에 전념</button>
+              className="btn btn-ghost w-full py-3 text-[13px]">이번 대회는 고사하기</button>
+            {canQuitNational(g) && (
+              <button disabled={busy}
+                onClick={async () => { if (await ask("대표팀에서 은퇴할까요? 이번 대회부터 나가지 않고, 앞으로 발탁 소식도 오지 않습니다. 되돌릴 수 없습니다.", "대표팀 은퇴")) run({ type: "JOIN_NATIONAL", join: false, quit: true }); }}
+                className="w-full py-2.5 text-center text-[12px] text-[var(--ink-3)] underline underline-offset-2">대표팀 은퇴하기</button>
+            )}
           </div>
         </Wrap>
       );
@@ -2347,7 +2352,7 @@ function CareerTab({ g }: { g: GameState }) {
         ]} />
       </div>
       {view === "class" && !g.rivals?.length && <Section><Empty>드래프트를 거치면 동기 여섯 명이 생깁니다.</Empty></Section>}
-      {view === "nation" && !g.intlResults.length && <Section><Empty>아직 태극마크를 단 적이 없습니다.</Empty></Section>}
+      {view === "nation" && !g.intlResults.length && <Section><Empty>{g.nationalQuit ? `태극마크를 달지 않고 ${g.nationalQuit}년에 대표팀에서 은퇴했습니다.` : "아직 태극마크를 단 적이 없습니다."}</Empty></Section>}
       {view === "line" && <Section eyebrow="KBO" title="프로 통산 기록">
         {kbo.length === 0
           ? <Empty>아직 1군 기록이 없습니다.</Empty>
@@ -2382,6 +2387,7 @@ function CareerTab({ g }: { g: GameState }) {
 
       {view === "nation" && g.intlResults.length > 0 && (
         <Section eyebrow="National Team" title="국가대표 전적">
+          {g.nationalQuit && <p className="mb-2 text-[12px] text-[var(--ink-3)]">{g.nationalQuit}년에 대표팀에서 은퇴했습니다.</p>}
           <ul className="flex flex-col gap-2">
             {g.intlResults.map((r, i) => (
               <li key={i} className="card flex items-center gap-3 px-3.5 py-3">

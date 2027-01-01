@@ -103,7 +103,7 @@ function play(seed: number, opt: { college: boolean; military: "SANGMU" | "ACTIV
         act({ type: "FINISH_SEASON" });
         break;
       }
-        case "INTERNATIONAL": act({ type: "JOIN_NATIONAL", join: opt.joinNat }); break;
+        case "INTERNATIONAL": act({ type: "JOIN_NATIONAL", join: opt.joinNat, quit: g.player.age >= 31 }); break;
         // 상무는 미리 지원해서 붙어야 간다 — 입영 통지 시점엔 대개 현역만 남는다
         case "MILITARY_CHOICE":
           act({ type: "ENLIST", option: canVolunteer(g) ? opt.military : "ACTIVE" });

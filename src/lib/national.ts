@@ -75,9 +75,24 @@ const BAR_RELIEF: Record<string, number> = {
   C: 7, SS: 4, CF: 2, "2B": 2, "3B": 1,
 };
 
+/**
+ * 세대교체 — 서른셋부터 해마다 덜 뽑는다.
+ *
+ * 나이를 안 보고 쌓인 인지도만 보니, 오래 뛴 선수일수록 은퇴할 때까지 대회마다 불려 나갔다 (실제로 들은 말).
+ * 지난 시즌 타이틀을 딴 선수는 나이로 깎지 않는다 — 서른아홉의 세이브왕은 지금도 가장 잘하는 사람이다.
+ */
+export const VETERAN_AGE = 33;
+const veteranCut = (age: number, title: boolean) =>
+  title || age < VETERAN_AGE ? 1 : Math.max(0.15, 1 - (age - VETERAN_AGE + 1) * 0.17);
+
+/** 대표팀에서 은퇴할 수 있는가 — 병역을 푼 서른 살부터. 그 전에 그만두면 면제받을 길까지 닫힌다 */
+export const canQuitNational = (s: GameState) =>
+  s.nationalQuit === null && s.player.age >= 30 && s.military !== "PENDING";
+
 /** 대표팀 발탁 여부 */
 export function isCalledUp(s: GameState, t: Tournament, rng: RNG): boolean {
   const p = s.player;
+  if (s.nationalQuit !== null) return false;
   if (s.military === "SANGMU" || s.military === "ACTIVE") return false;
   const kbo = s.seasons.filter((x) => x.level === "KBO");
   if (!kbo.length) return false;
@@ -129,6 +144,7 @@ export function isCalledUp(s: GameState, t: Tournament, rng: RNG): boolean {
    *
    * 올림픽·프리미어12·WBC에는 연령 제한이 없다 — 야구는 축구와 달리
    * 올림픽도 최정예로 나간다. 여기에 제한을 넣으면 실제와 어긋난다.
+   * 노장이 덜 뽑히는 것은 제한이 아니라 세대교체다 (`veteranCut`).
    */
   if (t.id === "ASIAN_GAMES" && !isAgeEligible(s)) {
     // 와일드카드 — 세 자리를 놓고 리그 전체와 겨룬다
@@ -136,7 +152,7 @@ export function isCalledUp(s: GameState, t: Tournament, rng: RNG): boolean {
     return rng.next() < clamp((score - 28) * 0.006, 0.004, 0.08);
   }
 
-  return rng.next() < clamp(0.03 + score * 0.026, 0.01, 0.82);
+  return rng.next() < clamp(0.03 + score * 0.026, 0.01, 0.82) * veteranCut(p.age, titles > 0);
 }
 
 /** 아시안게임 연령 제한(만 25세 이하 또는 프로 4년차 이하)을 통과하는가 */

@@ -16,6 +16,8 @@ export interface AutoOptions {
   collegeTier?: CollegeTier;
   /** 대표팀 발탁 시 참가 */
   joinNational?: boolean;
+  /** 이 나이부터 부르면 대표팀에서 은퇴한다 */
+  quitNational?: number;
   /** 병역 선택 */
   military?: "SANGMU" | "ACTIVE";
   /** 연봉 협상 전략 */
@@ -159,7 +161,7 @@ export function autoPlay(start: GameState, opt: AutoOptions = {}): GameState {
         act({ type: "FINISH_SEASON" });
         break;
       }
-      case "INTERNATIONAL": act({ type: "JOIN_NATIONAL", join: joinNational }); break;
+      case "INTERNATIONAL": act({ type: "JOIN_NATIONAL", ...(g.player.age >= (opt.quitNational ?? 99) ? { join: false, quit: true } : { join: joinNational }) }); break;
       case "MILITARY_CHOICE":
         act({ type: "ENLIST", option: canVolunteer(g) ? military : "ACTIVE" });
         break;

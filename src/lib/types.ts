@@ -545,6 +545,8 @@ export interface GameState {
   militaryLeft: number;
   /** 국제대회 전적 */
   intlResults: IntlResult[];
+  /** 대표팀에서 은퇴한 해. 그 뒤로는 부르지 않는다 */
+  nationalQuit: number | null;
 
   /* --- 대기 중인 선택지 --- */
   pendingNegotiation: Negotiation | null;
