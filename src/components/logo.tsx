@@ -18,7 +18,7 @@ export function Logo({ className = "" }: { className?: string }) {
       </defs>
       <g transform="rotate(-3 180 90)">
         {/* 배트가 지나간 자리 */}
-        <path d="M22 150 Q180 118 344 138 Q190 134 30 160z" fill="var(--danger)" />
+        <path d="M22 150 Q150 124 262 130 Q160 134 30 160z" fill="var(--danger)" />
         <text x="98" y="50" fontSize="42" fill="#fff" stroke="#071528" strokeWidth="11" {...base}>야구는</text>
         <text x="180" y="112" fontSize="68" letterSpacing="-2" stroke="#071528" strokeWidth="17" fill="#071528" {...base}>9회말 2아웃</text>
         <text x="180" y="112" fontSize="68" letterSpacing="-2" stroke="#fff" strokeWidth="7" fill="url(#logo-gold)" {...base}>9회말 2아웃</text>

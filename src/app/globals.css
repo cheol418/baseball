@@ -67,9 +67,11 @@
   .screen-fixed { height: calc(100dvh - 32px); }
 }
 /* 타이틀의 그림 — 키 큰 창에서는 화면을 따라 커진다. 그대로 두면 로고와 선수 사이가 빈다 */
-.title-art { aspect-ratio: 9 / 16; max-height: 86%; }
+/* `aspect-ratio`에 `max-height`를 걸지 않는다. 사파리는 높이가 막히면 폭까지 줄여, 스레드 안에서 열면
+   그림 오른쪽이 비었다 (실제로 겪음). 크롬에서는 안 보인다 */
+.title-art { height: min(86%, calc(min(100vw, 460px) * 16 / 9)); }
 @media (min-width: 520px) and (min-height: 972px) {
-  .title-art { aspect-ratio: auto; height: 86%; }
+  .title-art { height: 86%; }
   .title-figure { height: 66% !important; width: auto !important; } /* 폭은 그림 비율을 따른다 */
 }
 /* 타이틀의 소식 — 낮은 화면에서 두 줄로 펴면 선수 턱을 덮는다. 그때는 제목 옆에 한 줄로 잇는다 */
