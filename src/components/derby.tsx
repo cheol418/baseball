@@ -9,7 +9,7 @@
  * 좌표는 전부 **구장 그림(720×1127)의 눈금**으로 적는다. 화면 크기가 달라도
  * 공이 홈플레이트와 관중석에 떨어진다.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as Press, type RefObject } from "react";
 import { Art } from "@/components/art";
 import { ART } from "@/lib/artsize";
 import { atBat, onMound, type ArtName, type BatPose, type Body, type ThrowPose } from "@/lib/art";
@@ -50,7 +50,55 @@ export const AWAY = "#5b6675";
 /** 이 사람이 늘 빠르거나 늦는 만큼 — 판을 새로 시작해도 이어진다 */
 let habit = 0;
 
-export interface Hand { move(x: number, y: number): void; down(at: number, touch: boolean): void; up(at: number): void }
+export interface Hand {
+  /** 마우스 — 가리키는 자리가 곧 조준점이다 */
+  move(x: number, y: number): void;
+  /** 손가락 — 옮긴 만큼 조준점이 따라 움직인다 */
+  nudge(dx: number, dy: number): void;
+  down(at: number, touch: boolean): void; up(at: number): void;
+  /** 전화가 오거나 화면 끝 쓸기로 끊긴 손가락. 뗀 것으로 치지 않는다 */
+  drop(): void;
+}
+export const NOTHING: Hand = { move() {}, nudge() {}, down() {}, up() {}, drop() {} };
+/** 손가락을 1만큼 옮기면 조준점이 움직이는 폭. 엄지를 크게 뻗지 않아도 존 끝에 닿는다 */
+const DRAG = 1.2;
+
+/**
+ * 타석과 마운드가 같이 쓰는 손.
+ *
+ * 손가락은 **짚은 자리가 아니라 옮긴 만큼** 겨눈다. 짚은 자리에 조준점을 놓으니 손에 가려
+ * 공도 조준점도 안 보였다 (실제로 겪음). 화면 아무 데나 대도 되므로 손을 존 밖에 둘 수 있다.
+ */
+export function useAim(canvas: RefObject<HTMLCanvasElement | null>, hand: RefObject<Hand>) {
+  const was = useRef<{ id: number; x: number; y: number } | null>(null);
+  const point = (e: Press) => {
+    const b = canvas.current?.getBoundingClientRect();
+    if (!b) return;
+    if (e.pointerType === "mouse") return hand.current.move(((e.clientX - b.left) / b.width) * IMG_W, ((e.clientY - b.top) / b.height) * IMG_H);
+    const w = was.current;
+    if (!w || w.id !== e.pointerId) return;
+    hand.current.nudge(((e.clientX - w.x) / b.width) * IMG_W * DRAG, ((e.clientY - w.y) / b.height) * IMG_H * DRAG);
+    was.current = { id: w.id, x: e.clientX, y: e.clientY };
+  };
+  const off = (e: Press, cut: boolean) => {
+    if (!e.isPrimary) return;
+    point(e); was.current = null;
+    if (cut) hand.current.drop(); else hand.current.up(performance.now());
+  };
+  return {
+    onContextMenu: (e: { preventDefault(): void }) => e.preventDefault(),
+    onPointerMove: point,
+    onPointerDown: (e: Press) => {
+      if (!e.isPrimary || e.button > 0) return;
+      e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId);
+      was.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      point(e); hand.current.down(performance.now(), e.pointerType !== "mouse");
+    },
+    onPointerUp: (e: Press) => off(e, false), onPointerCancel: (e: Press) => off(e, true),
+  };
+}
+/** 손가락으로 하는 기기인가 — 안내가 "끌어서"와 "누르세요"로 갈린다 */
+export const useFinger = () => useSyncExternalStore(() => () => {}, () => matchMedia("(pointer: coarse)").matches, () => false);
 export interface Call { id: number; title: string; sub: string; tone: "epic" | "good" | "bad" | "plain" }
 export const TONE = { epic: "#ffd34d", good: "#fff", bad: "#ff9c8a", plain: "#d5deea" };
 
@@ -191,7 +239,8 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit, duel }: {
   useBgm(duel ? null : "stage", 1);
   const world = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), meter = useRef<HTMLSpanElement>(null);
   const man = useRef<HTMLDivElement>(null);
-  const hand = useRef<Hand>({ move() {}, down() {}, up() {} });
+  const hand = useRef<Hand>(NOTHING);
+  const aiming = useAim(canvas, hand), finger = useFinger();
   const [round, setRound] = useState<Round>(EMPTY_ROUND);
   const [call, setCall] = useState<Call | null>(null);
   const [pitch, setPitch] = useState<Pitch | null>(null);
@@ -218,7 +267,7 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit, duel }: {
     const side = batter.lefty ? -1 : 1;
     /** 조준점 — `goal`은 손이 가리키는 곳, `aim`은 거기로 따라가는 점 */
     const goal: [number, number] = [ZONE[0], ZONE[1]], aim: [number, number] = [ZONE[0], ZONE[1]];
-    let touchAt = -1, lift = 0, followed = false;
+    let touchAt = -1, byHand = false, followed = false;
     let raf = 0, over = false, r: Round = EMPTY_ROUND, i = duel?.from.n ?? 0;
     let cnt: Count = duel?.from.count ?? { balls: 0, strikes: 0 }, end: DuelEnd | null = null;
     const deal = () => { if (!duel) return pitchAt(rng, i); rng = diceOf(duel.from.seed, i); return duelPitch(rng, i, cnt); };
@@ -309,24 +358,29 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit, duel }: {
 
     const clamp = (v: number, m: number, d: number) => Math.min(m + d, Math.max(m - d, v));
     hand.current = {
-      move(x, y) { goal[0] = clamp(x, ZONE[0], ZONE_HALF[0] + 26); goal[1] = clamp(y, ZONE[1], ZONE_HALF[1] + 26); },
+      move(x, y) { byHand = false; goal[0] = clamp(x, ZONE[0], ZONE_HALF[0] + 26); goal[1] = clamp(y, ZONE[1], ZONE_HALF[1] + 26); },
+      // 존 끝에 닿은 뒤에 더 끌었어도, 되돌리면 그 자리에서 바로 따라온다
+      nudge(dx, dy) { goal[0] = clamp(goal[0] + dx, ZONE[0], ZONE_HALF[0] + 26); goal[1] = clamp(goal[1] + dy, ZONE[1], ZONE_HALF[1] + 26); },
       down(when, touch) {
         // 손가락은 대고 있는 동안 겨누고 **떼는 순간** 휘두른다. 마우스는 이미 겨누고 있으니 누르면 휘두른다
-        if (touch) { touchAt = when; lift = 0; return; }
+        if (touch) { byHand = true; touchAt = when; return; }
         aim[0] = goal[0]; aim[1] = goal[1]; swing(when);
       },
       up(when) {
         if (touchAt < 0) return;
         const tap = when - touchAt < TAP;
-        if (tap) { aim[0] = goal[0]; aim[1] = goal[1]; }
-        swing(tap ? touchAt : when); touchAt = -1; lift = 0;
+        aim[0] = goal[0]; aim[1] = goal[1];
+        swing(tap ? touchAt : when); touchAt = -1;
       },
+      drop() { touchAt = -1; },
     };
 
     const nextBall = (now: number) => {
       i++;
       if (duel ? end : i >= BALLS) { over = true; if (duel) duel.onEnd(end!, hit?.play ? hit.deg : undefined); else onDone?.(r); return; }
       p = deal(); hit = null; missed = null; swungAt = -1; trail.length = 0; setPose("ready");
+      // 손가락은 공마다 한가운데에서 시작한다. 마우스는 놓인 자리가 곧 조준점이라 그대로 둔다
+      if (byHand) { goal[0] = ZONE[0]; goal[1] = ZONE[1]; }
       mode = "wait"; at = now + 380; setPitch(null); setAct("wait"); setCall(null);
     };
 
@@ -340,11 +394,9 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit, duel }: {
       g.setTransform(cv.width / IMG_W, 0, 0, cv.height / IMG_H, 0, 0);
       g.clearRect(0, 0, IMG_W, IMG_H);
 
-      // 손가락을 대고 있으면 조준점이 손끝 위로 올라온다 — 손에 가려 안 보이면 못 겨눈다
-      if (touchAt >= 0 && now - touchAt > TAP) lift = Math.min(74, lift + dt * 420);
       if (swungAt < 0) {
         const k = 1 - Math.exp(-dt * 34);
-        aim[0] += (goal[0] - aim[0]) * k; aim[1] += (Math.max(ZONE[1] - ZONE_HALF[1] - 26, goal[1] - lift) - aim[1]) * k;
+        aim[0] += (goal[0] - aim[0]) * k; aim[1] += (goal[1] - aim[1]) * k;
       }
       // 타자도 노리는 쪽으로 몸을 기울인다
       if (man.current) {
@@ -453,9 +505,9 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit, duel }: {
     const key = (e: KeyboardEvent) => { if ((e.code === "Space" || e.code === "Enter") && !e.repeat) { e.preventDefault(); aim[0] = goal[0]; aim[1] = goal[1]; swing(performance.now()); } };
     document.addEventListener("visibilitychange", back); window.addEventListener("keydown", key);
     /** 검사용 — 공이 언제 맞는 자리에 오는가. 배포판에는 싣지 않는다 */
-    if (process.env.NODE_ENV !== "production") (window as unknown as { __derby?: unknown }).__derby = () => ({ mode, due: at + p.flight, ball: i, kind: p.kind, round: r, out: isBall(p), count: cnt, end, spot: ballAt(1).slice(0, 2) });
+    if (process.env.NODE_ENV !== "production") (window as unknown as { __derby?: unknown }).__derby = () => ({ mode, due: at + p.flight, ball: i, kind: p.kind, round: r, out: isBall(p), count: cnt, end, spot: ballAt(1).slice(0, 2), aim: [...aim] });
     raf = requestAnimationFrame(frame);
-    return () => { over = true; cancelAnimationFrame(raf); hand.current = { move() {}, down() {}, up() {} }; document.removeEventListener("visibilitychange", back); window.removeEventListener("keydown", key); };
+    return () => { over = true; cancelAnimationFrame(raf); hand.current = NOTHING; document.removeEventListener("visibilitychange", back); window.removeEventListener("keydown", key); };
   }, [batter, color, onDone, duel, foe]);
   // 치르던 승부는 물릴 수 없다 — 그때 뒤로가기는 홈으로 간다 (다시 열면 잇는다)
   useBack(!duel || fresh ? onQuit : null);
@@ -463,20 +515,9 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit, duel }: {
   const n = round.balls.length;
   const swung = act === "swing" || act === "fly";
   const batX = batter.lefty ? IMG_W - BAT_X : BAT_X;
-  /** 화면의 자리를 구장 그림의 눈금으로 */
-  const point = (e: React.PointerEvent) => {
-    const b = canvas.current?.getBoundingClientRect();
-    if (b) hand.current.move(((e.clientX - b.left) / b.width) * IMG_W, ((e.clientY - b.top) / b.height) * IMG_H);
-  };
   return (
     <main className="screen screen-fixed overflow-hidden text-white" style={{ background: "#071528" }}>
-      <div onPointerMove={point} onContextMenu={(e) => e.preventDefault()}
-        onPointerDown={(e) => {
-          if (!e.isPrimary || e.button > 0) return;
-          e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); point(e);
-          hand.current.down(performance.now(), e.pointerType !== "mouse");
-        }}
-        onPointerUp={(e) => { if (e.isPrimary) hand.current.up(performance.now()); }} onPointerCancel={(e) => { if (e.isPrimary) hand.current.up(performance.now()); }} role="button" tabIndex={-1} aria-label="스윙" data-sfx="none"
+      <div {...aiming} role="button" tabIndex={-1} aria-label="스윙" data-sfx="none"
         className="absolute inset-0 cursor-none select-none overflow-hidden" style={{ touchAction: "none", containerType: "size" }}>
         {/* 그림의 비율 그대로, 칸을 덮는 크기로 — 바닥(홈플레이트)을 기준으로 맞춘다 */}
         <div className="absolute bottom-0 left-1/2" style={{ width: FIELD_W, aspectRatio: `${IMG_W} / ${IMG_H}`, transform: "translateX(-50%)" }}>
@@ -534,8 +575,12 @@ export function DerbyPlay({ batter, body, wide, color, onDone, onQuit, duel }: {
       <div className="pointer-events-none relative z-10 px-4 pb-[max(14px,var(--sab,env(safe-area-inset-bottom)))] text-center">
         {pitch && batter.eye >= 70 && (act === "pitch" || act === "wind")
           ? <span className="rounded-full bg-black/60 px-3.5 py-1.5 text-[12.5px] font-extrabold">구종이 보인다 · {PITCH_NAME[pitch.kind]}</span>
-          : duel ? !swung && (count.balls + count.strikes < 2) && <span className="rounded-full bg-black/65 px-3.5 py-1.5 text-[12.5px] font-extrabold">고리가 닿을 때 치고, 존 밖으로 빠지면 참으세요</span>
-          : n < 2 && !swung && <span className="rounded-full bg-black/65 px-3.5 py-1.5 text-[12.5px] font-extrabold">노란 조준점을 빨간 점에 맞추고, 고리가 닿을 때 치세요</span>}
+          : !swung && (duel ? count.balls + count.strikes < 2 : n < 2) && (
+            <span className="inline-block rounded-2xl bg-black/65 px-3.5 py-1.5 text-[12.5px] font-extrabold leading-relaxed">
+              {finger ? <>아무 데나 대고 끌어 조준점을 빨간 점에 맞추세요<br />{duel ? "고리가 닿을 때 떼면 칩니다. 빠지는 공은 떼지 마세요" : "고리가 닿을 때 손을 떼면 칩니다"}</>
+                : duel ? "고리가 닿을 때 치고, 존 밖으로 빠지면 참으세요" : "노란 조준점을 빨간 점에 맞추고, 고리가 닿을 때 치세요"}
+            </span>
+          )}
       </div>
     </main>
   );

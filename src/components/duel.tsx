@@ -3,13 +3,13 @@
 /**
  * 직접 승부의 화면 — 타자는 더비의 타석(`derby.tsx`)을 그대로 쓰고, 투수는 여기서 던진다.
  *
- * 카메라는 둘 다 포수 뒤다. 던질 자리를 손가락으로 짚으려면 존이 커야 하고,
+ * 카메라는 둘 다 포수 뒤다. 던질 자리를 겨누려면 존이 커야 하고,
  * 타석과 같은 자리에서 봐야 "저 투수가 이번엔 나"라는 것이 한눈에 읽힌다.
  * 규칙은 `lib/duel.ts`가 정하고 여기는 그리기만 한다.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AtBat, AWAY, diceOf, drawBall, drawZone, DuelBoard, FIELD_W, Ground, handOf, IMG_H, IMG_W, TAP, Thrower, THROWS, TONE, ZONE, DerbyPlay, type Call, type DuelBat, type Hand } from "@/components/derby";
+import { AtBat, AWAY, diceOf, drawBall, drawZone, DuelBoard, FIELD_W, Ground, handOf, IMG_H, IMG_W, NOTHING, TAP, Thrower, THROWS, TONE, useAim, useFinger, ZONE, DerbyPlay, type Call, type DuelBat, type Hand } from "@/components/derby";
 import { useBack } from "@/components/toss";
 import { atBat, bodyOf, onMound, type ArtName, type BatPose, type ThrowPose } from "@/lib/art";
 import { situationOf, type Clutch } from "@/lib/clutch";
@@ -27,14 +27,16 @@ const HOW: Record<DuelEnd, readonly [string, Call["tone"]]> = {
 const LAND: Partial<Record<PitchResult["call"], readonly [number, number, number]>> = {
   foul: [560, 560, 300], ground: [150, 735, 12], fly: [130, 655, 330], single: [170, 670, 110], double: [270, 640, 150], homer: [200, 430, 300], big: [150, 260, 260],
 };
-/** 놓을 때를 알려 주는 원의 반지름 — 손끝에 가리지 않는 크기 */
+/** 놓을 때를 알려 주는 원의 반지름 */
 const RELEASE = 70;
-const NOTHING: Hand = { move() {}, down() {}, up() {} };
+/** 손가락이 이만큼도 안 움직이면 멈춘 것이다 · 이만큼 옮기면 다시 겨누는 것이다 (구장 그림의 눈금) */
+const STILL = 10, REAIM = 26;
 /** 이 사람이 늘 빠르거나 늦는 만큼 */
 let habit = 0;
 
 function MoundPlay({ p, arm, color, scene, onQuit }: { p: Player; arm: Arm; color: string; scene: DuelBat; onQuit: () => void }) {
   const world = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), hand = useRef<Hand>(NOTHING);
+  const aiming = useAim(canvas, hand), finger = useFinger();
   const pitches = useMemo(() => myPitches(p), [p]);
   const [pick, setPick] = useState(0);
   const ball = useRef<MyPitch>(pitches[0]);
@@ -54,8 +56,10 @@ function MoundPlay({ p, arm, color, scene, onQuit }: { p: Player; arm: Arm; colo
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let rng = diceOf(from.seed, from.n);
     const hot = hotSpot(diceOf(from.seed, -1)), win = releaseOf(arm.control), seen: Thrown[] = [...from.seen];
-    const goal: [number, number] = [ZONE[0], ZONE[1] + 40], aim: [number, number] = [ZONE[0], ZONE[1] + 40];
-    let raf = 0, over = false, cnt: Count = from.count, end: DuelEnd | null = null;
+    const goal: [number, number] = [ZONE[0], ZONE[1]], aim: [number, number] = [ZONE[0], ZONE[1]];
+    /** 손가락이 멈춘 자리 */
+    const rested: [number, number] = [ZONE[0], ZONE[1]];
+    let raf = 0, over = false, byHand = false, cnt: Count = from.count, end: DuelEnd | null = null;
     /** ready 겨눈다 · wind 누르고 있다 · fly 날아간다 · hit 맞았다 · rest 결과를 읽는다 */
     let mode: "ready" | "wind" | "fly" | "hit" | "rest" = "ready";
     let at = 0, held = -1, due = 950, flight = 640, restFor = 900, side = 1, swung = false;
@@ -89,13 +93,25 @@ function MoundPlay({ p, arm, color, scene, onQuit }: { p: Player; arm: Arm; colo
 
     const m = (v: number, mid: number, d: number) => Math.min(mid + d, Math.max(mid - d, v));
     hand.current = {
-      move(x, y) { goal[0] = m(x, ZONE[0], ZONE_HALF[0] + 44); goal[1] = m(y, ZONE[1], ZONE_HALF[1] + 44); },
-      down(when) { if (mode === "ready") held = when; },
+      move(x, y) { byHand = false; goal[0] = m(x, ZONE[0], ZONE_HALF[0] + 44); goal[1] = m(y, ZONE[1], ZONE_HALF[1] + 44); },
+      /*
+       * 끄는 동안에는 던지지 않는다. **손이 멈춘 때부터** 고리가 좁혀 든다 — 한가운데에서 끌고 가야 하므로
+       * 대자마자 고리가 돌면 겨누다가 끝난다. 막 돌기 시작했을 때 크게 옮기면 다시 겨누는 것으로 본다.
+       */
+      nudge(dx, dy) {
+        goal[0] = m(goal[0] + dx, ZONE[0], ZONE_HALF[0] + 44); goal[1] = m(goal[1] + dy, ZONE[1], ZONE_HALF[1] + 44);
+        if (held < 0) return;
+        const now = performance.now(), far = Math.hypot(goal[0] - rested[0], goal[1] - rested[1]);
+        if (mode === "wind" && far > REAIM && now - held - TAP < due * 0.5) { mode = "ready"; setAct("ready"); }
+        if (mode === "ready" && far > STILL) { held = now; rested[0] = goal[0]; rested[1] = goal[1]; }
+      },
+      down(when, touch) { byHand = touch; if (mode === "ready") { held = when; rested[0] = goal[0]; rested[1] = goal[1]; } },
       up(when) {
         if (held < 0) return;
-        // 톡 치면 겨누기만 한다. 누르고 있어야 던진다
+        // 고리가 돌기 전에 떼면 겨누기만 한 것이다. 조준점은 그 자리에 남는다
         if (mode === "wind") release(when); else held = -1;
       },
+      drop() { if (mode === "wind") { mode = "ready"; setAct("ready"); } held = -1; },
     };
 
     const finish = (now: number) => {
@@ -144,10 +160,6 @@ function MoundPlay({ p, arm, color, scene, onQuit }: { p: Player; arm: Arm; colo
       }
       if (mode === "wind") {
         const t = (now - held - TAP) / due, close = Math.abs(now - held - TAP - due) <= win;
-        /*
-         * 맞출 원을 손가락보다 크게 둔다. 타석처럼 조준점을 손끝 위로 띄웠더니
-         * 누른 자리보다 공이 높게 갔다 (실제로 겪음) — 던질 때는 짚은 자리가 곧 던지는 자리다.
-         */
         g.strokeStyle = "#ffd34d"; g.lineWidth = close ? 9 : 5; g.beginPath(); g.arc(aim[0], aim[1], RELEASE, 0, 7); g.stroke();
         g.strokeStyle = close ? "#ff5a3c" : "#fff"; g.lineWidth = close ? 9 : 6;
         g.beginPath(); g.arc(aim[0], aim[1], Math.max(20, RELEASE + (1 - t) * 130), 0, 7); g.stroke();
@@ -180,7 +192,7 @@ function MoundPlay({ p, arm, color, scene, onQuit }: { p: Player; arm: Arm; colo
         if (swung && now > at + 60) setPose("finish");
         if (now >= at + restFor) {
           if (end) { over = true; onEnd(end); return; }
-          mode = "ready"; held = -1; mark = null; rng = diceOf(from.seed, seen.length); setAct("ready"); setPose("ready"); setCall(null);
+          mode = "ready"; held = -1; mark = null; if (byHand) { goal[0] = ZONE[0]; goal[1] = ZONE[1]; } rng = diceOf(from.seed, seen.length); setAct("ready"); setPose("ready"); setCall(null);
         }
       }
     };
@@ -188,7 +200,7 @@ function MoundPlay({ p, arm, color, scene, onQuit }: { p: Player; arm: Arm; colo
       trail.forEach(([x, y, rad], k) => { g.fillStyle = `rgba(255,255,255,${(k / trail.length) * 0.32})`; g.beginPath(); g.arc(x, y, rad * (0.45 + (0.5 * k) / trail.length), 0, 7); g.fill(); });
     }
     // 다른 앱에 다녀오면 던지려던 공은 없던 일로 한다
-    const back = () => { last = performance.now(); if (mode === "wind") { mode = "ready"; setAct("ready"); } held = -1; };
+    const back = () => { last = performance.now(); hand.current.drop(); };
     const space = (e: KeyboardEvent) => {
       if (e.code !== "Space" || e.repeat) return;
       e.preventDefault();
@@ -196,7 +208,7 @@ function MoundPlay({ p, arm, color, scene, onQuit }: { p: Player; arm: Arm; colo
     };
     document.addEventListener("visibilitychange", back); window.addEventListener("keydown", space); window.addEventListener("keyup", space);
     /** 검사용 — 배포판에는 싣지 않는다 */
-    if (process.env.NODE_ENV !== "production") (window as unknown as { __mound?: unknown }).__mound = () => ({ mode, due: held + TAP + due, count: cnt, end, hot, res });
+    if (process.env.NODE_ENV !== "production") (window as unknown as { __mound?: unknown }).__mound = () => ({ mode, due: held + TAP + due, count: cnt, end, hot, res, aim: [...aim] });
     raf = requestAnimationFrame(frame);
     return () => {
       over = true; cancelAnimationFrame(raf); hand.current = NOTHING;
@@ -206,19 +218,9 @@ function MoundPlay({ p, arm, color, scene, onQuit }: { p: Player; arm: Arm; colo
 
   const quit = thrown || act !== "ready" ? undefined : onQuit;
   useBack(quit);
-  const point = (e: React.PointerEvent) => {
-    const b = canvas.current?.getBoundingClientRect();
-    if (b) hand.current.move(((e.clientX - b.left) / b.width) * IMG_W, ((e.clientY - b.top) / b.height) * IMG_H);
-  };
-  const up = (e: React.PointerEvent) => { if (e.isPrimary) hand.current.up(performance.now()); };
   return (
     <main className="screen screen-fixed overflow-hidden text-white" style={{ background: "#071528" }}>
-      <div role="button" tabIndex={-1} aria-label="길게 눌러 던지기" data-sfx="none" onContextMenu={(e) => e.preventDefault()}
-        onPointerMove={(e) => { if (e.pointerType === "mouse" || e.buttons) point(e); }} onPointerUp={up} onPointerCancel={up}
-        onPointerDown={(e) => {
-          if (!e.isPrimary || e.button > 0) return;
-          e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); point(e); hand.current.down(performance.now(), e.pointerType !== "mouse");
-        }}
+      <div role="button" tabIndex={-1} aria-label="길게 눌러 던지기" data-sfx="none" {...aiming}
         className="absolute inset-0 select-none overflow-hidden" style={{ touchAction: "none", containerType: "size" }}>
         <div className="absolute bottom-0 left-1/2" style={{ width: FIELD_W, aspectRatio: `${IMG_W} / ${IMG_H}`, transform: "translateX(-50%)" }}>
           <div ref={world} className="absolute inset-0">
@@ -239,7 +241,7 @@ function MoundPlay({ p, arm, color, scene, onQuit }: { p: Player; arm: Arm; colo
           </div>
         ) : thrown < 2 && act !== "throw" && (
           <span className="inline-block rounded-2xl bg-black/65 px-3.5 py-2 text-[12.5px] font-extrabold leading-relaxed">
-            {act === "wind" ? "흰 고리가 노란 원에 닿을 때 떼세요" : <>던질 곳을 꾹 누르세요<br /><span className="font-bold opacity-80">빨간 칸은 타자가 잘 치는 자리입니다</span></>}
+            {act === "wind" ? "흰 고리가 노란 원에 닿을 때 떼세요" : <>{finger ? "아무 데나 대고 끌어 던질 곳에서 멈추세요" : "던질 곳을 꾹 누르세요"}<br /><span className="font-bold opacity-80">빨간 칸은 타자가 잘 치는 자리입니다</span></>}
           </span>
         )}
       </div>

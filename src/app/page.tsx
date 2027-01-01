@@ -12,9 +12,11 @@ import Link from "next/link";
 import { Art, Figure } from "@/components/art";
 import { figureOf, portraitOf } from "@/lib/art";
 import { HomeNav } from "@/components/homenav";
+import { LoginChip } from "@/components/cloud";
 import { SoundButton } from "@/components/sound";
 import { Logo } from "@/components/logo";
 import { SCHOOL_COLOR } from "@/lib/art";
+import { CLOUD } from "@/lib/host";
 import { josa } from "@/lib/josa";
 import { PHASE_LABEL } from "@/lib/phases";
 import { gradeOf, overall, POSITION_LABEL } from "@/lib/player";
@@ -52,8 +54,10 @@ export default function Home() {
       <span aria-hidden className="absolute inset-0"
         style={{ background: "linear-gradient(180deg, #071528 13%, rgba(7,21,40,.35) 27%, rgba(7,21,40,0) 40%, rgba(7,21,40,.55) 58%, rgba(7,21,40,.94) 78%)" }} />
 
+      <LoginChip className="absolute! left-2 top-1.5 z-10" />
       <SoundButton className="home-sound absolute! right-2 top-2 z-10 bg-black/25" />
-      <div className="relative flex min-h-0 flex-1 flex-col px-5 pb-4 pt-5">
+      {/* 로그인 단추가 있으면 로고를 그만큼 내린다 — 첫 글자를 덮었다 (실제로 겪음) */}
+      <div className={`relative flex min-h-0 flex-1 flex-col px-5 pb-4 ${CLOUD ? "pt-9" : "pt-5"}`}>
         <Logo className="mx-auto w-full max-w-[350px] shrink-0" />
         <div className="flex-1" />
 

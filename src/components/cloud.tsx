@@ -84,6 +84,24 @@ export function AccountPanel() {
   );
 }
 
+/**
+ * 타이틀의 왼쪽 위. 로그인이 더보기 안에만 있어 **있는 줄도 모르고 하게 됐다** (실제로 들은 말).
+ * 로그인했는지 확인하는 동안은 비워 둔다 — "로그인"이 떴다가 바뀌면 풀린 줄 안다.
+ */
+export function LoginChip({ className = "" }: { className?: string }) {
+  const { who, error } = useCloud();
+  if (!CLOUD || who === undefined) return null;
+  return (
+    <Link href="/more/" className={`flex h-8 items-center gap-1.5 rounded-full px-3 text-[12.5px] before:absolute before:-inset-1.5 font-extrabold ${className}`}
+      style={who ? { background: "rgba(0,0,0,.35)", color: "#fff" } : { background: "#fff", color: "#0b1a2d" }}>
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <circle cx="12" cy="8" r="4" /><path d="M4.5 20c.8-4 3.7-6 7.5-6s6.7 2 7.5 6" />
+      </svg>
+      {!who ? "로그인" : error ? "보관함 확인" : `${who} 보관 중`}
+    </Link>
+  );
+}
+
 /** 은퇴 성적표 아래 — 다 키운 선수를 잃고 싶지 않은 때가 로그인을 권할 때다 */
 export function KeepNudge() {
   const { who } = useCloud();

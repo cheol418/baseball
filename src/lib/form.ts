@@ -33,6 +33,12 @@ export type MonthForm =
 /** 표본이 이보다 적으면 성적으로 판단하지 않는다 */
 const MIN_PA = 8;
 const MIN_IP = 3;
+/**
+ * 리그를 지배했다고 말하려면 그만큼 나서야 한다 — 백업이 한 달 서른 타석으로 이달의 선수가 됐다 (실제로 겪음).
+ * 준주전의 한 달(50타석 안팎)과 짧은 10월의 주전·마무리는 들어온다.
+ */
+const enough = (line: StatLine) => (isHitterLine(line) ? (line as HitterLine).pa >= 45
+  : (line as PitcherLine).ip >= ((line as PitcherLine).gs >= 2 ? 12 : 5));
 
 /**
  * 그 달이 어땠는가.
@@ -45,7 +51,7 @@ export function judgeMonthForm(line: StatLine, level: LevelTag = "KBO"): MonthFo
     const h = line as HitterLine;
     if (h.pa < MIN_PA) return h.g > 0 ? "few" : level === "KBO" ? "injured" : "out";
     // 월 8홈런이면 40홈런 페이스 — 타율이 낮아도 리그를 지배한 달이다
-    if (h.ops >= 1.020 || h.hr >= 8 || (h.hr >= 6 && h.ops >= 0.930) || h.rbi >= 30) return "peak";
+    if (h.ops >= 1.020 || h.hr >= 8 || (h.hr >= 6 && h.ops >= 0.930) || h.rbi >= 30) return enough(h) ? "peak" : "hot";
     if (h.ops >= 0.850 || h.hr >= 6 || (h.hr >= 4 && h.slg >= 0.520) || h.rbi >= 24) return "hot";
     if (h.ops <= 0.560 && h.hr <= 1) return "slump";
     if (h.ops <= 0.660 && h.hr <= 2) return "cold";
@@ -53,7 +59,7 @@ export function judgeMonthForm(line: StatLine, level: LevelTag = "KBO"): MonthFo
   }
   const p = line as PitcherLine;
   if (p.ip < MIN_IP) return p.g > 0 ? "few" : level === "KBO" ? "injured" : "out";
-  if (p.era <= 1.80 || (p.era <= 2.40 && p.k9 >= 11)) return "peak";
+  if (p.era <= 1.80 || (p.era <= 2.40 && p.k9 >= 11)) return enough(p) ? "peak" : "hot";
   if (p.era <= 2.90 || (p.era <= 3.60 && p.k9 >= 10)) return "hot";
   if (p.era >= 7.00) return "slump";
   if (p.era >= 5.50) return "cold";

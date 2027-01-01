@@ -67,11 +67,11 @@ const firstCallup: ChainDef = {
       if (ok) {
         s.trust = clamp(s.trust + 10, 0, 100);
         for (const k of abilityKeys(s.player.kind).slice(0, 2)) bump(s, k, rng.int(2, 5));
-        log({ icon: "🏅", title: "첫 콜업 체인 정착", tone: "epic", body: "요구한 자리를 실제 출장으로 증명했습니다. 팀 안에서 입지가 단단해졌습니다." });
+        log({ icon: "🏅", title: "내 자리를 따냈다", tone: "epic", body: "요구한 자리를 실제 출장으로 증명했습니다. 팀 안에서 입지가 단단해졌습니다." });
       } else {
         s.trust = clamp(s.trust - 12, 0, 100);
         s.player.condition = clamp(s.player.condition - 10, 25, 100);
-        log({ icon: "🪫", title: "첫 콜업 체인 재도전", tone: "bad", body: "큰소리를 쳤지만 결과가 따라오지 않았습니다. 다시 기회를 기다립니다." });
+        log({ icon: "🪫", title: "자리 경쟁에서 밀렸다", tone: "bad", body: "큰소리를 쳤지만 결과가 따라오지 않았습니다. 다시 기회를 기다립니다." });
       }
     } else {
       if (ok) {

@@ -17,10 +17,11 @@ export default function MorePage() {
     <main className="screen">
       <AppBar title="더보기" back="/" />
       <div className="flex-1">
+        {/* 타이틀의 로그인 단추가 여기로 온다 — 맨 위에 둔다 */}
+        <AccountPanel />
         <Section eyebrow="Sound" title="소리">
           <SoundPanel />
         </Section>
-        <AccountPanel />
         <Section eyebrow="Backup" title="기록 옮기기">
           <BackupPanel />
         </Section>

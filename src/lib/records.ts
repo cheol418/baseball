@@ -50,21 +50,21 @@ export function makeSeasonGoal(s: GameState, rng: RNG): SeasonGoal | null {
     // 팀의 간판에게는 리그 정상급을 요구한다
     if (isFranchiseRole(role)) pool.push(
       { id: "war5", label: "WAR 5.0", desc: "팀의 간판답게 5승을 만들어낸다.", reward: 14, penalty: -9 },
-      { id: "ops900", label: "OPS .900", desc: "규정타석(400타석)을 채우고 OPS .900.", reward: 14, penalty: -9 },
+      { id: "ops900", label: "OPS .900", desc: "400타석 이상 나서서 OPS .900.", reward: 14, penalty: -9 },
     );
     if (style === "slugger") pool.push(
       { id: "hr25", label: "25홈런", desc: "중심타선의 몫 — 25홈런.", reward: 11, penalty: -7 },
       { id: "rbi85", label: "105타점", desc: "주자를 불러들이는 해결사가 된다.", reward: 11, penalty: -7 },
-      { id: "slg500", label: "장타율 .500", desc: "규정타석(400타석)을 채우고 장타율 .500.", reward: 11, penalty: -7 },
+      { id: "slg500", label: "장타율 .500", desc: "400타석 이상 나서서 장타율 .500.", reward: 11, penalty: -7 },
     );
     else if (style === "contact") pool.push(
-      { id: "avg300", label: "타율 .300", desc: "규정타석(400타석)을 채우고 3할을 친다.", reward: 11, penalty: -7 },
+      { id: "avg300", label: "타율 .300", desc: "400타석 이상 나서서 3할을 친다.", reward: 11, penalty: -7 },
       { id: "h145", label: "145안타", desc: "꾸준히 방망이를 맞혀 안타를 쌓는다.", reward: 10, penalty: -6 },
-      { id: "obp380", label: "출루율 .370", desc: "규정타석(400타석)을 채우고 출루율 .370.", reward: 11, penalty: -7 },
+      { id: "obp380", label: "출루율 .370", desc: "400타석 이상 나서서 출루율 .370.", reward: 11, penalty: -7 },
     );
     else if (style === "toolsy") pool.push(
       { id: "sb25", label: "25도루", desc: "발로 상대 배터리를 흔든다.", reward: 11, penalty: -6 },
-      { id: "ops820", label: "OPS .820", desc: "규정타석(400타석)을 채우고 OPS .820.", reward: 10, penalty: -7 },
+      { id: "ops820", label: "OPS .820", desc: "400타석 이상 나서서 OPS .820.", reward: 10, penalty: -7 },
       { id: "hr15sb15", label: "12홈런-12도루", desc: "호타준족의 증명 — 12홈런 12도루.", reward: 12, penalty: -7 },
     );
     // 지명타자는 글러브를 끼지 않는다 — 아래에서 제 몫의 목표를 따로 받는다
@@ -72,14 +72,14 @@ export function makeSeasonGoal(s: GameState, rng: RNG): SeasonGoal | null {
       style === "defense"
         ? { id: "war3d", label: "WAR 3.0 (수비형)", desc: "방망이보다 글러브로 3승을 만든다.", reward: 11, penalty: -6 }
         : { id: "war3d", label: "WAR 3.0", desc: "공격과 수비를 합쳐 팀에 3승을 보탠다.", reward: 11, penalty: -6 },
-      { id: "avg275", label: "타율 .262", desc: `${style === "defense" ? "수비형이라도 " : ""}규정타석(400타석)에서 타율 .262.`, reward: 10, penalty: -6 },
+      { id: "avg275", label: "타율 .262", desc: `${style === "defense" ? "수비형이라도 " : ""}400타석 이상에서 타율 .262.`, reward: 10, penalty: -6 },
     );
     // 센터라인은 수비 부담이 커 타격 요구가 한 단계 낮다
     if (["C", "SS", "2B", "CF"].includes(p.position)) pool.push(
       { id: "war25c", label: "WAR 2.5", desc: `${p.position} 자리를 지키며 팀에 2.5승을 보탠다.`, reward: 10, penalty: -6 },
     );
     if (p.position === "DH" || p.position === "1B") pool.push(
-      { id: "ops850", label: "OPS .850", desc: "수비 부담이 없는 자리 — 규정타석(400타석)에서 OPS .850.", reward: 11, penalty: -8 },
+      { id: "ops850", label: "OPS .850", desc: "수비 부담이 없는 자리 — 400타석 이상에서 OPS .850.", reward: 11, penalty: -8 },
     );
     return rng.pick(pool);
   }

@@ -50,7 +50,7 @@ for (const yrs of [0, 2, 4, 6, 8]) {
 
 const sample = runs.find((g) => g.seasons.some((s) => (s.milestones?.length ?? 0) > 0)) ?? runs[0];
 console.log(`\n■ 표본 — ${sample.player.name}`);
-for (const l of sample.logs.filter((x) => ["대기록", "구단 목표 달성", "포지션 전환", "첫 콜업 체인 정착", "개조 성공"].some((k) => x.title.includes(k))).slice(0, 8)) {
+for (const l of sample.logs.filter((x) => ["대기록", "구단 목표 달성", "포지션 전환", "내 자리를 따냈다", "개조 성공"].some((k) => x.title.includes(k))).slice(0, 8)) {
   console.log(`  ${l.year} ${l.icon} ${l.title} — ${l.body}`);
 }
 

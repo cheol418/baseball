@@ -362,14 +362,17 @@ export interface EventDef {
   apply: (s: GameState, rng: RNG) => void;
 }
 
+/** 가장 센 능력과 가장 약한 능력 — 글과 계산이 같은 것을 가리켜야 한다 */
+const edgeAb = (s: GameState, top: boolean) => abilityKeys(s.player.kind)
+  .reduce((a, b) => ((top ? getAb(s.player.abilities, a) > getAb(s.player.abilities, b) : getAb(s.player.abilities, a) < getAb(s.player.abilities, b)) ? a : b));
+
 export const EVENTS: EventDef[] = [
   {
     id: "mentor", icon: "🧑‍🏫", title: "베테랑의 조언", tone: "good", weight: 14,
     when: (s) => s.player.age <= 27,
-    body: () => "팀 베테랑에게 기술을 전수받았습니다. 약점이 조금 보완되었습니다.",
+    body: (s) => `팀 베테랑에게 기술을 전수받았습니다. 약점이던 ${ABILITY_LABEL[edgeAb(s, false)]}이(가) 조금 나아졌습니다.`,
     apply: (s, rng) => {
-      const keys = abilityKeys(s.player.kind);
-      const weakest = keys.reduce((a, b) => (getAb(s.player.abilities, a) < getAb(s.player.abilities, b) ? a : b));
+      const weakest = edgeAb(s, false);
       setAb(s.player.abilities, weakest, clamp(getAb(s.player.abilities, weakest) + rng.int(2, 5), 0, ABILITY_MAX));
       s.teammate = clamp(s.teammate + rng.int(2, 5), 0, 100);
     },
@@ -386,10 +389,9 @@ export const EVENTS: EventDef[] = [
   {
     id: "breakout", icon: "⚡", title: "각성", tone: "epic", weight: 8,
     when: (s) => s.player.age <= 29,
-    body: () => "무언가를 깨달았습니다. 주무기가 한 단계 진화했습니다.",
+    body: (s) => `무언가를 깨달았습니다. 주무기인 ${ABILITY_LABEL[edgeAb(s, true)]}이(가) 한 단계 올라섰습니다.`,
     apply: (s, rng) => {
-      const keys = abilityKeys(s.player.kind);
-      const best = keys.reduce((a, b) => (getAb(s.player.abilities, a) > getAb(s.player.abilities, b) ? a : b));
+      const best = edgeAb(s, true);
       setAb(s.player.abilities, best, clamp(getAb(s.player.abilities, best) + rng.int(4, 8), 0, ABILITY_MAX));
       setAb(s.player.potential, best, clamp(getAb(s.player.potential, best) + rng.int(2, 6), 0, ABILITY_MAX));
     },
@@ -817,7 +819,7 @@ const HIT_TERMS: [string, (l: HitterLine, awards: string[]) => boolean][] = [
   ["시즌 400타석 + WAR 2.0 달성 시 연 지급", (l) => l.pa >= 400 && l.war >= 2],
   ["시즌 120경기 출장 시 연 지급", (l) => l.g >= 120],
   ["OPS .820 이상 달성 시 연 지급", (l) => l.pa >= 200 && l.ops >= 0.82],
-  ["규정타석 + 골든글러브 수상 시 지급", (l, a) => l.pa >= 400 && a.includes("골든글러브")],
+  ["400타석 + 골든글러브 수상 시 지급", (l, a) => l.pa >= 400 && a.includes("골든글러브")],
   ["시즌 20홈런 달성 시 연 지급", (l) => l.hr >= 20],
   ["시즌 130안타 달성 시 연 지급", (l) => l.h >= 130],
 ];
@@ -2148,8 +2150,8 @@ function judgeAbilities(s: GameState): Cheer[] {
       continue;
     }
     notify(s, {
-      icon: a.icon, eyebrow: "Ability", title: `${a.name}이(가) 붙었다`, tone: "bad",
-      body: `${a.desc} 원치 않아도 따라붙는 꼬리표입니다.`,
+      icon: a.icon, eyebrow: "Ability", title: `꼬리표 — ${a.name}`, tone: "bad",
+      body: `${a.desc}. 원치 않아도 따라붙습니다.`,
       change: [{ label: "얻은 계기", from: "—", to: why }],
     });
   }
@@ -2700,7 +2702,9 @@ export function advance(prev: GameState, action: Action): GameState {
         const fmtMove = (list: [string, number][]) =>
           list.map(([k, v]) => `${ABILITY_LABEL[k] ?? k} ${v > 0 ? "+" : "−"}${Math.abs(v)}`).join(", ");
         const gainText = moves.length
-          ? [ups.length ? `상승 ${fmtMove(ups)}` : "", downs.length ? `하락 ${fmtMove(downs)}` : ""]
+          // 합쳐서 "상승"으로 적으니 "헛돈 겨울" 옆에 구속 +7이 떴다 (실제로 겪음). 통보처럼 몫을 갈라 적는다
+          ? [trained.length ? `훈련 ${fmtMove(trained)}` : "", grown.length ? `자연 성장 ${fmtMove(grown)}` : "",
+            aged.length ? `${s.player.age >= 30 ? "나이 영향" : "내려감"} ${fmtMove(aged)}` : ""]
             .filter(Boolean).join(" · ")
           : (s.player.age >= 31
             ? "오르지도 내리지도 않았습니다. 이 나이엔 지키는 것도 성과입니다."

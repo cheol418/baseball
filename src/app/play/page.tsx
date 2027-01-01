@@ -1100,7 +1100,10 @@ function ActionCard({ g, busy, run, onRisk }: { g: GameState; busy: boolean; run
           ) : (
             <>
             <div className="mb-3"><StandingsFold g={g} tone="card" /></div>
-            <Primary onClick={() => run({ type: "PLAY_SECOND_HALF" })} busy={busy} label="후반기 진행 중…">후반기 시작 ⚾</Primary>
+            {/* 승부처를 두고 넘어가면 그 타석이 말없이 사라졌다 (실제로 겪음) */}
+            {g.allStarGame?.clutchSituation && !g.allStarGame.clutch
+              ? <p className="py-2 text-center text-[12.5px] font-bold text-[var(--ink-3)]">올스타전의 승부처를 고르면 후반기가 열립니다</p>
+              : <Primary onClick={() => run({ type: "PLAY_SECOND_HALF" })} busy={busy} label="후반기 진행 중…">후반기 시작 ⚾</Primary>}
             </>
           )}
         </Wrap>
