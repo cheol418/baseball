@@ -9,6 +9,7 @@ import { fitScore, thirds,
   emptyLine, HALF_SHARE, isHitterLine, judgeAllStar, judgeAwards, LEVEL_GAMES, leagueLeaders, MAJOR_TITLES, mergeLines, TITLE_STAT,
   simAllStarGame, simHitter, simPitcher,
 } from "./sim";
+import { exitReason, farewellScene, honorLine } from "./farewell";
 import {
   ADVICE_TAKEN, HOF_CUT, advanceHofVote, legacyContext, newHofVote, resolveSecondLife,
 } from "./legacy";
@@ -1517,10 +1518,10 @@ export function makeTransferTargets(s: GameState, rng: RNG): TransferTarget[] {
 /* 은퇴                                                                 */
 /* ------------------------------------------------------------------ */
 
-function shouldForceRetire(s: GameState): string | null {
+function shouldForceRetire(s: GameState): "AGE" | "MINOR" | "BUYOUT" | "CUT" | "BENCH" | null {
   const p = s.player;
   const ovr = overall(p);
-  if (p.age >= 43) return "마흔을 넘긴 몸이 더 이상 버텨주지 않았습니다.";
+  if (p.age >= 43) return "AGE";
 
   /**
    * 보장 계약이 남아 있는가.
@@ -1541,11 +1542,7 @@ function shouldForceRetire(s: GameState): string | null {
 
   const recent = s.seasons.slice(-2);
   const minorOnly = recent.length === 2 && recent.every((r) => r.level === "MINOR");
-  if (p.age >= 29 && minorOnly && !underContract) {
-    return recent.some((r) => (r.byLevel?.KBO?.g ?? 0) > 0)
-      ? "두 시즌 연속 1군에 자리 잡지 못하고 방출 통보를 받았습니다."
-      : "두 시즌 연속 1군의 부름을 받지 못하고 방출 통보를 받았습니다.";
-  }
+  if (p.age >= 29 && minorOnly && !underContract) return "MINOR";
 
   /**
    * 방출 문턱.
@@ -1560,18 +1557,12 @@ function shouldForceRetire(s: GameState): string | null {
   // 홈런왕을 내보내는 구단은 없다 — 타이틀을 딴 이듬해 겨울에는 기량으로 자르지 않는다 (실제로 겪음)
   const last = s.seasons[s.seasons.length - 1];
   const crowned = p.age < 40 && last?.level === "KBO" && last.awards.some((a) => a !== "올스타");
-  if (releaseBar && ovr < releaseBar && !crowned) {
-    // 계약이 남았는데 내보낸다면, 구단이 남은 돈을 떠안았다는 뜻이다
-    if (underContract) return "구단이 남은 계약을 떠안고 방출을 결정했습니다.";
-    if (p.age >= 36) return "재계약 대상에서 제외되었습니다.";
-    // WAR 3을 올린 해에 "기량 저하가 뚜렷해져"라고 하지 않는다
-    return last?.level === "KBO" && last.line.war >= 2
-      ? "구단이 세대교체를 이유로 재계약하지 않기로 했습니다." : "기량 저하가 뚜렷해져 구단에서 방출되었습니다.";
-  }
+  // 계약이 남았는데 내보낸다면, 구단이 남은 돈을 떠안았다는 뜻이다
+  if (releaseBar && ovr < releaseBar && !crowned) return underContract ? "BUYOUT" : "CUT";
 
   const lastTwo = s.seasons.slice(-2).filter((r) => r.level === "KBO");
   const benched = lastTwo.length === 2 && lastTwo.every((r) => roleTier(r.role) <= 2);
-  if (p.age >= 35 && benched) return "주전 경쟁에서 밀려나며 은퇴를 권유받았습니다.";
+  if (p.age >= 35 && benched) return "BENCH";
   return null;
 }
 
@@ -2414,10 +2405,13 @@ function routeAfterSeason(s: GameState, rng: RNG, interviewDone = false) {
 
   const forced = shouldForceRetire(s);
   if (forced) {
-    s.retireReason = forced;
+    s.retireReason = exitReason(s, forced);
+    s.retireWhy = forced;
     s.retireForced = true;
     s.phase = "RETIRE_CHOICE";
-    log(s, { icon: "🚪", title: "커리어의 끝", tone: "bad", body: forced });
+    log(s, forced === "AGE"
+      ? { icon: "🌅", title: "마지막 시즌", tone: "neutral", body: s.retireReason }
+      : { icon: "🚪", title: "커리어의 끝", tone: "bad", body: s.retireReason });
     return;
   }
 
@@ -2425,6 +2419,7 @@ function routeAfterSeason(s: GameState, rng: RNG, interviewDone = false) {
   const advised = retirementAdvice(s);
   if (advised) {
     s.retireReason = advised;
+    s.retireWhy = "ADVICE";
     s.retireForced = false;
     s.phase = "RETIRE_CHOICE";
     log(s, { icon: "🕯️", title: "은퇴 권고", tone: "bad", body: advised });
@@ -3648,6 +3643,7 @@ export function advance(prev: GameState, action: Action): GameState {
     /* ---- 은퇴 권고를 뿌리치고 한 시즌 더 ---- */
     case "KEEP_PLAYING": {
       s.retireReason = undefined;
+      s.retireWhy = null;
       s.retireForced = false;
       // 나가라고 한 구단이 그해에 연봉을 올려줄 리 없다 — 협상이 이걸 알아야 한다
       s.retireRefusedYear = s.year;
@@ -3674,18 +3670,21 @@ export function advance(prev: GameState, action: Action): GameState {
           icon: honor.kind === "영구결번" ? "🎽" : "🎤",
           title: honor.kind === "영구결번" ? `${t.name} 영구결번` : `${t.name} 은퇴식`,
           tone: "epic",
-          body: honor.kind === "영구결번"
-            ? `${t.name}에서 ${honor.years}시즌을 뛴 공로로 등번호 ${s.player.number}번이 영구결번으로 지정되었습니다.`
-            : `${t.name}이(가) 홈 경기에서 ${s.player.name} 선수의 은퇴식을 열었습니다.`,
+          body: honorLine(s, honor),
         });
       }
       // 권고문은 묻는 말이다 — 그대로 두면 은퇴한 사람에게 은퇴 시기를 묻는다 (실제로 겪음)
-      if (!s.retireReason) s.retireReason = "스스로 유니폼을 벗기로 결정했습니다.";
+      if (!s.retireReason) {
+        s.retireReason = "스스로 유니폼을 벗기로 결정했습니다.";
+        s.retireWhy = "SELF";
+      }
       else if (s.retireForced === false) s.retireReason = ADVICE_TAKEN;
       log(s, {
         icon: "🎖️", title: "은퇴", tone: "epic",
         body: `${s.player.name} 선수가 ${s.player.age}세의 나이로 은퇴했습니다. 통산 평가: ${hof.tier}`,
       });
+      const bye = farewellScene(s);
+      log(s, { icon: bye.icon, title: bye.title, tone: "neutral", body: bye.body });
       // 은퇴 5년 뒤부터 명예의 전당 투표가 열린다
       s.hofVote = newHofVote(s, hof.score);
       s.secondLife = null;

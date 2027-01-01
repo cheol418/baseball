@@ -30,6 +30,7 @@ import { KeepNudge } from "@/components/cloud";
 import { ShareCardBox } from "@/components/share";
 import { fastForward, type FastResult } from "@/lib/fast";
 import { fanFeed, seasonHeadline } from "@/lib/flavor";
+import { farewellScene, honorLine, whyOf } from "@/lib/farewell";
 import { HOF_CUT, HOF_WAIT, legacyContext, secondLifeOptions } from "@/lib/legacy";
 import { evenNote } from "@/lib/postseason";
 import { allTimeRanks, nickname } from "@/lib/records";
@@ -64,7 +65,7 @@ import { SubTabs } from "@/components/ui";
 import { ClutchCard, ClutchReveal } from "@/components/clutch";
 import { Avatar, Banner, HeroArt, PlayerBanner, ShotBanner } from "@/components/art";
 import { eventShot,
-  farewellOf, groundOf, homeOf, managerArt, mateArt, NATIONAL_COLOR, noticeShot, SCHOOL_COLOR, seasonShot,
+  exitShot, farewellOf, farewellShot, groundOf, homeOf, managerArt, mateArt, NATIONAL_COLOR, noticeShot, SCHOOL_COLOR, seasonShot, type Shot,
 } from "@/lib/art";
 import {
   MILITARY_LABEL, type GameState, type HitterLine, type HofVote, type IntlResult,
@@ -1563,8 +1564,8 @@ function ActionCard({ g, busy, run, onRisk }: { g: GameState; busy: boolean; run
       return (
         <Wrap
           eyebrow="The End"
-          title={forced ? "커리어의 끝" : "은퇴 권고"}
-          art={<Banner scene="scene-alone" p={p} color={suit} h={330} className="mb-3" />}
+          title={whyOf(g) === "AGE" ? "마지막 시즌" : forced ? "커리어의 끝" : "은퇴 권고"}
+          art={<div className="mb-3"><ShotBanner shot={exitShot(whyOf(g), g.manager?.styleId)} p={p} color={suit} h={300} rounded /></div>}
           desc={g.retireReason}>
           {forced ? (
             <Primary onClick={() => run({ type: "RETIRE" })} busy={busy}>유니폼을 벗는다 🎖️</Primary>
@@ -1597,12 +1598,13 @@ function ActionCard({ g, busy, run, onRisk }: { g: GameState; busy: boolean; run
     case "SECOND_LIFE": {
       const ctx = legacyContext(g, g.hofScore ?? 0);
       const opts = secondLifeOptions(ctx);
+      const bye = farewellScene(g);
       return (
         <Wrap
           eyebrow="After Baseball"
-          title="유니폼을 벗고"
-          art={<Banner scene={farewellOf(p)} color={suit} h={330} className="mb-3" />}
-          desc={`${p.name} 선수의 현역 생활이 끝났습니다. 이제 무엇을 하며 살아갈지 고릅니다.`}>
+          title={bye.title}
+          art={<div className="mb-3"><ShotBanner shot={farewellShot(bye, computeHof(g).earned)} p={p} color={suit} h={300} rounded /></div>}
+          desc={`${bye.body} 이제 무엇을 하며 살아갈지 고릅니다.`}>
           <div className="flex flex-col gap-2">
             {opts.map((o) => (
               <button
@@ -1623,15 +1625,19 @@ function ActionCard({ g, busy, run, onRisk }: { g: GameState; busy: boolean; run
       const hof = computeHof(g);
       const vote = g.hofVote;
       const life = g.secondLife;
+      const honor = retirementHonors(g), bye = farewellScene(g);
+      // 구단이 식을 열어 준 사람만 꽃가루 아래에서 모자를 벗는다. 가족이나 후배 그림에는 내 이름을 얹지 않는다
+      const own = farewellShot(bye, hof.earned);
+      const shot: Shot = honor || ("who" in own && own.who) ? { scene: farewellOf(p) } : own;
       return (
         <Section eyebrow="Career Summary" title="은퇴">
           <div className="card overflow-hidden px-4 pb-5 text-center">
-            <Banner scene={farewellOf(p)} h={epilogue === "sum" ? 330 : 260} rounded={false} className="-mx-4 mb-3"
-              color={teamById(retirementHonors(g)?.teamId ?? g.seasons[g.seasons.length - 1]?.teamId ?? "")?.color ?? suit}>
+            <ShotBanner shot={shot} p={p} h={epilogue === "sum" ? 330 : 270} className="-mx-4 mb-3"
+              color={teamById(honor?.teamId ?? g.seasons[g.seasons.length - 1]?.teamId ?? "")?.color ?? suit}>
               <div className="text-[10px] font-black uppercase tracking-[0.24em] opacity-60">{g.year} · Farewell</div>
               <div className="text-[24px] font-black leading-tight">{p.name}</div>
               <div className="mt-0.5 text-[15px] font-extrabold" style={{ color: "#ffd98a" }}>{hof.tier}</div>
-            </Banner>
+            </ShotBanner>
             <SubTabs value={epilogue} onChange={setEpilogue} items={[
               { id: "sum", label: "커리어" },
               { id: "vote", label: vote ? "전당 투표" : "은퇴 후" },
@@ -1639,7 +1645,6 @@ function ActionCard({ g, busy, run, onRisk }: { g: GameState; busy: boolean; run
             ]} />
             {epilogue === "sum" && (<>
             {(() => {
-              const honor = retirementHonors(g);
               if (!honor) return null;
               const t = teamById(honor.teamId);
               return (
@@ -1653,6 +1658,10 @@ function ActionCard({ g, busy, run, onRisk }: { g: GameState; busy: boolean; run
             <p className="mt-1.5 text-[12.5px] leading-relaxed text-[var(--ink-2)]">
               {p.name} 선수는 {p.age}세에 은퇴했습니다.<br />{g.retireReason}
             </p>
+            <div className="mt-3 rounded-xl bg-[var(--surface-2)] px-3.5 py-3 text-left">
+              <div className="text-[13px] font-extrabold">{bye.icon} {bye.title}</div>
+              <p className="mt-1 text-[12px] leading-relaxed text-[var(--ink-2)]">{bye.body}{honor && ` ${honorLine(g, honor)}`}</p>
+            </div>
             <div className="mt-4 grid grid-cols-6 gap-1.5">
               <SumCell label="시즌" value={hof.seasons} />
               <SumCell label="WAR" value={hof.war} />

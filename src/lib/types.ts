@@ -419,6 +419,8 @@ export interface GameState {
   pendingOffers: Offer[] | null;
   lastSeasonIndex: number | null;
   retireReason?: string;
+  /** 은퇴의 까닭 — 문구와 그림이 함께 본다 (`farewell.ts`) */
+  retireWhy?: import("./farewell").RetireWhy | null;
   /** 은퇴가 강제인가(방출) 권고인가 — 권고면 거부하고 더 뛸 수 있다 */
   retireForced?: boolean;
   /** 은퇴 후 명예의 전당 헌액 투표 */

@@ -140,9 +140,13 @@ export function migrateSave(raw: unknown): GameState | null {
   if (typeof g.transferRequested !== "boolean") g.transferRequested = false;
   // 예전 세이브의 은퇴 안내는 모두 강제 은퇴였다
   if (typeof g.retireForced !== "boolean") g.retireForced = true;
+  // 없으면 `whyOf`가 남아 있는 글을 읽는다
+  def("retireWhy", null);
   // 권고를 받아들인 세이브에는 구단의 권고문이 은퇴 사유로 남아 있다
   if (g.retireForced === false && g.retireReason && (g.phase === "SECOND_LIFE" || g.phase === "RETIRED")
     && /(묻습니다|권합니다|이야기합니다|권유합니다)\.$/.test(g.retireReason)) g.retireReason = ADVICE_TAKEN;
+  // 몸 탓을 하던 예전 문구 — 한 경기도 안 빠진 사람에게도 떴다
+  if (g.retireReason?.startsWith("마흔을 넘긴 몸이")) { g.retireReason = "마흔셋까지 뛰고 유니폼을 벗기로 했습니다."; g.retireWhy = "AGE"; }
   if (!Array.isArray(g.notices)) g.notices = [];
   if (typeof g.sangmuApplied !== "boolean") g.sangmuApplied = false;
   if (typeof g.sangmuTries !== "number") g.sangmuTries = 0;

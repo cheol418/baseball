@@ -1,4 +1,5 @@
 import { ART } from "./artsize";
+import type { Farewell, RetireWhy } from "./farewell";
 import { styleOf } from "./player";
 import type { ArmSlot, LevelTag, Notice, Player, SeasonRecord } from "./types";
 
@@ -156,6 +157,35 @@ export function eventShot(key: string): Shot {
     case "ENDORSEMENT": return { scene: "scene-interview" };
     case "TURNING_POINT": case "SLUMP_TALK": return { scene: "scene-alone" };
     default: return { bg: "bg-gym", pose: "act" };
+  }
+}
+
+/** 은퇴를 정하는 자리 — 누구든 어두운 라커룸에 혼자 앉아 있었다 (실제로 겪음) */
+export function exitShot(why: RetireWhy, managerStyleId?: string): Shot {
+  switch (why) {
+    case "AGE": case "SELF": return { bg: "bg-day", pose: "ready" };
+    case "ADVICE": return { bg: "bg-locker", who: managerArt(managerStyleId ?? "") };
+    case "MINOR": return { bg: "bg-minor", pose: "down" };
+    default: return { scene: "scene-alone" };
+  }
+}
+
+/** 마지막 모습마다 거는 그림 (`farewell.ts`) — 집은 번 돈이 정한다 */
+export function farewellShot(f: Pick<Farewell, "kind" | "body">, earned: number): Shot {
+  switch (f.kind) {
+    case "CHAMPION": return { scene: "scene-champion" };
+    case "TITLE": return { scene: "scene-award" };
+    case "HURT": return { scene: "scene-injury" };
+    case "PRESS": return { scene: "scene-interview" };
+    case "NO_KBO": return { bg: "bg-minor", pose: "down" };
+    case "MINOR": return { bg: "bg-minor", pose: "ready" };
+    case "RECORD": return { bg: "bg-day", pose: "joy" };
+    case "AGELESS": return { bg: "bg-night", pose: "joy" };
+    case "ONE_CLUB": return { bg: "bg-locker", pose: "ready" };
+    case "HANDOVER": return { bg: "bg-locker", who: "mate-rookie" };
+    case "FAMILY": return { bg: homeOf(earned).art, who: f.body.includes("아버지") ? "civ-father" : "civ-mother" };
+    case "FANS": return { bg: "bg-day", pose: "joy" };
+    case "FIELD": return { bg: "bg-night", pose: "ready" };
   }
 }
 

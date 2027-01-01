@@ -3,7 +3,7 @@
  * 체형 × 나이 × 자세, 장면, 통보 전 종류, 그리고 구단색 마스크까지.
  */
 import fs from "node:fs";
-import { atBat, onMound, figureOf, farewellOf, groundOf, homeOf, managerArt, mateArt, noticeShot, portraitOf, faceOf, eventShot, FACE, FRAME, HEAD, COLUMN, sceneFit, bodyOfStyle, type ArtName, type Pose } from "../src/lib/art";
+import { atBat, onMound, figureOf, farewellOf, groundOf, homeOf, managerArt, mateArt, noticeShot, portraitOf, faceOf, eventShot, exitShot, farewellShot, FACE, FRAME, HEAD, COLUMN, sceneFit, bodyOfStyle, type ArtName, type Pose } from "../src/lib/art";
 import { ART } from "../src/lib/artsize";
 import { STYLES } from "../src/lib/player";
 import type { Player } from "../src/lib/types";
@@ -42,6 +42,14 @@ for (const [, key] of fs.readFileSync("src/lib/events.ts", "utf8").matchAll(/ ke
   const s = eventShot(key);
   if ("scene" in s) need(s.scene, `갈림길 ${key}`); else { need(s.bg, `갈림길 ${key}`); if (s.who) need(s.who, `갈림길 ${key}`); }
 }
+// 은퇴 — 갈래도 엔진에서 읽는다
+const byeSrc = fs.readFileSync("src/lib/farewell.ts", "utf8");
+const shots = [
+  ...["SELF", "ADVICE", "AGE", "MINOR", "BUYOUT", "CUT", "BENCH"].map((w) => exitShot(w as never, "youth")),
+  ...[...byeSrc.matchAll(/at\("([A-Z_]+)"/g)].flatMap(([, kind]) => [0, 80000, 500000].flatMap((e) =>
+    ["아버지", "어머니"].map((body) => farewellShot({ kind: kind as never, body }, e)))),
+];
+for (const s of shots) { if (!s) { bad++; console.log("✗ 그림이 없는 은퇴 갈래"); } else if ("scene" in s) need(s.scene, "은퇴"); else { need(s.bg, "은퇴"); if (s.who) need(s.who, "은퇴"); } }
 for (const k of Object.keys(FACE)) need(k as ArtName, "얼굴 자리");
 // 화면 코드에 글자로 적힌 이름
 for (const f of ["src/app/page.tsx", "src/app/hall/page.tsx", "src/app/players/page.tsx", "src/app/create/page.tsx", "src/app/play/page.tsx", "src/components/art.tsx", "src/components/clutch.tsx", "src/components/broadcast.tsx", "src/components/intro.tsx", "src/lib/art.ts"])
@@ -65,9 +73,9 @@ for (const f of ["src/app/play/page.tsx", "src/app/hall/page.tsx", "src/app/crea
     const tag = code.slice(index, index + 420), h = tag.match(/ h=\{(?:[^}]*\? )?(\d+)(?: : (\d+))?\}/);
     const name = tag.match(/^<Banner scene="([a-z-]+)"/)?.[1];
     // 이름이 글자로 없으면 거기 올 수 있는 것을 전부 본다
-    const who = name ? new RegExp(`^${name}(-heavy)?$`) : /^<ShotBanner/.test(tag) ? /^scene/ : /^<Banner scene=\{farewell/.test(tag) ? /^bye/
+    const who = name ? new RegExp(`^${name}(-heavy)?$`) : /^<ShotBanner shot=\{shot\}/.test(tag) ? /^(bye|scene-(champion|award|injury|interview))/ : /^<ShotBanner/.test(tag) ? /^scene/ : /^<Banner scene=\{farewell/.test(tag) ? /^bye/
       : /^<Banner scene=\{season/.test(tag) ? /^scene-(champion|award)/ : /^<Banner scene=\{step/.test(tag) ? /^scene-champion/ : /^<Banner \{\.\.\.\(face/.test(tag) ? /^face/ : null;
-    if (who && h) for (const v of [h[1], h[2]]) if (v) hung.push({ who, h: +v, max: /^<ShotBanner/.test(tag) ? 420 : undefined });
+    if (who && h) for (const v of [h[1], h[2]]) if (v) hung.push({ who, h: +v, max: /^<ShotBanner shot=\{(event|notice)/.test(tag) ? 420 : undefined });
   }
 }
 for (const name of Object.keys(ART).filter((k) => /^(scene|bye|face|cut)-/.test(k)) as ArtName[]) {

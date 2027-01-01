@@ -133,7 +133,8 @@ function why(s: GameState): FastResult["stop"] {
     case "MILITARY_SEASON": return at("🪖", "복무가 시작됩니다", "열여덟 달을 어떻게 보낼지 정하세요.");
     case "EVENT": return at("🔀", "갈림길에 섰습니다", "이 선택의 결과는 이듬해에 돌아옵니다.");
     case "FA": return at("💰", "FA 자격을 얻었습니다", "구단들의 제안이 도착했습니다.");
-    case "RETIRE_CHOICE": return s.retireForced
+    case "RETIRE_CHOICE": return s.retireWhy === "AGE"
+      ? at("🌅", "마지막 시즌을 마쳤습니다", "이제 유니폼을 벗을 때를 정했습니다.") : s.retireForced
       ? at("🚪", "커리어의 끝에 닿았습니다", "더 뛸 자리가 남아 있지 않습니다.") : at("🕯️", "유니폼을 벗을 때인가", "구단이 은퇴 이야기를 꺼냈습니다.");
     default: return at("⏸️", "여기서부터 직접 정합니다", "골라야 할 것이 있습니다.");
   }

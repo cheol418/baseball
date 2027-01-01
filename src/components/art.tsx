@@ -165,13 +165,15 @@ export function Banner({ scene: shot, p, bg, actors = [], color, h = 190, y, chi
 }
 
 /** 통보에 맞는 그림 */
-export function ShotBanner({ shot, p, color, h = 170, rounded = false }: {
-  shot: Shot; p: Player; color?: string; h?: number; rounded?: boolean;
+export function ShotBanner({ shot, p, color, h = 170, rounded = false, className, children }: {
+  shot: Shot; p: Player; color?: string; h?: number; rounded?: boolean; className?: string; children?: ReactNode;
 }) {
-  if ("scene" in shot) return <Banner scene={shot.scene} p={p} color={color} h={h} rounded={rounded} />;
+  if ("scene" in shot) return <Banner scene={shot.scene} p={p} color={color} h={h} rounded={rounded} className={className}>{children}</Banner>;
   return (
-    <Banner bg={shot.bg} h={h} rounded={rounded} y={0.45}
-      actors={[{ name: shot.who ?? figureOf(p, shot.pose ?? "ready"), color, h: shot.who ? h * 0.95 : h * 1.3, bottom: shot.who ? 0 : -h * 0.42 }]} />
+    <Banner bg={shot.bg} h={h} rounded={rounded} y={0.45} className={className}
+      actors={[{ name: shot.who ?? figureOf(p, shot.pose ?? "ready"), color, h: shot.who ? h * 0.95 : h * 1.3, bottom: shot.who ? 0 : -h * 0.42 }]}>
+      {children}
+    </Banner>
   );
 }
 
